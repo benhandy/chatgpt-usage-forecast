@@ -1,0 +1,111 @@
+# ChatGPT Usage Forecast
+
+**See when your team is on pace to exceed its ChatGPT credit allowance, what the overage could cost, and what daily pace would keep you within budget.**
+
+Built for admins of credit-based ChatGPT Enterprise workspaces. Give the tool your billing cycle, included credits, overage price, and daily usage. It produces a Markdown report and an optional exit signal for a private scheduler. Python 3.10+ and its standard library are all you need.
+
+![Fictional April example. Both forecasts start at 5,600 credits on April 14. The recent pace crosses the 12,000-credit allowance on April 27.](docs/demo-forecast.png)
+
+## Run the demo
+
+Download or clone this repository, open a terminal in its root, and run the bundled fictional example. The demo runs offline.
+
+```sh
+python forecast.py --demo
+```
+
+On Windows you can use `py -3` in place of `python`. On macOS or Linux you can use `python3`.
+
+The fictional team has used **46.7%** of its credits. Overage to date is **$0**. The cycle average looks sustainable, but the last week tells a different story.
+
+| Fictional April scenario | Credits per day | Cycle-end credits | Estimated total overage | First day above allowance |
+| --- | ---: | ---: | ---: | --- |
+| Cycle average holds | 400 | 12,000 | $0.00 | None this cycle |
+| Recent pace continues | 520 | 13,920 | $115.20 | April 27 |
+
+The team has 6,400 credits for the remaining 16 days. An average of **400 credits/day** fits that balance. That gives an admin a specific choice to discuss while there is still time to adjust. [Full demo output](examples/forecast.md)
+
+OpenAI supports configurable credit-threshold alerts and overage limits on eligible workspaces. This template adds a forecast based on how quickly the team is using credits, including a warning when the recent trajectory points to an overage. It runs as a reporting tool. Workspace controls and billing stay with the administrator. [OpenAI guide to usage limits and overages](https://help.openai.com/en/articles/20001001)
+
+## Use it with your own workspace
+
+### 1. Set the billing assumptions
+
+Create a local folder named `private`. Copy `examples/plan.json` to `private/plan.json` and replace the fictional settings. The folder is ignored by Git.
+
+| Setting | What to enter |
+| --- | --- |
+| `cycle_start`, `cycle_end` | First and last dates of the cycle, both inclusive, in YYYY-MM-DD format. Confirm they align with your source's UTC daily buckets. |
+| `included_credits` | Total spendable credit allowance for the entire cycle, including credits already used. Using the current remaining balance here double-counts consumption. |
+| `overage_price_usd_per_credit` | Your agreed USD price for each excess credit. The example price is fictional. |
+| `recent_days` | Number of completed days for the recent-pace scenario. Defaults to 7. |
+
+Use one workspace and a cycle with a known allowance and a single marginal USD rate. Update the plan for each new cycle and reconcile any credit grants or adjustments. Contracts with changing rates, expiring or tiered credits, native USD pricing, or a credit pool spanning a different period require a different billing model. A hard spending cap can change actual future usage.
+
+### 2. Choose a usage source
+
+**CSV.** An authorized admin can download usage detail from workspace Billing where available. In a local spreadsheet, select one workspace and the matching cycle, use workspace-wide daily credit totals, and save just the two columns below as `private/daily-credits.csv`. Column names in raw exports may vary. If the export has line items, aggregate a single set of non-overlapping credit records by UTC date. Combining subtotals with totals double-counts usage. [OpenAI billing and usage report guidance](https://help.openai.com/en/articles/20001001)
+
+```csv
+date,credits
+2025-04-01,250
+2025-04-02,310
+```
+
+Supply a row for every completed day since cycle start. Enter a zero only when the source confirms zero usage. Message counts, token counts, and API Platform charges use different units.
+
+```sh
+python forecast.py --csv private/daily-credits.csv --plan private/plan.json
+```
+
+**Read-only API.** If your workspace has the unified Daily Usage Analytics API, set `CHATGPT_WORKSPACE_ID` and `CHATGPT_ADMIN_KEY` in the process environment using your local secret manager. Use a workspace-scoped ChatGPT Admin key with `enterprise.analytics.usage.read`. Launch the command in that environment. [OpenAI analytics access guide](https://learn.chatgpt.com/docs/enterprise/analytics-api)
+
+```sh
+python forecast.py --api --plan private/plan.json
+```
+
+The adapter requests workspace grouping, follows pagination, and reads the daily credit total. It discards breakdowns and keeps API responses in memory. A missing day, unavailable credit value, unexpected per-user row, incomplete page sequence, or nonzero native-USD usage stops report generation. The adapter was tested offline with synthetic responses. [Public Admin API reference](https://chatgpt.com/public/admin/api-reference)
+
+### 3. Read the warning
+
+| Report signal | Meaning |
+| --- | --- |
+| PROJECTED OVERAGE | There are still credits available, but at least one scenario exceeds the allowance by cycle end. |
+| AT ALLOWANCE | Completed-day usage exactly equals the allowance. |
+| OVER ALLOWANCE | Completed-day usage already exceeds the allowance. |
+| WITHIN ALLOWANCE | Both pace scenarios finish at or below the allowance and credits are still available. |
+
+**Forecast math.** For each scenario, projected credits equal credits used plus average daily credits times days remaining. Estimated total overage equals the positive difference between projected credits and the allowance, multiplied by the contract rate. The first projected overage date is the first day cumulative credits would be **strictly above** the allowance. The remaining daily budget is unused credits divided by days left, rounded down to two decimals.
+
+The default cutoff is the start of today in UTC. Today's incomplete usage is excluded. With fewer completed days than the recent window, both scenarios use the available history and may agree. The scenarios assume their respective paces continue. They do not model future rollouts, holidays, usage caps, or reporting revisions. Use issued billing records for actual charges.
+
+## Make it a recurring early warning
+
+Run the API command daily on a private scheduler after the previous UTC day's usage is available. For CSV mode, refresh the CSV before each run. Both modes re-read the cycle to pick up revised daily totals. A report with stale or incomplete inputs must be treated as unavailable even if the previous run was healthy. Update the plan dates and terms at rollover. The CLI rejects expired plans and cycles without a completed day.
+
+```sh
+python forecast.py --api --plan private/plan.json --check
+```
+
+| Exit code | What your scheduler should do |
+| --- | --- |
+| 0 | Report completed. With `--check`, both projections fit and credit remains. |
+| 3 | Route the Markdown report to your budget owner through your existing private notification channel. |
+| 2 | Report unavailable. Surface the error, refresh the source or fix the plan, then retry. |
+
+For Windows Task Scheduler, set **Program** to your Python executable, **Arguments** to the script and options above, and **Start in** to the repository folder. On other systems, use the same command with absolute paths in cron or your job runner. Wire exit codes 2 and 3 to your chosen notifier if you want a push alert. The Markdown report is written to standard output and errors are written to standard error. Keep live inputs, output, secrets and scheduler logs private.
+
+## Reproduce and verify
+
+Use the exclusive cutoff to replay a particular morning. The row for April 15 is present in the fictional CSV, so this command also demonstrates partial-day exclusion.
+
+```sh
+python forecast.py --csv examples/daily-credits.csv --plan examples/plan.json --as-of 2025-04-15
+python -m unittest discover -s tests -v
+```
+
+The test suite covers the early warning, exact exhaustion, fractional credits, missing and duplicate days, incomplete pagination, and an already-over-budget closed cycle. All fixtures are fictional.
+
+## License
+
+[MIT](LICENSE)

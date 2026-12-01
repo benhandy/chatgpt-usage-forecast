@@ -1,0 +1,14 @@
+private/
+reports/
+.env
+.env.*
+*.csv
+!examples/daily-credits.csv
+*.json
+!examples/plan.json
+*.log
+*.pem
+*.key
+__pycache__/
+.venv/
+.DS_Store

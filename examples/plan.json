@@ -1,0 +1,7 @@
+{
+  "cycle_start": "2025-04-01",
+  "cycle_end": "2025-04-30",
+  "included_credits": "12000",
+  "overage_price_usd_per_credit": "0.06",
+  "recent_days": 7
+}
