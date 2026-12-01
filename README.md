@@ -81,7 +81,7 @@ python forecast.py --csv private/daily-credits.csv --plan private/plan.json
 python forecast.py --api --plan private/plan.json
 ```
 
-The adapter requests workspace grouping, follows pagination, and reads the daily credit total. It discards breakdowns and keeps API responses in memory. A missing day, unavailable credit value, unexpected per-user row, incomplete page sequence, or nonzero native-USD usage stops report generation. The adapter was tested offline with synthetic responses. [Public Admin API reference](https://chatgpt.com/public/admin/api-reference)
+The adapter requests workspace grouping, follows pagination, and reads the daily credit total. It discards breakdowns and keeps API responses in memory. A missing day, unavailable credit value, unexpected per-user row, incomplete page sequence, or nonzero native-USD usage stops report generation. Offline tests use mocked and synthetic responses to cover pagination, HTTP and transport failures, invalid JSON, and unexpected page or row formats. They do not contact OpenAI or confirm compatibility with a live workspace. Verify endpoint availability, permissions, eligibility, and response fields against the current [Public Admin API reference](https://chatgpt.com/public/admin/api-reference) before relying on API mode.
 
 ### 3. Read the warning
 

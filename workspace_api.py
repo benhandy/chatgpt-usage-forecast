@@ -27,6 +27,8 @@ def get_page(request):
         }
         hint = hints.get(err.code, "Check availability and try again.")
         raise ValueError(f"Daily Usage API returned HTTP {err.code}. {hint}") from None
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValueError("Daily Usage API returned invalid JSON. Check the response format and retry.") from None
     except (URLError, OSError, HTTPException):
         raise ValueError("Could not read the complete API response. Check connectivity and retry.") from None
 

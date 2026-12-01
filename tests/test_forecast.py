@@ -5,10 +5,15 @@ import sys
 import tempfile
 import unittest
 from datetime import date, timedelta
+from decimal import Decimal
 from fractions import Fraction
+from http.client import HTTPException
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request
 
 import forecast as f
 import workspace_api as api
@@ -118,6 +123,60 @@ class ApiTests(unittest.TestCase):
                 "end_time": stamp + 86400, "totals": {"credits": 12, "cost_usd": None},
                 "clients": [{"credits": 7}]}
 
+    def test_http_errors_include_actionable_guidance(self):
+        cases = [
+            (401, "Check the workspace Admin key."),
+            (403, "Check workspace eligibility, key scope and workspace selection."),
+            (429, "Rate limit reached."),
+            (500, "Check availability and try again."),
+            (302, "Check availability and try again."),
+        ]
+
+        class FailingOpener:
+            def __init__(self, error):
+                self.error = error
+
+            def open(self, request, timeout):
+                raise self.error
+
+        for status, guidance in cases:
+            with self.subTest(status=status):
+                error = HTTPError("https://api.chatgpt.com/test", status, "test", None, None)
+                with patch.object(api, "build_opener", return_value=FailingOpener(error)):
+                    with self.assertRaisesRegex(ValueError, f"HTTP {status}") as caught:
+                        api.get_page(Request("https://api.chatgpt.com/test"))
+                self.assertIn(guidance, str(caught.exception))
+
+    def test_transport_and_json_response_errors_are_normalized(self):
+        class FailingOpener:
+            def __init__(self, error):
+                self.error = error
+
+            def open(self, request, timeout):
+                raise self.error
+
+        for error in [URLError("offline"), TimeoutError("timed out"), HTTPException("protocol error")]:
+            with self.subTest(error=type(error).__name__), patch.object(
+                api, "build_opener", return_value=FailingOpener(error)
+            ):
+                with self.assertRaisesRegex(ValueError, "Could not read the complete API response"):
+                    api.get_page(Request("https://api.chatgpt.com/test"))
+
+        class ResponseOpener:
+            def __init__(self, body):
+                self.body = body
+
+            def open(self, request, timeout):
+                return BytesIO(self.body)
+
+        with patch.object(api, "build_opener", return_value=ResponseOpener(b"{invalid")):
+            with self.assertRaisesRegex(ValueError, "Daily Usage API returned invalid JSON"):
+                api.get_page(Request("https://api.chatgpt.com/test"))
+
+        with patch.object(api, "build_opener", return_value=ResponseOpener(b'{"usage": 1.25}')):
+            result = api.get_page(Request("https://api.chatgpt.com/test"))
+        self.assertEqual(result["usage"], Decimal("1.25"))
+
     def test_pages_use_workspace_totals_and_stable_query(self):
         calls = []
 
@@ -133,6 +192,46 @@ class ApiTests(unittest.TestCase):
                                     "end_time": [str(self.stamp + 2 * 86400)]})
         self.assertEqual(calls[1], calls[0] | {"page": ["continue"]})
 
+    def test_empty_intermediate_page_follows_cursor(self):
+        pages = iter([
+            {"data": [], "has_more": True, "next_page": "continue"},
+            {"data": [self.row()], "has_more": False},
+        ])
+        queries = []
+
+        def fake(request):
+            queries.append(parse_qs(urlsplit(request.full_url).query))
+            return next(pages)
+
+        self.assertEqual(list(api.workspace_days(START, START + f.DAY, fake)), [(START, 12)])
+        self.assertEqual(len(queries), 2)
+        self.assertEqual(queries[1], queries[0] | {"page": ["continue"]})
+
+    def test_reject_unexpected_page_envelopes_and_rows(self):
+        bad_pages = [
+            None,
+            [],
+            {},
+            {"data": []},
+            {"data": {}, "has_more": False},
+            {"data": [], "has_more": "false"},
+        ]
+        for page in bad_pages:
+            with self.subTest(page=page), self.assertRaisesRegex(ValueError, "Unexpected Daily Usage page format"):
+                list(api.workspace_days(START, START + f.DAY, lambda request: page))
+
+        malformed_rows = [
+            None,
+            {"start_time": self.stamp},
+            self.row() | {"actor": {"id": "user"}},
+            self.row() | {"totals": None},
+            self.row() | {"totals": []},
+        ]
+        for row in malformed_rows:
+            page = {"data": [row], "has_more": False}
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                list(api.workspace_days(START, START + f.DAY, lambda request: page))
+
     def test_reject_unavailable_mixed_unit_or_per_user_rows(self):
         for change in [{"user_id": "mock"}, {"totals": {"credits": None}},
                        {"totals": {"credits": 12, "cost_usd": 1}}, {"start_time": self.stamp + 5}]:
@@ -141,7 +240,7 @@ class ApiTests(unittest.TestCase):
                                         lambda req: {"data": [self.row() | change], "has_more": False}))
 
     def test_incomplete_pages(self):
-        for token in [None, "repeated"]:
+        for token in [None, "", 0, [], "repeated"]:
             with self.subTest(token=token), self.assertRaises(ValueError):
                 list(api.workspace_days(START, START + f.DAY,
                                         lambda req: {"data": [], "has_more": True, "next_page": token}))
