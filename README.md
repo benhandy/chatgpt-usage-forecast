@@ -1,10 +1,12 @@
 # ChatGPT Usage Forecast
 
+[![Tests](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml)
+
 **See when your team is on pace to exceed its ChatGPT credit allowance, what the overage could cost, and what daily pace would keep you within budget.**
 
 **Why I built it:** Our organization lacked proactive visibility into rising ChatGPT credit usage, and the delay in spotting potential overages proved costly. That experience motivated me to build a forecast that shows when the current pace could exceed the allowance while there is still time to adjust.
 
-Built for admins of credit-based ChatGPT Enterprise workspaces. Give the tool your billing cycle, included credits, overage price, and daily usage. It produces a Markdown report and an optional exit signal for a private scheduler. Python 3.10+ and its standard library are all you need.
+Built for admins of credit-based ChatGPT Enterprise workspaces. Give the tool your billing cycle, included credits, overage price, and daily usage. It produces a Markdown report and an optional exit signal for a private scheduler. Python 3.10+ and its standard library are all you need. GitHub Actions runs the test suite on Python 3.10 through 3.15 for each push and pull request.
 
 ![Fictional April example. The cycle-to-date and typical recent pace forecasts start at 5,600 credits on April 14. The typical recent pace crosses the 12,000-credit allowance on April 27.](docs/demo-forecast.png)
 
