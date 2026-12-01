@@ -11,7 +11,9 @@ Actual first day above allowance: None
 | Pace method | Mean absolute error (credits) | Overage warnings | False warnings | Missed overage origins | First warning |
 | --- | ---: | ---: | ---: | ---: | --- |
 | Cycle to date | 738.41 | 1/23 | 1 | 0 | 2025-04-16 |
-| Last 7 days | 1,080.68 | 8/23 | 8 | 0 | 2025-04-13 |
+| Lower recent pace (P25 of 7 days) | 1,002.39 | 4/23 | 4 | 0 | 2025-04-14 |
+| Typical recent pace (mean of 7 days) | 1,080.68 | 8/23 | 8 | 0 | 2025-04-13 |
+| Higher recent pace (P75 of 7 days) | 1,471.74 | 10/23 | 10 | 0 | 2025-04-11 |
 
 A false warning is a replay that projected an overage when the cycle actually ended within the allowance. A missed overage origin is a replay that did not warn when the completed cycle exceeded the allowance.
 

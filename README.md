@@ -6,7 +6,7 @@
 
 Built for admins of credit-based ChatGPT Enterprise workspaces. Give the tool your billing cycle, included credits, overage price, and daily usage. It produces a Markdown report and an optional exit signal for a private scheduler. Python 3.10+ and its standard library are all you need.
 
-![Fictional April example. Both forecasts start at 5,600 credits on April 14. The recent pace crosses the 12,000-credit allowance on April 27.](docs/demo-forecast.png)
+![Fictional April example. The cycle-to-date and typical recent pace forecasts start at 5,600 credits on April 14. The typical recent pace crosses the 12,000-credit allowance on April 27.](docs/demo-forecast.png)
 
 ## Run the demo
 
@@ -23,7 +23,9 @@ The fictional team has used **46.7%** of its credits. Overage to date is **$0**.
 | Fictional April scenario | Credits per day | Cycle-end credits | Estimated total overage | First day above allowance |
 | --- | ---: | ---: | ---: | --- |
 | Cycle average holds | 400 | 12,000 | $0.00 | None this cycle |
-| Recent pace continues | 520 | 13,920 | $115.20 | April 27 |
+| Lower recent pace (P25) | 490 | 13,440 | $86.40 | April 28 |
+| Typical recent pace (mean) | 520 | 13,920 | $115.20 | April 27 |
+| Higher recent pace (P75) | 555 | 14,480 | $148.80 | April 26 |
 
 The team has 6,400 credits for the remaining 16 days. An average of **400 credits/day** fits that balance. That gives an admin a specific choice to discuss while there is still time to adjust. [Full demo output](examples/forecast.md)
 
@@ -75,11 +77,13 @@ The adapter requests workspace grouping, follows pagination, and reads the daily
 | PROJECTED OVERAGE | There are still credits available, but at least one scenario exceeds the allowance by cycle end. |
 | AT ALLOWANCE | Completed-day usage exactly equals the allowance. |
 | OVER ALLOWANCE | Completed-day usage already exceeds the allowance. |
-| WITHIN ALLOWANCE | Both pace scenarios finish at or below the allowance and credits are still available. |
+| WITHIN ALLOWANCE | All pace scenarios finish at or below the allowance and credits are still available. |
 
-**Forecast math.** For each scenario, projected credits equal credits used plus average daily credits times days remaining. Estimated total overage equals the positive difference between projected credits and the allowance, multiplied by the contract rate. The first projected overage date is the first day cumulative credits would be **strictly above** the allowance. The remaining daily budget is unused credits divided by days left, rounded down to two decimals.
+**Forecast math.** For each scenario, projected credits equal credits used plus scenario pace times days remaining. The cycle-to-date pace is the mean of all completed days. The typical recent pace is the mean of the recent window; the lower and higher recent paces are the interpolated 25th and 75th percentiles of its daily credits. Estimated total overage equals the positive difference between projected credits and the allowance, multiplied by the contract rate. The first projected overage date is the first day cumulative credits would be **strictly above** the allowance. The remaining daily budget is unused credits divided by days left, rounded down to two decimals.
 
-The default cutoff is the start of today in UTC. Today's incomplete usage is excluded. With fewer completed days than the recent window, both scenarios use the available history and may agree. The scenarios assume their respective paces continue. They do not model future rollouts, holidays, usage caps, or reporting revisions. Use issued billing records for actual charges.
+The lower, typical and higher rows are scenarios, not probabilities or confidence intervals. They assume each pace continues through cycle end and do not model day-of-week patterns or future changes in usage.
+
+The default cutoff is the start of today in UTC. Today's incomplete usage is excluded. With fewer completed days than the recent window, all recent scenarios use the available history and may coincide. The scenarios assume their respective paces continue. They do not model future rollouts, holidays, usage caps, or reporting revisions. Use issued billing records for actual charges.
 
 ## Make it a recurring early warning
 
@@ -118,7 +122,7 @@ python backtest.py --csv examples/backtest-daily-credits.csv --plan examples/pla
 
 [Example backtest report](examples/backtest.md)
 
-This separate fictional April cycle slows after a high-usage week, so the example can show the difference between a forecast and what eventually happened. Replay dates from the same cycle are related observations; this example demonstrates the calculation, not forecast accuracy. Assess a real model across multiple completed cycles.
+This separate fictional April cycle slows after a high-usage week, so the example can show the difference between a forecast and what eventually happened. The backtest evaluates the cycle average and all three recent-usage scenarios. Replay dates from the same cycle are related observations; this example demonstrates the calculation, not forecast accuracy. Assess a real model across multiple completed cycles.
 
 ## License
 

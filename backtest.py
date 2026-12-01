@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
 
-from forecast import DAY, csv_days, fmt, load_plan, scenarios, validate_days
+from forecast import DAY, csv_days, fmt, forecast_scenarios, load_plan, validate_days
 
 
 def backtest_report(plan, rows):
@@ -27,9 +27,13 @@ def backtest_report(plan, rows):
 
     origin_count = cycle_days - plan.window
     results = {}
+    scenario_names = None
     for completed_days in range(plan.window, cycle_days):
         cutoff = plan.start + completed_days * DAY
-        for case in scenarios(plan, values[:completed_days], cutoff):
+        cases = forecast_scenarios(plan, values[:completed_days], cutoff)
+        if scenario_names is None:
+            scenario_names = [case.name for case in cases]
+        for case in cases:
             result = results.setdefault(case.name, {
                 "errors": [], "warnings": 0, "false_warnings": 0,
                 "missed_overages": 0, "first_warning": None,
@@ -57,7 +61,7 @@ def backtest_report(plan, rows):
         "| Pace method | Mean absolute error (credits) | Overage warnings | False warnings | Missed overage origins | First warning |",
         "| --- | ---: | ---: | ---: | ---: | --- |",
     ]
-    for name in ("Cycle to date", f"Last {plan.window} days"):
+    for name in scenario_names:
         result = results[name]
         mean_error = sum(result["errors"], Fraction(0)) / origin_count
         first_warning = result["first_warning"] or "None"

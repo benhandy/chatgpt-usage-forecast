@@ -94,21 +94,57 @@ class Scenario:
     first_over: date | None
 
 
-def scenarios(plan, values, cutoff):
-    used = sum(values)
+def pace_scenario(plan, used, pace, cutoff, label):
     left_days = (plan.end - cutoff).days + 1
+    total = used + pace * left_days
+    excess = max(0, total - plan.allowance)
+    first_over = None
+    if used <= plan.allowance and total > plan.allowance:
+        # The cutoff is the first projected day. Equality uses the last credit.
+        first_over = cutoff + int((plan.allowance - used) // pace) * DAY
+    return Scenario(label, pace, total, excess * plan.price, first_over)
+
+
+def scenarios(plan, values, cutoff):
+    """Return the cycle average and recent-window mean pace forecasts."""
+    used = sum(values)
     recent = values[-plan.window:]
-    result = []
-    for label, sample in [("Cycle to date", values), (f"Last {len(recent)} days", recent)]:
-        pace = sum(sample) / len(sample)
-        total = used + pace * left_days
-        excess = max(0, total - plan.allowance)
-        first_over = None
-        if used <= plan.allowance and total > plan.allowance:
-            # The cutoff is the first projected day. Equality uses the last credit.
-            first_over = cutoff + int((plan.allowance - used) // pace) * DAY
-        result.append(Scenario(label, pace, total, excess * plan.price, first_over))
-    return result
+    return [
+        pace_scenario(plan, used, used / len(values), cutoff, "Cycle to date"),
+        pace_scenario(plan, used, sum(recent) / len(recent), cutoff, f"Last {len(recent)} days"),
+    ]
+
+
+def percentile(values, quantile):
+    """Return a linearly interpolated percentile using exact fractions."""
+    ordered = sorted(values)
+    position = (len(ordered) - 1) * quantile
+    lower_index = position.numerator // position.denominator
+    upper_index = min(lower_index + 1, len(ordered) - 1)
+    weight = position - lower_index
+    return ordered[lower_index] * (1 - weight) + ordered[upper_index] * weight
+
+
+def forecast_scenarios(plan, values, cutoff):
+    """Return a cycle average plus lower, typical and higher recent paces."""
+    used = sum(values)
+    recent = values[-plan.window:]
+    count = len(recent)
+    return [
+        pace_scenario(plan, used, used / len(values), cutoff, "Cycle to date"),
+        pace_scenario(
+            plan, used, percentile(recent, Fraction(1, 4)), cutoff,
+            f"Lower recent pace (P25 of {count} days)",
+        ),
+        pace_scenario(
+            plan, used, sum(recent) / count, cutoff,
+            f"Typical recent pace (mean of {count} days)",
+        ),
+        pace_scenario(
+            plan, used, percentile(recent, Fraction(3, 4)), cutoff,
+            f"Higher recent pace (P75 of {count} days)",
+        ),
+    ]
 
 
 def fmt(value, places=2):
@@ -122,7 +158,7 @@ def forecast(plan, values, cutoff, source):
     headroom = max(0, plan.allowance - used)
     incurred = max(0, used - plan.allowance) * plan.price
     left_days = (plan.end - cutoff).days + 1
-    cases = scenarios(plan, values, cutoff)
+    cases = forecast_scenarios(plan, values, cutoff)
     if used > plan.allowance:
         signal = "OVER ALLOWANCE"
     elif used == plan.allowance:
@@ -155,7 +191,11 @@ def forecast(plan, values, cutoff, source):
         lines.append(f"| {case.name} | {fmt(case.pace)} | {fmt(case.end_total)} | {fmt(case.over_cost)} | {crossing} |")
     if signal == "PROJECTED OVERAGE":
         lines.extend(["", f"Compare the recent pace with the remaining daily budget of {safe_pace} credits."])
-    lines.extend(["", "Each scenario extends its average through cycle end. Estimates include any overage to date and exclude taxes."])
+    lines.extend([
+        "",
+        "Cycle to date uses the full completed history. Typical recent pace is the mean of the recent window; lower and higher use the interpolated 25th and 75th percentiles of daily credits in that window.",
+        "Each pace extends through cycle end. These are scenarios, not probabilities or confidence intervals. Estimates include any overage to date and exclude taxes.",
+    ])
     return "\n".join(lines), signal
 
 
