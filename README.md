@@ -108,6 +108,18 @@ python -m unittest discover -s tests -v
 
 The test suite covers the early warning, exact exhaustion, fractional credits, missing and duplicate days, incomplete pagination, and an already-over-budget closed cycle. All fixtures are fictional.
 
+## Backtest a completed cycle
+
+Replay each pace forecast after at least `recent_days` are complete, then compare its projected cycle-end credits with the actual cycle total. The input must contain one daily total for every day in a completed cycle. The report shows mean absolute error, warning counts, false warnings, missed overage origins, and the first warning date.
+
+```sh
+python backtest.py --csv examples/backtest-daily-credits.csv --plan examples/plan.json
+```
+
+[Example backtest report](examples/backtest.md)
+
+This separate fictional April cycle slows after a high-usage week, so the example can show the difference between a forecast and what eventually happened. Replay dates from the same cycle are related observations; this example demonstrates the calculation, not forecast accuracy. Assess a real model across multiple completed cycles.
+
 ## License
 
 [MIT](LICENSE)

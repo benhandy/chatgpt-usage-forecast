@@ -4,6 +4,7 @@ reports/
 .env.*
 *.csv
 !examples/daily-credits.csv
+!examples/backtest-daily-credits.csv
 *.json
 !examples/plan.json
 *.log

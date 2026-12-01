@@ -1,0 +1,18 @@
+# Forecast backtest
+
+**Fictional backtest** · Each forecast uses only the daily credits available at that replay date.
+
+Cycle 2025-04-01 through 2025-04-30 · 30 completed daily totals
+Actual cycle-end credits: 11,120.00 of 12,000.00 · Actual overage: $0.00
+Actual first day above allowance: None
+
+23 replay origins · first forecast after 7 completed days
+
+| Pace method | Mean absolute error (credits) | Overage warnings | False warnings | Missed overage origins | First warning |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Cycle to date | 738.41 | 1/23 | 1 | 0 | 2025-04-16 |
+| Last 7 days | 1,080.68 | 8/23 | 8 | 0 | 2025-04-13 |
+
+A false warning is a replay that projected an overage when the cycle actually ended within the allowance. A missed overage origin is a replay that did not warn when the completed cycle exceeded the allowance.
+
+Replays from one cycle are related observations, not independent evidence of forecast accuracy. This fictional example demonstrates the method; evaluate multiple completed cycles before drawing conclusions about a real workspace.
