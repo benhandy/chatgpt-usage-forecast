@@ -153,7 +153,7 @@ def fmt(value, places=2):
     return f"{number:,.{places}f}"
 
 
-def forecast(plan, values, cutoff, source):
+def forecast_summary(plan, values, cutoff):
     used = sum(values)
     headroom = max(0, plan.allowance - used)
     incurred = max(0, used - plan.allowance) * plan.price
@@ -170,9 +170,78 @@ def forecast(plan, values, cutoff, source):
     # Round a usable daily budget down so following it cannot exceed the pool.
     if left_days:
         daily_cents = (headroom * 100) // left_days
-        safe_pace = fmt(Fraction(daily_cents, 100))
+        daily_budget = Fraction(daily_cents, 100)
     else:
-        safe_pace = "Cycle complete"
+        daily_budget = None
+    return {
+        "used": used,
+        "headroom": headroom,
+        "incurred": incurred,
+        "left_days": left_days,
+        "cases": cases,
+        "signal": signal,
+        "daily_budget": daily_budget,
+    }
+
+
+def json_number(value, places=2):
+    """Serialize a report value as a JSON number at display precision."""
+    return float(fmt(value, places).replace(",", ""))
+
+
+def forecast_json(plan, values, cutoff, source):
+    summary = forecast_summary(plan, values, cutoff)
+    daily_budget = summary["daily_budget"]
+    report = {
+        "schema_version": 1,
+        "signal": summary["signal"],
+        "source": source,
+        "cycle": {
+            "start_date": plan.start.isoformat(),
+            "end_date": plan.end.isoformat(),
+            "data_through": (cutoff - DAY).isoformat(),
+            "completed_days": len(values),
+            "days_remaining": summary["left_days"],
+        },
+        "current_position": {
+            "used_credits": json_number(summary["used"]),
+            "included_credits": json_number(plan.allowance),
+            "used_percent": json_number(100 * summary["used"] / plan.allowance, 1),
+            "credits_remaining": json_number(summary["headroom"]),
+            "estimated_overage_to_date_usd": json_number(summary["incurred"]),
+            "daily_budget_credits": json_number(daily_budget) if daily_budget is not None else None,
+        },
+        "scenarios": [
+            {
+                "name": case.name,
+                "credits_per_day": json_number(case.pace),
+                "projected_cycle_end_credits": json_number(case.end_total),
+                "estimated_total_overage_usd": json_number(case.over_cost),
+                "first_projected_overage_date": case.first_over.isoformat() if case.first_over else None,
+            }
+            for case in summary["cases"]
+        ],
+        "assumptions": {
+            "recent_days": plan.window,
+            "typical_recent_pace": "mean",
+            "lower_recent_pace_percentile": 25,
+            "higher_recent_pace_percentile": 75,
+            "scenario_probabilities_included": False,
+            "overage_estimates_exclude_taxes": True,
+        },
+    }
+    return json.dumps(report, indent=2, allow_nan=False), summary["signal"]
+
+
+def forecast(plan, values, cutoff, source):
+    summary = forecast_summary(plan, values, cutoff)
+    used = summary["used"]
+    headroom = summary["headroom"]
+    incurred = summary["incurred"]
+    left_days = summary["left_days"]
+    cases = summary["cases"]
+    signal = summary["signal"]
+    safe_pace = fmt(summary["daily_budget"]) if summary["daily_budget"] is not None else "Cycle complete"
     lines = [
         "# ChatGPT usage forecast", "",
         f"**{signal}** · {source}", "",
@@ -207,6 +276,8 @@ def main(argv=None):
     source.add_argument("--api", action="store_true", help="read workspace-level Daily Usage from ChatGPT")
     parser.add_argument("--plan", type=Path, help="JSON file with cycle and contract inputs")
     parser.add_argument("--as-of", type=iso_day, help="first excluded UTC day (default: today UTC)")
+    parser.add_argument("--format", choices=("markdown", "json"), default="markdown",
+                        help="report format (default: markdown)")
     parser.add_argument("--check", action="store_true", help="exit 3 for a risk or an exhausted allowance")
     args = parser.parse_args(argv)
     if args.demo and (args.plan or args.as_of):
@@ -228,7 +299,10 @@ def main(argv=None):
             rows = csv_days(EXAMPLES / "daily-credits.csv" if args.demo else args.csv)
             label = "Fictional demo" if args.demo else "Workspace daily totals CSV"
         values = validate_days(rows, plan.start, cutoff)
-        report, signal = forecast(plan, values, cutoff, label)
+        if args.format == "json":
+            report, signal = forecast_json(plan, values, cutoff, label)
+        else:
+            report, signal = forecast(plan, values, cutoff, label)
     except (ValueError, KeyError, OSError, csv.Error, OverflowError) as err:
         print(f"Forecast unavailable: {err}", file=sys.stderr)
         return 2

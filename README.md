@@ -31,6 +31,17 @@ The fictional team has used **46.7%** of its credits. Overage to date is **$0**.
 
 The team has 6,400 credits for the remaining 16 days. An average of **400 credits/day** fits that balance. That gives an admin a specific choice to discuss while there is still time to adjust. [Full demo output](examples/forecast.md)
 
+## Reuse the report as JSON
+
+Add `--format json` to a demo, CSV, or API forecast command to write one JSON object to standard output. Markdown remains the default. Errors still go to standard error, and `--check` keeps the same exit codes.
+
+```sh
+python forecast.py --demo --format json
+python forecast.py --csv private/daily-credits.csv --plan private/plan.json --format json
+```
+
+The versioned object contains `signal`, `source`, cycle dates and coverage, current credit position, and the pace scenarios. Numeric values are rounded to the same display precision as the Markdown report; dates use YYYY-MM-DD. A scenario's `first_projected_overage_date` is `null` when it has no projected crossing date. The output explicitly indicates that scenario probabilities are not included.
+
 OpenAI supports configurable credit-threshold alerts and overage limits on eligible workspaces. This template adds a forecast based on how quickly the team is using credits, including a warning when the recent trajectory points to an overage. It runs as a reporting tool. Workspace controls and billing stay with the administrator. [OpenAI guide to usage limits and overages](https://help.openai.com/en/articles/20001001)
 
 ## Use it with your own workspace
