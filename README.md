@@ -10,6 +10,12 @@ Built for admins of credit-based ChatGPT Enterprise workspaces. Give the tool yo
 
 ![Fictional April example. The cycle-to-date and typical recent pace forecasts start at 5,600 credits on April 14. The typical recent pace crosses the 12,000-credit allowance on April 27.](docs/demo-forecast.png)
 
+## Design choices
+
+- Uses Python's standard library so the forecast runs without a service or third-party packages; `Decimal` and exact fractions keep calculations stable until display formatting.
+- Keeps CSV and read-only API ingestion separate from the shared forecast logic, with complete-day validation so missing data cannot quietly become zero usage.
+- Reports several pace scenarios and explicit assumptions rather than presenting a single estimate as a probability. Markdown is human-readable by default, with versioned JSON for automation.
+
 ## Run the demo
 
 Download or clone this repository, open a terminal in its root, and run the bundled fictional example. The demo runs offline.
