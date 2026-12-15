@@ -4,11 +4,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import date, timedelta
 from decimal import Decimal
+from email.message import Message
 from fractions import Fraction
 from http.client import HTTPException
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
@@ -146,6 +148,39 @@ class ApiTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, f"HTTP {status}") as caught:
                         api.get_page(Request("https://api.chatgpt.com/test"))
                 self.assertIn(guidance, str(caught.exception))
+
+    def test_rate_limit_reports_validated_numeric_retry_after_without_retrying(self):
+        cases = [
+            ("120", "Retry after 120s."),
+            (" 0001 ", "Retry after 1s."),
+            (None, "Retry after the server's suggested interval."),
+            ("later", "Retry after the server's suggested interval."),
+            ("Wed, 16 Dec 2026 00:00:00 GMT", "Retry after the server's suggested interval."),
+            ("99999999999", "Retry after the server's suggested interval."),
+        ]
+        for header, guidance in cases:
+            headers = Message()
+            if header is not None:
+                headers["Retry-After"] = header
+            error = HTTPError("https://api.chatgpt.com/test", 429, "test", headers, None)
+            with self.subTest(header=header), patch.object(api, "build_opener") as opener:
+                opener.return_value.open.side_effect = error
+                with self.assertRaisesRegex(ValueError, "Daily Usage API returned HTTP 429") as caught:
+                    api.get_page(Request("https://api.chatgpt.com/test"))
+                self.assertIn(guidance, str(caught.exception))
+                opener.return_value.open.assert_called_once()
+
+    def test_rate_limited_cli_keeps_exit_two_and_emits_no_report(self):
+        headers = Message()
+        headers["Retry-After"] = "120"
+        error = HTTPError("https://api.chatgpt.com/test", 429, "test", headers, None)
+        stdout, stderr = StringIO(), StringIO()
+        with patch.object(api, "build_opener") as opener, redirect_stdout(stdout), redirect_stderr(stderr):
+            opener.return_value.open.side_effect = error
+            code = f.main(["--api", "--plan", str(DEMO / "plan.json"), "--as-of", CUTOFF.isoformat(), "--check"])
+        self.assertEqual(code, 2)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("Retry after 120s.", stderr.getvalue())
 
     def test_transport_and_json_response_errors_are_normalized(self):
         class FailingOpener:
