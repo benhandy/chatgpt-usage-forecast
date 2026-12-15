@@ -66,6 +66,25 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(f.scenarios(PLAN, values, PLAN.end + f.DAY)[0].over_cost, 180)
         self.assertIn("Cycle complete", report)
 
+    def test_daily_budget_rounds_down_near_allowance(self):
+        plan = f.Plan(START, START + 5 * f.DAY, Fraction(100), Fraction("0.1"), 2)
+        cutoff = START + 3 * f.DAY
+        values = [Fraction("33.32"), Fraction("33.32"), Fraction("33.31")]
+
+        markdown, _ = f.forecast(plan, values, cutoff, "Test")
+        self.assertIn("| Daily average that fits remaining credits | 0.01 |", markdown)
+        report_json, _ = f.forecast_json(plan, values, cutoff, "Test")
+        report = json.loads(report_json, parse_float=Decimal)
+        self.assertEqual(report["schema_version"], 1)
+        days = report["cycle"]["days_remaining"]
+        budget = report["current_position"]["daily_budget_credits"]
+        headroom = report["current_position"]["credits_remaining"]
+        self.assertEqual(days, 3)
+        self.assertEqual(budget, Decimal("0.01"))
+        self.assertEqual(headroom, Decimal("0.05"))
+        self.assertLessEqual(budget * days, headroom)
+        self.assertGreater((budget + Decimal("0.01")) * days, headroom)
+
     def test_first_day_strictly_above_and_equality(self):
         p = f.Plan(START, START + 5 * f.DAY, Fraction(30), Fraction("0.1"), 2)
         first = f.scenarios(p, [Fraction(10)], START + f.DAY)[0]
