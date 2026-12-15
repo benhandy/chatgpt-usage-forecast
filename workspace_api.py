@@ -26,6 +26,10 @@ def get_page(request):
             429: "Rate limit reached. Retry after the server's suggested interval.",
         }
         hint = hints.get(err.code, "Check availability and try again.")
+        if err.code == 429 and err.headers is not None:
+            retry_after = err.headers.get("Retry-After", "").strip()
+            if re.fullmatch(r"[0-9]{1,10}", retry_after):
+                hint = f"Rate limit reached. Retry after {int(retry_after)}s."
         raise ValueError(f"Daily Usage API returned HTTP {err.code}. {hint}") from None
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise ValueError("Daily Usage API returned invalid JSON. Check the response format and retry.") from None
