@@ -133,7 +133,7 @@ The test suite covers the early warning, exact exhaustion, fractional credits, m
 
 ## Backtest a completed cycle
 
-Replay each pace forecast after at least `recent_days` are complete, then compare its projected cycle-end credits with the actual cycle total. The input must contain one daily total for every day in a completed cycle. The report shows mean absolute error, warning counts, false warnings, missed overage origins, and the first warning date.
+Replay each pace forecast after at least `recent_days` are complete, then compare its projected cycle-end credits with the actual cycle total. The input must contain one daily total for every day in a completed cycle. The report calculates mean absolute error across every replay. It scores early warnings only while completed usage is at or below the allowance, including the crossing day's replay before that day's usage is known. After a known overage, the forecasts still count toward error but cannot earn credit as early warnings.
 
 ```sh
 python backtest.py --csv examples/backtest-daily-credits.csv --plan examples/plan.json
