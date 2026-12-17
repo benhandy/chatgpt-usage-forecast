@@ -6,6 +6,7 @@ from fractions import Fraction
 
 from forecast import DAY, amount, fmt, iso_day
 from intelligence import label
+from planner import decimal_rate
 
 
 def day(value, unit=1):
@@ -13,8 +14,19 @@ def day(value, unit=1):
         instant = datetime.fromisoformat(value.replace('Z', '+00:00'))
         if instant.tzinfo is None:
             raise ValueError("Expected a timezone on cost buckets.")
-        return instant.astimezone(timezone.utc).date()
-    return datetime.fromtimestamp(int(value)/unit, timezone.utc).date()
+        instant = instant.astimezone(timezone.utc)
+        validate(not any((instant.hour, instant.minute, instant.second, instant.microsecond)))
+        return instant.date()
+    validate(str(value).isdigit())
+    stamp = int(value)
+    if unit == 1:
+        validate(stamp % 86400 == 0)
+    return datetime.fromtimestamp(stamp//unit, timezone.utc).date()
+
+
+def display(value):
+    # A nonzero sub-cent difference must never be rendered as a zero discrepancy.
+    return fmt(value) if (value*100).denominator == 1 else decimal_rate(value)
 
 
 def validate(condition):
@@ -30,6 +42,7 @@ def buckets(data, start, end, claude=False):
         first, last = day(bucket[a]), day(bucket[b])
         validate(start <= first <= end and last == first+DAY and first not in seen)
         seen.add(first)
+        validate(isinstance(bucket['results'], list))
         yield from bucket['results']
     validate(len(seen) == (end-start).days+1)
 
@@ -55,6 +68,7 @@ def gemini(data, start, end, currency):
         validate(key not in seen and start <= key[0] <= end and row['currency'] == currency)
         seen.add(key)
         yield amount(row['cost'], 'Gemini gross service cost')
+    validate(len({entry[0] for entry in seen}) == (end-start).days+1)
 
 
 def cursor(data, start, end, currency):
@@ -80,7 +94,7 @@ def key(row):
     provider, account = label(row['provider']), label(row['account'])
     start, end = iso_day(row['start']), iso_day(row['end'])
     currency, kind = label(row['currency']), label(row['type'])
-    validate(start <= end and currency.isalpha() and currency.isupper() and len(currency) == 3)
+    validate(start <= end and currency.isascii() and currency.isalpha() and currency.isupper() and len(currency) == 3)
     return provider, account, start, end, currency, kind
 
 
@@ -114,7 +128,7 @@ def reconcile(data):
         if kind == 'usage':
             bills[k] = bills.get(k, 0)+value
         else:
-            extras.append([provider, account, f'{start} – {end}', kind, currency, fmt(value)])
+            extras.append([provider, account, f'{start} – {end}', kind, currency, display(value)])
     rows, verified = [], []
     evidence = {}
     for entry in data.get('evidence', []):
@@ -128,17 +142,17 @@ def reconcile(data):
         status = ('Missing invoice' if billed is None else 'Unmatched charge' if expected is None
                   else 'Matched' if delta == 0 else 'Mismatch')
         rows.append([provider, account, f'{start} – {end}', currency, ADAPTERS[provider][1] if k in costs else '—',
-                     fmt(expected) if expected is not None else '—', fmt(billed) if billed is not None else '—',
-                     fmt(delta) if delta is not None else '—', status])
+                     display(expected) if expected is not None else '—', display(billed) if billed is not None else '—',
+                     display(delta) if delta is not None else '—', status])
         ev = evidence.get(k)
         if delta == 0 and ev and ev.get('comparable') is True and ev.get('approved') is True:
             fields = [label(ev[x]) for x in ('baseline_reference', 'evidence_reference', 'reviewer', 'basis')]
             validate(fields[0] != fields[1])
             saving = amount(ev['baseline'], 'Comparable baseline') - billed
             if saving > 0:
-                verified.append([provider, account, currency, fmt(saving), *fields])
+                verified.append([provider, account, currency, display(saving), *fields])
     return dict(rows=rows, extras=extras, duplicates=duplicates, verified=verified,
-                totals=[[code, fmt(total)] for code, total in sorted(totals.items())])
+                totals=[[code, display(total)] for code, total in sorted(totals.items())])
 
 
 def read_ledger(path):

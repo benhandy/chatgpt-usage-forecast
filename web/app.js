@@ -46,7 +46,8 @@ const pages = {
 function navigate() {
   const page = Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : "overview";
   $("banner").hidden = page !== "overview";
-  $("heading").textContent = page === "overview" && model ? decision(model)[0] : pages[page];
+  $("heading").textContent =
+    page === "overview" && model ? (valid ? decision(model)[0] : "Check your inputs.") : pages[page];
   $("meta").hidden = page !== "overview" && page !== "drivers";
   $("brief").parentElement.hidden = page !== "overview";
   for (const id in pages) $(id).hidden = id !== page;

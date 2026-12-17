@@ -10,7 +10,7 @@ import time
 from ledger import read_ledger
 from intelligence import directory, publish as report, transition, weekly_report
 from operations import get, state_path, sync, transaction, utc
-from datetime import date, datetime, timezone
+from datetime import date
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -168,7 +168,8 @@ class Handler(BaseHTTPRequestHandler):
                 server.refresh()
             work = server.work
             if self.path == "/status":
-                return self.reply(dict(current=server.current(), version=server.version))
+                return self.reply(dict(current=server.current(), version=server.version,
+                                       automatic=bool(server.next_refresh)))
             if not server.current():
                 return self.reply({"error": "Source stale, changed or unavailable. Refresh before making a decision."}, 503)
             if self.path not in ("/refresh", "/load") and data.get("version") != server.version:

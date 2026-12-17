@@ -3,7 +3,7 @@ import json
 import os
 import re
 import time
-from datetime import datetime, time, timezone
+from datetime import datetime, time as daytime, timezone
 from decimal import Decimal
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
@@ -63,7 +63,7 @@ def get_page(request):
 
 
 def midnight(day):
-    return int(datetime.combine(day, time.min, tzinfo=timezone.utc).timestamp())
+    return int(datetime.combine(day, daytime.min, tzinfo=timezone.utc).timestamp())
 
 
 def workspace_days(start, cutoff, fetch=get_page):

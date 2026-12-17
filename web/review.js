@@ -1,10 +1,9 @@
 "use strict";
-let audit, pinned, assignment, activeIssue;
+let audit, pinned, assignment;
 function initReview(m) {
   audit = m;
   pinned = null;
   assignment = { owner: "", review: "" };
-  activeIssue = null;
   $("mode").title = "View source and refresh history";
   drawOwners();
   drawLedger();
@@ -283,7 +282,22 @@ async function checkSource() {
   const version = model.version;
   try {
     const status = await post("status");
-    if (model.version === version && (!status.current || status.version !== version))
+    if (model.version !== version) return;
+    if (
+      status.current &&
+      status.automatic &&
+      status.version !== version &&
+      !pinned &&
+      !assignment.key &&
+      valid &&
+      !loadedPlan &&
+      !$("modal").open &&
+      JSON.stringify(model.snapshot?.settings) === JSON.stringify(audit.snapshot?.settings)
+    ) {
+      await load();
+      return;
+    }
+    if (!status.current || status.version !== version)
       unavailable("Source changed or stale. Refresh to load current data.");
   } catch (e) {
     if (model.version === version) unavailable("The local server is unavailable.");
