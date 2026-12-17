@@ -7,6 +7,7 @@ import sys
 import sqlite3
 import time
 
+from opportunities import service as inbox
 from lab.service import query as stress_query
 from decisions.service import handle as replay
 from ledger import read_ledger
@@ -32,6 +33,11 @@ for module in ("app", "ui", "chart", "portfolio", "overview", "owners", "plans",
 LAB = {"/lab": ("lab/index.html", "text/html"), "/lab/main.css": ("lab/main.css", "text/css")}
 for module in ("app", "common", "year", "study", "timeline", "case", "blind", "evidence"):
     LAB[f"/lab/{module}.js"] = (f"lab/{module}.js", "text/javascript")
+LAB["/inbox"] = ("inbox/index.html", "text/html")
+for module in ("app", "common", "views", "policy", "risk"):
+    LAB[f"/inbox/{module}.js"] = (f"inbox/{module}.js", "text/javascript")
+for style in ("main", "risk"):
+    LAB[f"/inbox/{style}.css"] = (f"inbox/{style}.css", "text/css")
 ASSETS.update(LAB)
 
 ERRORS = (sqlite3.Error, ValueError, KeyError, OSError, csv.Error, OverflowError, RecursionError)
@@ -177,6 +183,16 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("Invalid request.")
+            if self.path == "/opportunities":
+                if not server.args.demo or not server.db_path:
+                    return self.reply({}, 404)
+                file = getattr(server.args, 'opportunities', None)
+                path = server.db_path.with_name('imports.sqlite3' if file else 'opportunities.sqlite3')
+                try:
+                    return self.reply(inbox.query(path, data, file))
+                except (KeyError, ValueError, TypeError, UnicodeError, AttributeError, IndexError,
+                        ArithmeticError, OSError, RecursionError, sqlite3.Error):
+                    return self.reply({"error": "Unavailable evidence or expired decision. Check the input and refresh."}, 400)
             if self.path == "/stress":
                 if not server.args.demo or not server.db_path:
                     return self.reply({}, 404)
@@ -244,7 +260,10 @@ def main():
     parser.add_argument("--sync", action="store_true", help="validate and store one snapshot without a web server")
     parser.add_argument("--every", type=int, metavar="MINUTES", help="repeat in this foreground process")
     parser.add_argument("--dry-run", action="store_true", help="preview sync schedule without reading data")
+    parser.add_argument('--opportunities', type=Path, help='private normalized file for /inbox only with --demo')
     args = parser.parse_args()
+    if args.opportunities and (not args.demo or args.sync or args.every):
+        parser.error('Use --opportunities with --demo only, without scheduled refresh.')
     args.retry = True
     if args.budgets and not args.teams:
         parser.error("--budgets requires --teams.")

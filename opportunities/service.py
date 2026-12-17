@@ -1,0 +1,177 @@
+"""Evidence-to-offer boundary. Browser requests identify a row, never a price or policy."""
+from collections import Counter
+from functools import lru_cache
+from datetime import date
+from pathlib import Path
+
+import shadow
+from evidence.ingest import check, loads, money, normalize
+from lab.protocol import digest
+from operations import utc
+from .engine import validate, price, bridge, sensitivity, evaluate
+from .fixtures import demo
+
+MAX = 2**53 - 1
+GATEWAYS = {('OpenAI','API'), ('Anthropic','Claude Console')}
+
+
+def micros(value):
+    amount, remaining = divmod(money(value), 10**6)
+    check(not remaining and amount <= MAX, 'Dashboard requires exact micro-unit precision. Use the evidence CLI.')
+    return amount
+
+
+def analyze(row, t, book, current, alone):
+    blocked = []
+    if (row['provider'], row['product']) not in GATEWAYS:
+        blocked.append('No trusted gateway for this product')
+    if not row['workflow'] or row['attribution'] not in ('direct','mapped') or not row['owner'] or not row['model']:
+        blocked.append('No verified workflow and owner')
+    if not row['outcomes'] or not row['requests'] or any(row[k] is None for k in
+            ('protected','eligible','duplicates','overlap','retries','failures')):
+        blocked.append('Missing call, outcome or eligibility evidence')
+    elif (row['requests']>10**9 or row['outcomes']+row['duplicates']+max(row['retries'],row['failures'])>row['requests'] or
+          row['eligible']+max(row['retries'],row['failures'])+row['protected']+
+          row['duplicates']-row['overlap']>row['requests']):
+        blocked.append('Cannot isolate successful, duplicate and retry traffic')
+    if not t or not t['independent'] or not alone:
+        blocked.append('Needs a complete independent contract')
+    if book['currency']!='USD':
+        blocked.append('USD repricing unavailable')
+    if book['totals']['statement_delta']!='0':
+        blocked.append('Usage statement unmatched')
+    lag = (date.fromisoformat(current)-date.fromisoformat(book['recorded'][:10])).days
+    if not 0<=lag<=7 or (date.fromisoformat(current)-date.fromisoformat(book['end'])).days>7:
+        blocked.append('Stale or future evidence')
+    if (row['start'],row['end']) != (book['start'],book['end']):
+        blocked.append('Partial settlement window')
+    if not blocked:
+        t=dict(t,days=book['coverage']['days'])
+        result=evaluate(row,t,current)
+        before=result['plans'][0]['before']
+        if before==row['amount']:
+            picked=result['pick']
+            return dict(result, bridge=bridge(row,t,before),
+                        sensitivity=sensitivity(row,t,picked) if picked else {},
+                        tested=t['evaluation']['tested'] if t['evaluation'] else None,
+                        candidate=t['evaluation']['candidate'] if t['evaluation'] else None,
+                        assumptions={k:v for k,v in t.items() if k!='evaluation'})
+        blocked.append('Price does not reproduce the full bill')
+    return dict(pick=None, reasons=blocked, plans=[], quality=None)
+
+
+def book(data, current, actors=False):
+    check(isinstance(data,dict) and data.keys()=={'evidence','terms','budget'})
+    meta=normalize(data['evidence'])
+    terms, budget=data['terms'], data['budget']
+    check(isinstance(terms,dict) and terms.keys()<={r['id'] for r in meta['rows']})
+    check(budget is None or type(budget) is int and 0<=budget<=MAX)
+    for t in terms.values():
+        validate(t)
+    amount=micros(meta['totals']['amount'])
+    def account(r):
+        return r['provider'],r['product'],r['account']
+    counts=Counter(map(account,meta['rows']))
+    fingerprint=digest(['inbox-1',meta,terms,budget])
+    for r in meta['rows']:
+        r['amount']=micros(r['amount'])
+        if not actors:
+            r.pop('actor')
+        r.update(analyze(r,terms.get(r['id']),meta,current,counts[account(r)]==1))
+        r['scope']=digest([meta['workspace'],meta['source'],meta['currency'],account(r),r['project'],r['workflow'],r['model']])
+        for group in [*r['plans'],r.get('bridge',{}),r.get('sensitivity',{})]:
+            check(all(abs(n)<=MAX for n in group.values() if type(n) is int),
+                  'Derived value exceeds exact display precision.')
+    meta['rows'].sort(key=lambda r: (-(r['pick'] or {}).get('net',0),-r['amount'],r['id']))
+    benefit=sum(r['pick']['net'] for r in meta['rows'] if r['pick'])
+    return dict(meta, fingerprint=fingerprint, current=current, amount=amount, budget=budget,
+                benefit=benefit, residual=None if budget is None else max(0,amount-benefit-budget))
+
+
+def offer(r, fingerprint):
+    p=r['pick']
+    check(p is not None, 'No supported change. Check evidence and terms.')
+    return dict(scope=r['scope'], evidence=fingerprint, owner=r['owner'], model=r['model'],
+                candidate=r['candidate'] if p['routed'] else '', calls=r['requests'],
+                protected=r['protected'], routable=p['routed'], duplicates=p['skipped'], overlap=0,
+                **{k:p[k] for k in ('action','fallbacks','before','after','fee')})
+
+
+def handle(path, request, data, simulated):
+    op=request['op']
+    v=book(data, data['evidence']['end'] if simulated else utc().date().isoformat(),op=='actors')
+    return dispatch(path,request,dict(v,simulated=simulated))
+
+
+def dispatch(path,request,v):
+    op=request['op']
+    if not v['simulated']:
+        check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
+    if 'snapshot' in request:
+        request=dict(request)
+        check(request.pop('snapshot')==[v['fingerprint'],v['current']])
+    if op in ('list','actors'):
+        check(set(request)=={'op'})
+        return dict(v)
+    r=next((r for r in v['rows'] if r['id']==request.get('id')), None)
+    check(r is not None)
+    if op in ('show','start','resolve','reopen'):
+        from evidence.review import investigate
+        check(request.keys()==({'op','id'} if op=='show' else {'op','id','version'}))
+        return investigate(path,v,r,op,request.get('version'))
+    key = r['scope']
+    version = digest([v['fingerprint'],r['pick'],r['reasons']])
+    fields={'state':set(),'preview':set(),'approve':{'token'},'pause':{'version'},'rollback':{'version'}}
+    check(op in fields and request.keys()=={'op','id'}|fields[op])
+    if op=='state':
+        return shadow.state(path,key,version)
+    if op=='preview':
+        return shadow.preview(path,offer(r,version))
+    if op=='approve':
+        return shadow.approve(path,offer(r,version),request['token'])
+    return shadow.change(path,key,request['version'],op,version)
+
+
+def read_bytes(file):
+    if file is None:
+        return None
+    with Path(file).open('rb') as stream:
+        raw=stream.read(16_000_001)
+    check(len(raw)<=16_000_000,'Input too large for interactive replay.')
+    return raw
+
+
+def source(file):
+    return decode(read_bytes(file))
+
+
+def decode(raw):
+    if raw is None:
+        return demo()
+    data=loads(raw.decode('utf-8'))
+    if isinstance(data,dict) and data.get('schema')=='spend-1':
+        return dict(evidence=data,terms={},budget=None)
+    return data
+
+
+@lru_cache(maxsize=2)
+def snapshot(raw, day, actors):
+    # Only validated, read-only views. Re-read bounded input before every operation.
+    data=decode(raw)
+    view=book(data, data['evidence']['end'] if raw is None else day,actors)
+    return dict(view,simulated=raw is None)
+
+
+def query(path, request, file=None):
+    if request.get('op')=='study':
+        from risk import load_summary
+        return load_summary()
+    if request.get('op')=='risk':
+        from risk.report import SEEDS, case
+        from lab.protocol import HELD_OUT
+        seed,company,month=(request[k] for k in ('seed','company','month'))
+        check(all(type(n) is int for n in (seed,company,month)))
+        check(seed in (*SEEDS,*HELD_OUT) and 0<=company<6 and 1<=month<=12)
+        return case(seed,company,month)
+    view=snapshot(read_bytes(file),utc().date().isoformat(),request.get('op')=='actors')
+    return dispatch(path,request,view)

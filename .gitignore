@@ -19,3 +19,5 @@ __pycache__/
 !examples/budgets.json
 !examples/statement.json
 !examples/prior.csv
+
+node_modules/

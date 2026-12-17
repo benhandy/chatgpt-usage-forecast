@@ -28,7 +28,7 @@ class EndpointTests(unittest.TestCase):
         return int(result.split()[1]), result.split(b'\r\n\r\n')[1]
 
     def test_demo_screens_identify_the_product_and_keep_the_mark(self):
-        for route in ('/', '/june', '/lab'):
+        for route in ('/', '/june', '/lab', '/inbox'):
             with self.subTest(route=route):
                 code, body = self.request(route, method='GET')
                 self.assertEqual(code, 200)
@@ -81,3 +81,37 @@ class EndpointTests(unittest.TestCase):
             self.assertEqual(self.request('/stress',body={'op':'begin'})[0],200)
             self.server.args.demo = False
             self.assertEqual(self.request('/stress',body={'op':'begin'})[0],404)
+
+    def test_inbox_is_local_and_explicit(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            self.server.db_path = Path(tmp)/'forecast/demo.sqlite3'
+            query = {'op':'list'}
+            self.assertEqual(self.request('/opportunities',origin='https://example.org',body=query)[0],403)
+            self.assertEqual(self.request('/opportunities',body=query)[0],200)
+            self.assertEqual(self.request('/opportunities',body=dict(op='preview',id='shared'))[0],400)
+            self.server.args.demo = False
+            self.assertEqual(self.request('/opportunities',body=query)[0],404)
+
+    def test_import_isolation_stale_evidence_and_redaction(self):
+        import tempfile
+        from pathlib import Path
+        from opportunities.fixtures import demo
+        with tempfile.TemporaryDirectory() as tmp:
+            self.server.db_path = Path(tmp)/'demo.sqlite3'
+            file = Path(tmp)/'spend.json'
+            self.server.args.opportunities = file
+            data = demo()
+            file.write_text(json.dumps(data))
+            code, raw = self.request('/opportunities', body={'op':'list'})
+            self.assertEqual(code, 200)
+            self.assertNotIn(b'svc-inbox', raw)
+            self.assertFalse(json.loads(raw)['simulated'])
+            data['evidence']['rows'][0]['prompt'] = 'redaction-test'
+            file.write_text(json.dumps(data))
+            code, raw = self.request('/opportunities', body={'op':'list'})
+            self.assertEqual(code, 400)
+            self.assertNotIn(b'redaction-test', raw)
+            self.server.args.demo = False
+            self.assertEqual(self.request('/inbox', method='GET')[0],404)

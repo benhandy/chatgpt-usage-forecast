@@ -210,6 +210,7 @@ function decision(m) {
 function render(m) {
   model = m;
   enable(true);
+  $("inbox").hidden = !m.demo;
   $("lab").hidden = !m.demo;
   $("june").hidden = !m.demo;
   $("mode").textContent = m.demo ? "Local demo" : m.replay ? "Local replay" : "Local snapshot";
