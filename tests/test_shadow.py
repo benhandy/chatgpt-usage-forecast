@@ -34,6 +34,7 @@ class ReplayTests(unittest.TestCase):
     def test_only_allowlisted_identifiers_and_consistent_counts(self):
         for changes in (dict(scope='person@example.com'), dict(owner='<script>'),
                         dict(prompt='discard'), dict(calls=True), dict(duplicates=-1),
+                        dict(owner='Bearer example'), dict(scope='sk-example'),
                         dict(calls=9999), dict(overlap=1), dict(fallbacks=8001),
                         dict(before=2**53), dict(after=2**53-1), dict(fee=700_000_000),
                         dict(candidate='Atlas'), dict(action='seat'), dict(budget=0)):

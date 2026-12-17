@@ -4,6 +4,7 @@ import re
 MAX_MONEY = 2**53 - 1
 IDENTIFIER = re.compile(r'[A-Za-z0-9._:/-]{1,128}')
 LABEL = re.compile(r'[A-Za-z0-9._:/ +()-]{1,80}')
+SECRET_PREFIXES = ('sk-', 'sk_', 'bearer ', 'ghp_', 'github_pat_', 'akia')
 COUNTS = ('calls', 'routable', 'protected', 'duplicates', 'overlap', 'fallbacks')
 AMOUNTS = ('before', 'after', 'fee')
 FIELDS = {'scope', 'evidence', 'owner', 'model', 'candidate', 'action', 'budget', *COUNTS, *AMOUNTS}
@@ -16,6 +17,7 @@ def check(ok, message='Invalid shadow inputs. Check scope, amounts and traffic c
 
 def identifier(value):
     check(isinstance(value, str) and IDENTIFIER.fullmatch(value))
+    check(not value.lower().startswith(SECRET_PREFIXES))
     return value
 
 
@@ -33,6 +35,7 @@ def validate(data):
         if k == 'candidate' and not route and label == '':
             continue
         check(isinstance(label, str) and label.strip() and label == label.strip() and LABEL.fullmatch(label))
+        check(not label.lower().startswith(SECRET_PREFIXES))
     for k in COUNTS:
         check(type(s[k]) is int and 0 <= s[k] <= 10**9)
     for k in AMOUNTS:
