@@ -15,17 +15,17 @@ class EndpointTests(unittest.TestCase):
         self.server.args = Namespace(demo=True, api=False, as_of=None)
         self.server.refresh()
 
-    def request(self, path, *, host=None, origin=None, body=None, method="POST"):
+    def request(self, path, *, host=None, origin=None, body=None, method="POST", encoding="identity"):
         host = host or self.server.host
         origin = origin or "http://" + self.server.host
-        payload = json.dumps(body or {}).encode()
+        payload = body if isinstance(body,bytes) else json.dumps(body or {}).encode()
         headers = (f"{method} {path} HTTP/1.0\r\nHost: {host}\r\nOrigin: {origin}\r\n"
-                   f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n")
+                   f"Accept-Encoding: {encoding}\r\nContent-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n")
         request = Mock()
         request.makefile.return_value = io.BytesIO(headers.encode()+payload)
         Handler(request, ('127.0.0.1', 12345), self.server)
         result = b''.join(c.args[0] for c in request.sendall.call_args_list)
-        return int(result.split()[1]), result.split(b'\r\n\r\n')[1]
+        return int(result.split()[1]), result.split(b'\r\n\r\n',1)[1]
 
     def test_demo_screens_identify_the_product_and_keep_the_mark(self):
         for route in ('/', '/june', '/lab', '/inbox'):
@@ -93,6 +93,36 @@ class EndpointTests(unittest.TestCase):
             self.assertEqual(self.request('/opportunities',body=dict(op='preview',id='shared'))[0],400)
             self.server.args.demo = False
             self.assertEqual(self.request('/opportunities',body=query)[0],404)
+
+    def test_compression_preserves_scope_and_uses_only_current_book(self):
+        import gzip
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts.benchmark import generate
+
+        with TemporaryDirectory() as tmp:
+            self.server.db_path = Path(tmp)/'demo.sqlite3'
+            file = Path(tmp)/'scenario.json'
+            self.server.args.opportunities = file
+            generate(file, 500, 25)
+            def read(op='list',encoding='gzip'):
+                status, data = self.request('/opportunities',body={'op':op},encoding=encoding)
+                self.assertEqual(status,200)
+                return data
+            compressed = read()
+            original = json.loads(gzip.decompress(compressed))
+            self.assertEqual(original,json.loads(read(encoding='identity')))
+            self.assertEqual(compressed,read(encoding='br, GZip'))
+            self.assertNotIn('actor',original['rows'][0])
+            self.assertIn('actor',json.loads(read('actors'))['rows'][0])
+            self.assertEqual(400,self.request('/opportunities',body=b'{"op":"actors","op":"list"}')[0])
+            data = json.loads(file.read_text())
+            data['budget'] += 1
+            file.write_text(json.dumps(data))
+            updated = json.loads(gzip.decompress(read()))
+            self.assertNotEqual(original['fingerprint'],updated['fingerprint'])
+            file.write_text('{}')
+            self.assertEqual(400,self.request('/opportunities',body={'op':'list'},encoding='gzip')[0])
 
     def test_import_isolation_stale_evidence_and_redaction(self):
         import tempfile
