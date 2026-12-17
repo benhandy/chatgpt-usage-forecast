@@ -112,8 +112,6 @@
   function setHeld(value) {
     held = value;
     button.setAttribute("aria-pressed", String(held));
-    button.querySelector(".cue").textContent = held ? "Fold back" : "Unfold";
-    button.setAttribute("aria-label", held ? "Fold back the ink drawing" : "Unfold the ink drawing");
     target = held ? 1 : 0;
     wake();
   }
@@ -148,5 +146,7 @@
   canvas.hidden = false;
   draw();
   button.querySelector("img").hidden = true;
+  button.setAttribute("aria-label", "Unfold the ink drawing");
+  button.setAttribute("aria-pressed", "false");
   button.disabled = false;
 })();
