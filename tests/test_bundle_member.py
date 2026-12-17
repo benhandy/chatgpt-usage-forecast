@@ -55,6 +55,17 @@ class MemberReview(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call('approve', token=combined['token'])
 
+    def test_member_rollback_keeps_a_different_previous_action_paused(self):
+        old = self.rule('approve', token=self.rule('preview')['token'])
+        self.rule('pause', version=old['version'])
+        quote = self.call('member-preview', id='extract')
+        new = self.call('member-approve', id='extract', token=quote['token'])
+        self.assertIn('memberReview', new['receipt'])
+        self.assertEqual(new['receipt']['spec']['action'], 'clean')
+        restored = self.rule('rollback', version=new['version'])
+        self.assertEqual(restored['receipt']['spec']['action'], 'both')
+        self.assertEqual(restored['status'], 'paused')
+
     def test_matching_optimum_still_needs_its_own_confirmation(self):
         quote = self.call('member-preview', id='triage')
         self.assertEqual(quote['bill'], 7_448_000_000)

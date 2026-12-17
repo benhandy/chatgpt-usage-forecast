@@ -148,6 +148,7 @@ function edit(c, refresh) {
 }
 function reviewItem(r, a, m) {
   return `<h3>${label(r)} · ${esc(r.owner)}</h3>
+ <p class="muted">Source record · ${esc(r.id)}</p>
  <p>${n(r.protected)} protected calls stay unchanged. ${action[a.action]} · ${m(a.before)} → ${m(a.after)} service + ${m(a.fee)} setup.</p>
  <p>${n(a.skipped)} duplicates skipped · ${n(a.routed)} routed ${a.routed ? "to " + esc(r.candidate) : ""} · ${n(a.fallbacks)} fallbacks. ${n(r.outcomes)} distinct successes assumed unchanged.</p>
  ${a.skipped ? "<p>Check the business IDs before removing duplicates. A repeated request can represent a separate job.</p>" : ""}
@@ -211,7 +212,7 @@ function preview(c, q, commit, focus) {
    .map((a) => {
      const r = index.get(a.id);
      return reviewItem(r, a, m) + (p.items.length > 1
-       ? `<button class="link" data-member="${esc(a.id)}">Review ${label(r)} alone →</button>`
+       ? `<button class="link" data-member="${esc(a.id)}">Review ${label(r)} alone · ${esc(r.id)} →</button>`
        : "");
    })
    .join("")}

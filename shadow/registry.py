@@ -122,7 +122,7 @@ def approve(path, spec, token, *, now=None, review=None):
         if key == last and previous['spec'] == spec:
             return view(db, scope, stamp, spec['evidence'])
         until = consume(db, key, spec, version, stamp, FORMAT)
-        activate(db, spec, version, stamp, until, key)
+        activate(db, spec, version, stamp, until, key, review=review)
         return view(db, scope, stamp, spec['evidence'])
 
 
@@ -135,7 +135,7 @@ def consume(db, key, spec, version, stamp, schema):
     return row[3]
 
 
-def activate(db, spec, version, stamp, until, key=None, *, portfolio=None):
+def activate(db, spec, version, stamp, until, key=None, *, portfolio=None, review=None):
     """Append a replay in the caller's write transaction."""
     scope = spec['scope']
     current, previous, status, _ = latest(db, scope)
@@ -147,6 +147,8 @@ def activate(db, spec, version, stamp, until, key=None, *, portfolio=None):
                    previous=previous['version'] if prior_status == 'paused' else None)
     if portfolio is not None:
         receipt['portfolio'] = portfolio
+    if review is not None:
+        receipt['memberReview'] = digest(review)
     receipt['digest'] = digest(receipt)
     record(db, scope, version+1, stamp, 'approve', receipt, 'active', key)
     return receipt
@@ -172,7 +174,7 @@ def transition(db, scope, version, operation, evidence, stamp):
         prior = receipt['previous']
         # Portfolio rollback must not enable a rule that was paused before
         # approval, even if an owner rolls back just one member individually.
-        restore = 'paused' if 'portfolio' in receipt else 'active'
+        restore = 'paused' if 'portfolio' in receipt or 'memberReview' in receipt else 'active'
         receipt = None
         if prior:
             row = db.execute('SELECT receipt FROM shadow_events WHERE scope=? AND version=?',
