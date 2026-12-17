@@ -706,3 +706,51 @@ dialog:has(.alternatives) {
 .longAmounts .choices strong {
   font-size: 16px;
 }
+
+.calculation .facts dd, .axisLabels span {
+  overflow-wrap: normal;
+}
+.rolloutMath {
+  white-space: normal;
+  font-size: 14px;
+  margin-top: 12px;
+}
+.rolloutMath caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 8px;
+}
+.rolloutMath :is(td, th) {
+  padding: 9px 5px;
+}
+.rolloutMath tbody th {
+  background: transparent;
+  font-weight: 450;
+}
+.rolloutMath td {
+  overflow-wrap: normal;
+}
+.rolloutMath tr:nth-child(5) td {
+  font-weight: 650;
+}
+.estimate:has(.longAmounts) .rolloutMath thead {
+  position: absolute;
+  clip-path: inset(100%);
+}
+.estimate:has(.longAmounts) .rolloutMath :is(tbody, tr, th, td) {
+  display: block;
+  padding-inline: 0;
+}
+.estimate:has(.longAmounts) .rolloutMath td::before {
+  content: attr(data-label);
+  float: left;
+  font-weight: 400;
+}
+@media print {
+  .estimate:has(.calculation[open]) {
+    break-inside: auto;
+  }
+  .rollout, .rolloutMath {
+    break-inside: avoid;
+  }
+}

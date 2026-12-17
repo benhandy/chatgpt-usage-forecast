@@ -257,11 +257,28 @@ function recommendation(r, a) {
 }
 function explanation(c, test) {
   const { m, plan: p, v, settings: s } = c;
+  const target = s.budget - s.reserve;
+  const slow = p.stress["Slower adoption"];
+  const summary = test
+    ? `<table class="rolloutMath">
+ <caption>Estimated bill by rollout</caption>
+ <thead><tr><th scope="col">Same work</th><th scope="col">As planned</th><th scope="col">75% of plan</th></tr></thead>
+ <tbody>${[
+   ["Recorded bill", v.amount, v.amount],
+   ["Lower service charges", p.gross, BigInt(slow) + test.fee],
+   ["One-time setup", p.fee, test.fee],
+   ["Net reduction", p.net, slow],
+   ["Estimated bill", p.bill, test.bill],
+   ["Target after reserve", target, target],
+ ].map(([name, plan, slower]) =>
+    `<tr><th scope="row">${name}</th><td data-label="As planned">${m(plan)}</td><td data-label="75% of plan">${m(slower)}</td></tr>`
+ ).join("")}</tbody></table>`
+    : rows({ "Recorded bill": m(v.amount), "Lower service charges": m(p.gross), "One-time setup": m(p.fee), "Reduction after setup": m(p.net), "Estimated bill": m(p.bill), "Target after reserve": m(target) });
   return `<details class="calculation"><summary>How we calculated this</summary>
+ ${summary}
  <p>${why(c, c.strategy)} We assume the same workload and successful outcomes under the original contracts.</p>
- ${rows({ "Recorded bill": m(v.amount), "Lower service charges": m(p.gross), "One-time setup": m(p.fee), "Reduction after setup": m(p.net), "Estimated bill": m(p.bill), "Target after reserve": m(s.budget - s.reserve) })}
- <p>${v.amount > s.budget - s.reserve ? m(v.amount - (s.budget - s.reserve)) + " reduction needed. " : ""}${p.headroom >= 0 ? `An extra cost above ${m(p.headroom)} would put you over target.` : "The estimated bill already exceeds the target."} We test each risk separately. None is a probability.</p>
- ${test ? `<p>At 75% of planned rollout, the net reduction is ${m(p.stress["Slower adoption"])} after ${m(test.fee)} setup. We round each workflow’s rollout down to a whole percentage point.</p>` : ""}
+ <p>${v.amount > target ? m(v.amount - target) + " reduction needed. " : ""}${p.headroom >= 0 ? `An extra cost above ${m(p.headroom)} would put you over target.` : "The estimated bill already exceeds the target."} We test each risk separately. None is a probability.</p>
+ ${test ? "<p>For slower rollout we take 75% of each workflow’s planned adoption and round down to a whole percentage point.</p>" : ""}
  ${tab(
    ["Test", "Bill", "Against target"],
    Object.entries(p.stress).map(([k, x]) => [
@@ -287,7 +304,7 @@ function story(c) {
       : r.status === "infeasible"
         ? "No eligible plan reaches the target."
         : p.items.length
-          ? `${p.items.length === 1 ? "One change" : p.items.length === 2 ? "Two changes" : n(p.items.length) + " changes"} ${p.headroom < 0 ? "still leave a gap" : "could meet your target"}.`
+          ? `${p.items.length === 1 ? "One change" : p.items.length === 2 ? "Two changes" : n(p.items.length) + " changes"} ${p.headroom < 0 ? "still leave a gap" : "could hit the target"}.`
           : p.headroom >= 0
             ? "No changes needed."
             : "No improvement under this goal.";
@@ -314,7 +331,7 @@ function story(c) {
          .sort((a, b) => b.net - a.net)
          .map((a) => {
            const w = index.get(a.id);
-           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span><strong>${m(a.net)} <span aria-hidden="true">↗</span><small>reduction</small></strong></button>`;
+           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span><strong>${m(a.net)} <span aria-hidden="true">↗</span><small>plan reduction</small></strong></button>`;
          })
          .join("")}</div>`
      : `<p>Keep the current bill unchanged. ${required > 0 ? "Try comparing other plans." : "Choose Compare plans to see any further reductions."}</p>`

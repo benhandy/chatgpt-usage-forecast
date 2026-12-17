@@ -183,7 +183,7 @@ const out = process.env.SHOTS;
     // An internally scrollable table can pass a page-width assertion while
     // a sticky description hides every dollar. Hit-test each visible result.
     const readable = async (scope) => {
-      const table = p.locator(scope + " table").first();
+      const table = p.locator(scope + " .scroll table").first();
       assert.equal(await table.locator("tbody tr").count(), 4);
       assert(
         await table.evaluate(
@@ -223,6 +223,11 @@ const out = process.env.SHOTS;
       await p.setViewportSize({ width, height: 844 });
       await p.tap(".calculation summary");
       await readable(".calculation");
+      const math = p.locator(".rolloutMath");
+      assert.equal(await math.locator("tbody tr").count(), 6);
+      assert(await math.evaluate((t) => t.scrollWidth <= t.parentElement.clientWidth + 1));
+      const bills = await math.locator("tbody tr").nth(4).locator("td").allTextContents();
+      assert.deepEqual(bills, ["$7,288", "$7,481"]);
       await p.tap(".calculation summary");
       await p.tap("#stress");
       const first = p.locator(".alternative").first();
