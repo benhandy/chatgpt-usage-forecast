@@ -24,6 +24,17 @@ def digest(value):
     return hashlib.sha256(encode(value).encode()).hexdigest()
 
 
+def decode(raw, scope, status):
+    receipt = json.loads(raw)
+    if status == 'none':
+        check(receipt is None, 'Rule receipt failed integrity check.')
+    else:
+        check(isinstance(receipt, dict) and receipt.get('spec', {}).get('scope') == scope
+              and receipt.get('digest') == digest({k: v for k, v in receipt.items() if k != 'digest'}),
+              'Rule receipt failed integrity check.')
+    return receipt
+
+
 def latest(db, scope):
     db.execute('''CREATE TABLE IF NOT EXISTS shadow_events (
         scope TEXT, version INTEGER, operation TEXT, at INTEGER,
@@ -33,7 +44,7 @@ def latest(db, scope):
     if not row:
         return 0, None, 'none', None
     version, receipt, status, quote = row
-    return version, json.loads(receipt), status, quote
+    return version, decode(receipt, scope, status), status, quote
 
 
 def effective(receipt, status, now, evidence):
@@ -53,7 +64,7 @@ def view(db, scope, now, evidence):
     for step, op, stamp, raw, original in db.execute(
             '''SELECT version, operation, at, receipt, status FROM shadow_events
                WHERE scope=? ORDER BY version DESC LIMIT 50''', (scope,)):
-        r = json.loads(raw) or {}
+        r = decode(raw, scope, original) or {}
         history.append(dict(version=step, operation=op, at=stamp, status=original,
                             ruleVersion=r.get('version'), ruleUntil=r.get('ruleUntil')))
     return dict(version=version, status=status, receipt=receipt, history=history,
@@ -129,7 +140,7 @@ def change(path, scope, version, operation, evidence=None, *, now=None):
             if prior:
                 row = db.execute('SELECT receipt FROM shadow_events WHERE scope=? AND version=?',
                                  (scope, prior)).fetchone()
-                candidate = json.loads(row[0])
+                candidate = decode(row[0], scope, 'active')
                 if effective(candidate, 'active', stamp, evidence) == 'active':
                     receipt = candidate
             status = 'active' if receipt else 'none'

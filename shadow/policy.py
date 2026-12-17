@@ -32,7 +32,7 @@ def validate(data):
         label = s.get(k)
         if k == 'candidate' and not route and label == '':
             continue
-        check(isinstance(label, str) and label.strip() and LABEL.fullmatch(label))
+        check(isinstance(label, str) and label.strip() and label == label.strip() and LABEL.fullmatch(label))
     for k in COUNTS:
         check(type(s[k]) is int and 0 <= s[k] <= 10**9)
     for k in AMOUNTS:

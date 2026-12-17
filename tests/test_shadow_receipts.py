@@ -84,3 +84,16 @@ class Receipts(unittest.TestCase):
         approve(self.db, self.rule, t2['token'], now=t['ruleUntil']+1)
         restored = change(self.db, self.scope, 2, 'rollback', now=t['ruleUntil']+2)
         self.assertEqual(restored['status'], 'none')
+
+    def test_corrupted_receipt_cannot_be_presented_or_activated(self):
+        from operations import transaction
+        from shadow.gateway import reserve
+
+        approve(self.db, self.rule, preview(self.db, self.rule)['token'])
+        with transaction(self.db) as db:
+            db.execute("UPDATE shadow_events SET receipt = replace(receipt, 'Swift', 'Corrupted')")
+        with self.assertRaisesRegex(ValueError, 'integrity'):
+            state(self.db, self.scope)
+        event = dict(id='a', scope=self.scope, amount=1, duplicate=False, protected=False, routable=True)
+        with self.assertRaisesRegex(ValueError, 'integrity'):
+            reserve(self.db, self.scope, 1, self.rule['evidence'], event)
