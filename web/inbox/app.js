@@ -186,7 +186,8 @@ async function init(upload = null, present = () => true, deadline) {
     if ($("seeTerms")) {
       $("title").textContent = "Fictional example · Why switching models costs more";
       const back = document.createElement("p");
-      back.innerHTML = '<button id="billBack">See the full bill</button> &nbsp; <a href="/workspace">Start your own analysis →</a>';
+      back.className = "inline";
+      back.innerHTML = '<button id="billBack">See the full bill</button><a href="/workspace">Start your own analysis →</a>';
       $("body").append(back);
       $("billBack").onclick = () => { close(); window.scrollTo(0, 0); $("main").focus(); };
     }

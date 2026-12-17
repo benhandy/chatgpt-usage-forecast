@@ -32,8 +32,11 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
 .desk input, .desk select { display: block; width: 100%; font-weight: 430; font-size: 16px; min-height: 46px; margin-top: 6px; background: transparent }
 .desk #hint, .desk p[role=status] { padding-left: 15px; border-left: 2px solid; font-size: 16px; color: var(--ink) }
 .desk .facts { margin: 28px 0; font-variant-numeric: tabular-nums }
-.desk .facts > div { grid-template-columns: 1fr 1.4fr; gap: 16px; padding-block: 12px; font-size: 16px }
-.desk .facts dd { text-align: right }
+.desk .facts > div { flex-wrap: wrap; gap: 4px 16px; padding-block: 12px; font-size: 16px }
+.desk .facts dd { text-align: right; margin-left: auto }
+@media(max-width: 530px) {
+  .desk .precise dd { width: 100%; font-size: clamp(12px, 3.8vw, 15px) }
+}
 @media(max-width:780px) {
   #simpleHeader { min-height: 72px }
   #simpleHeader .brand { font-size: 21px; gap: 7px }

@@ -29,19 +29,26 @@ function facts(v) {
     ...(v.kind === "manual" ? {} : { Rows: v.count.toLocaleString("en-US") }),
     [credits ? "Usage" : "Total · " + v.currency]: credits ? number(v.total) + " credits" : money(v, v.total),
     ...(v.budget != null ? { Budget: money(v, v.budget) } : {}),
+    ...(v.difference && money(v, v.difference.replace("-", "")).length > 12
+      ? { [v.difference.startsWith("-") ? "Under budget" : "Over budget"]: money(v, v.difference.replace("-", "")) }
+      : {}),
   }) + (coverage > v.days ? `<p class="notice">Charges appear on ${v.days} of ${coverage} days. Other days are unknown. Check for missing rows.</p>` : "");
 }
 
 function answer(v) {
-  if (v.kind === "credits") return `You used ${number(v.total)} credits.`;
+  if (v.kind === "credits") return number(v.total).length > 12
+    ? "Your recorded credit usage" : `You used ${number(v.total)} credits.`;
   if (v.difference === "0") return "You spent exactly your budget.";
   if (v.difference != null) {
     const under = v.difference.startsWith("-");
-    return `You spent ${money(v, v.difference.replace("-", ""))} ${under ? "less" : "more"} than your budget.`;
+    const gap = money(v, v.difference.replace("-", ""));
+    if (gap.length > 12) return under ? "You came in under budget." : "You went over budget.";
+    return `You spent ${gap} ${under ? "less" : "more"} than your budget.`;
   }
   const [first, second] = v.providers;
   if (v.kind === "charges" && second && first.amount !== second.amount)
-    return `${esc(first.name)} had the highest total at ${money(v, first.amount)}.`;
+    return `${esc(first.name)} had the highest total${money(v, first.amount).length > 12 ? "" : " at " + money(v, first.amount)}.`;
+  if (money(v, v.total).length > 12) return "Your recorded spend";
   return v.kind === "manual" ? `You spent ${money(v, v.total)}.` : `Recorded charges total ${money(v, v.total)}.`;
 }
 
@@ -185,6 +192,8 @@ export function createDesk({ init, hasBill, restore, release }) {
       if (active()) resume();
       else { setup(); $("main").focus(); }
     };
+    for (const value of $("main").querySelectorAll(".desk dd"))
+      if (value.textContent.length > 24) value.parentElement.classList.add("precise");
     if ($("resume")) $("resume").onclick = resume;
     if ($("cancel")) $("cancel").onclick = () => setup();
     window.scrollTo(0, 0);
