@@ -212,7 +212,16 @@ header #import {
 #bundle .inline { margin: 0 }
 #bundle small + .inline { margin-top: 12px }
 .mastActions { margin: 8px 0 22px }
-.calculation { margin: 12px 0 0 }
+.auditLinks { display: flex; flex-wrap: wrap; gap: 0 22px; align-items: center }
+.auditLinks button { text-align: left }
+.calculation { margin: 0; padding: 0; min-width: 0 }
+.calculation[open] { width: 100% }
+.calculation summary { line-height: 36px }
+@media (max-width: 640px) {
+  .auditLinks { align-items: flex-start; flex-direction: column }
+  #includedCost, .calculation summary, .takeAction > :is(button,a),
+  .mastActions button { min-height: 42px; line-height: 42px }
+}
 .calculation summary, .alternative summary {
   font-weight: 510;
   text-decoration: underline;

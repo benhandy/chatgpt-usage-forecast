@@ -351,7 +351,10 @@ function story(c) {
         <button class="link" id="stress">Compare plans →</button>
         ${!empty ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}
       </div>
-      ${explanation(c, test)}
+      <div class="auditLinks">
+        ${r.included ? `<button id="includedCost" class="link">Why leave the ${m(r.included.amount)} expense alone?</button>` : ""}
+        ${explanation(c, test)}
+      </div>
     </section>
   </div>`;
 }
@@ -379,7 +382,7 @@ export async function overview(c, root, refresh) {
     s.reserve ? m(s.reserve) + " reserved" : "",
     s.ceiling != null ? "Setup capped at " + m(s.ceiling) : "",
     s.exclude.length ? n(s.exclude.length) + " protected workflows" : "",
-    c.strategy !== "fewest" ? strategyLabel(c) : "",
+    c.strategy !== "fewest" || r.status === "infeasible" ? strategyLabel(c) : "",
   ].filter(Boolean);
   const issue = r.status === "limited"
     ? "There are too many combinations to compare exactly. Protect more workflows in Plan settings to narrow the search."
@@ -405,6 +408,18 @@ export async function overview(c, root, refresh) {
   $("editGoal").onclick = () => edit(c, refresh);
   if (p) {
     bindLine(root.querySelector(".rollout"), c);
+    if (r.included) {
+      const hint = r.included;
+      const row = index.get(hint.id);
+      $("includedCost").onclick = () => {
+        modal("Why switching models costs more", `
+          <h3>${label(row)} · ${m(hint.amount)}</h3>
+          <p>The contract includes ${n(hint.pool)} units. This work uses ${n(hint.before)}. Switching to ${esc(row.candidate)} would use ${n(hint.after)}, still within the allowance.</p>
+          <p>The service bill stays at ${m(hint.amount)} either way. Switching would add <strong>${m(hint.fee)} in setup</strong>.</p>
+          <button id="seeTerms" class="link">Check the contract and prices →</button>`);
+        $("seeTerms").onclick = () => c.evidence(row);
+      };
+    }
     $("stress").onclick = () => compare(c, refresh);
     for (const btn of root.querySelectorAll("[data-proof]"))
       btn.onclick = () => c.evidence(index.get(btn.dataset.proof));
