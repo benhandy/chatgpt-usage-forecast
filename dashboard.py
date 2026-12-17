@@ -29,6 +29,11 @@ ASSETS["/decisions/main.css"] = ("decisions/main.css", "text/css")
 for module in ("app", "ui", "chart", "portfolio", "overview", "owners", "plans", "closing", "usage"):
     ASSETS[f"/decisions/{module}.js"] = (f"decisions/{module}.js", "text/javascript")
 
+LAB = {"/lab": ("lab/index.html", "text/html"), "/lab/main.css": ("lab/main.css", "text/css")}
+for module in ("app", "common", "year", "study", "timeline", "case", "blind", "evidence"):
+    LAB[f"/lab/{module}.js"] = (f"lab/{module}.js", "text/javascript")
+ASSETS.update(LAB)
+
 ERRORS = (sqlite3.Error, ValueError, KeyError, OSError, csv.Error, OverflowError, RecursionError)
 
 
@@ -154,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get_all("Host") != [self.server.host]:
             return self.reply({}, 403)
-        if self.path not in ASSETS:
+        if self.path not in ASSETS or (self.path in LAB and not self.server.args.demo):
             return self.reply({}, 404)
         name, mime = ASSETS[self.path]
         self.reply((WEB/name).read_bytes(), mime=mime)
