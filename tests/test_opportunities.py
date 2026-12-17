@@ -30,3 +30,21 @@ class Economics(unittest.TestCase):
         result = evaluate(self.row, self.model, '2025-07-01')
         self.assertIsNone(result['pick'])
         self.assertIn('Critical failure', result['reasons'])
+
+    def test_reconciled_variance_and_downside(self):
+        from opportunities.engine import bridge, sensitivity
+        plan = price(self.row, self.model, 'route')
+        b = bridge(self.row, self.model, plan['before'])
+        self.assertEqual(sum(b.values()),1200000000)
+        self.assertEqual(b['volume'],300000000)
+        self.assertLess(sensitivity(self.row, self.model, plan)['Slower adoption'],plan['net'])
+
+    def test_reject_untrusted_evaluations(self):
+        from opportunities.engine import validate
+        self.model['evaluation']['pairs'][1]['id']='C0'
+        with self.assertRaises(ValueError):
+            validate(self.model)
+        self.model['evaluation']['pairs'][1]['id']='C1'
+        self.model['evaluation']['content']='never store'
+        with self.assertRaises(ValueError):
+            validate(self.model)

@@ -46,7 +46,7 @@ def quality(row,t,as_of):
 
 
 def evaluate(row,t,as_of):
-    q = quality(row,t,as_of) if t.get('evaluation') else None
+    q = quality(row,t,as_of) if t.get('evaluation') and t["evaluation"]["pairs"] else None
     reasons = list(q['reasons']) if q else ['No paired model evaluation']
     clean = row['duplicates'] and t['attested']
     route = row['eligible'] and not reasons
@@ -61,3 +61,66 @@ def evaluate(row,t,as_of):
     if best['net']<=0:
         reasons.append('No positive invoice benefit after fees' if len(plans)>1 else 'No eligible change')
     return dict(pick=best if best['net']>0 else None, plans=plans, quality=q, reasons=reasons)
+
+
+def bridge(row, t, actual):
+    # Laspeyres-style ordered bridge, leaving nonlinear contract effects visible.
+    calls, old = row['requests'], t['priorCalls']
+    rate, previous = t['price'], t['priorPrice']
+    mix, initial = t['baseUnits'], t['priorBaseUnits']
+    parts = dict(reference=old*previous*initial,
+                 volume=(calls-old)*previous*initial,
+                 price=calls*(rate-previous)*initial,
+                 mix=calls*rate*(mix-initial))
+    return dict(parts, residual=actual-sum(parts.values()))
+
+
+def sensitivity(row, t, plan):
+    variants = {'Slower adoption': dict(rollout=t['rollout']*3//4),
+                'Two extra days': dict(activationDays=t['activationDays']+2),
+                'More fallbacks': dict(fallbackBps=min(10000, t['fallbackBps']+1000)),
+                'Double setup': dict(cleanFee=t['cleanFee']*2, routeFee=t['routeFee']*2)}
+    return {name: price(row, dict(t, **delta), plan['action'])['net']
+            for name, delta in variants.items()}
+
+
+def validate(t):
+    """Reject unknown inputs, including unexpected content in paired evaluations."""
+    import re
+    def require(ok):
+        if not ok:
+            raise ValueError('Check contract, scope or paired evidence fields.')
+
+    def label(value):
+        require(isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}',value)
+                and not value.lower().startswith(('sk-', 'sk_', 'bearer ', 'ghp_', 'github_pat_', 'akia')))
+
+    counts = {'price','fixed','pool','minimum','tier','tail','baseUnits','candidateUnits',
+              'fallbackBps','rollout','activationDays','routeFee','cleanFee','priorCalls',
+              'priorBaseUnits','priorPrice'}
+    require(isinstance(t,dict) and set(t)==counts|{'region','attested','independent','evaluation'})
+    for k in counts:
+        require(type(t[k]) is int and 0<=t[k]<=10**12)
+    require(t['price'] and t['baseUnits'] and t['candidateUnits'])
+    require(t['fallbackBps']<=10000 and t['rollout']<=100 and t['activationDays']<=366)
+    require(bool(t['tier']) == bool(t['tail']) and not (t['tier'] and t['pool']))
+    require(type(t['attested']) is bool and type(t['independent']) is bool)
+    label(t['region'])
+    e = t['evaluation']
+    if e is None:
+        return
+    labels = {'baseline','candidate','region','dataset','rubric','workflow'}
+    require(isinstance(e,dict) and set(e)==labels|{'tested','pairs'})
+    for key in labels:
+        label(e[key])
+    require(isinstance(e['tested'],str) and re.fullmatch(r'\d{4}-\d\d-\d\d',e['tested']))
+    date.fromisoformat(e['tested'])
+    require(isinstance(e['pairs'],list) and len(e['pairs'])<=5000)
+    seen = set()
+    for pair in e['pairs']:
+        require(isinstance(pair,dict) and set(pair)=={'id','base','candidate','critical','baseMs','candidateMs'})
+        label(pair['id'])
+        require(pair['id'] not in seen)
+        seen.add(pair['id'])
+        require(all(type(pair[k]) is bool for k in ('base','candidate','critical')))
+        require(all(type(pair[k]) is int and 0<pair[k]<=3600000 for k in ('candidateMs','baseMs')))
