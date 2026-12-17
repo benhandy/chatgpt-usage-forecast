@@ -34,7 +34,7 @@ export function usage(d, api) {
     scope = "All";
   }
   $("main").innerHTML =
-    `<h1>${m.unitChange < 0 ? "More work. Lower unit cost." : "What changed?"}</h1>
+    `<h1>${m.valid && m.unitChange < 0 && m.new > m.old ? "More work. Lower unit cost." : "What changed?"}</h1>
  <p class="lead">May 1–${m.through} compared with June 1–${m.through} · UTC · ${m.valid ? "Matched service days" : "Partial evidence"}</p>
  ${
    m.unit != null && m.valid
@@ -57,6 +57,16 @@ export function usage(d, api) {
  <details><summary>Why these numbers?</summary><p>May ${money(m.prior)} ÷ ${m.old} distinct outcomes. June ${money(m.spend)} ÷ ${m.new}. Volume = change in outcomes × unrounded May cost per success. Efficiency = remaining change. The breakdown below explains the same amount by source. Never add both. Outcomes counted once per day across all providers. Daily averages may round.</p></details>`
      : "<p>Comparable unit costs unavailable. Check outcomes and coverage.</p>"
  }
+ ${m.spikes
+   .map(
+     (
+       s,
+       i,
+     ) => `<details class="notice"><summary>${s.workload} · ${money(s.delta, true)} over the daily median on ${s.ref.slice(0, 10)}</summary>
+ <p>${money(s.actual)} versus ${money(s.typical)} typical. Prior seven days in order: ${s.series.map((x) => money(x)).join(" · ")}. Screen requires at least $25 and 50% above a positive median. This flags an increase, without assigning a cause.</p>
+ ${button("trace" + i, "Show contributing records →", "link")}</details>`,
+   )
+   .join("")}
  <section><div class="row"><h2>Trace the charges</h2>${button("export", "Export evidence ↓", "link")}</div>
  <div class="inline filters">
  <label>Group by<select id="pivot">${options(dimensions.map(title), title(pivot))}</select></label>
@@ -64,6 +74,16 @@ export function usage(d, api) {
  <label>Search<input id="query" placeholder="Project, key, model…"></label>
  <label>Sort<select id="sort">${options(["Largest change", "June spend", "Name"], order)}</select></label></div>
  <div id="groups"></div><p>Recorded charges before allocation. Select a group for source rows and effective rates. <a href="#owners">Allocate shared spend →</a></p></section>`;
+  m.spikes.forEach(
+    (s, i) =>
+      ($("trace" + i).onclick = () => {
+        term = s.workload;
+        scope = "All";
+        pivot = "workload";
+        usage(d, api);
+        $("query").focus();
+      }),
+  );
   $("query").value = term;
   function render() {
     const subset = d.rows.filter(
@@ -122,7 +142,7 @@ export function usage(d, api) {
           const matches = subset.filter((r) => r[pivot] === k);
           modal(
             k,
-            `<p>Fictional rates effective on the service day. Calls × rate = charge. Duplicate calls carry matching request IDs in this fixture. Required retries are excluded from suppression.</p>` +
+            `<p>Fictional rates effective on the service day. Calls × rate = charge. Duplicate status is a synthetic cohort annotation. Required retries are excluded from suppression.</p>` +
               tab(
                 ["Source ID", "Model", "Calls", "Rate", "USD", "Evidence"],
                 matches.map((r) => [
