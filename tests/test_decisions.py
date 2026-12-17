@@ -58,3 +58,25 @@ class Quality(unittest.TestCase):
         other['evaluator'] = 'changed'
         result = compare(base, other)
         self.assertEqual((result['missing'], len(result['reasons'])), (1, 2))
+
+from decisions.optimizer import settings, reprice
+
+
+class Pricing(unittest.TestCase):
+    def price(self, actions, **opts):
+        s = fixture()
+        return reprice(s['days'][-7:], settings(s, 20, opts), actions, {'Swift': 3})
+
+    def test_overlap(self):
+        self.assertEqual(self.price(['Swift'])['pace'], 33000)
+        self.assertEqual(self.price(['skip'])['pace'], 36000)
+        both = self.price(['skip', 'Swift'])
+        self.assertEqual((both['pace'], both['routed'], both['skipped']), (24000, 2400, 1500))
+        self.assertEqual(both['byId']['retry'], 1000)
+
+    def test_constraints(self):
+        self.assertEqual(self.price(['skip', 'Swift'], protect='Triage')['pace'], 40800)
+        self.assertEqual(self.price(['skip'], demand=150)['skipped'], 2000)
+        for rollout in range(0, 101, 7):
+            m = self.price(['skip', 'Swift'], rollout=rollout, demand=103)
+            self.assertEqual(sum(m['byId'].values()), m['pace'])
