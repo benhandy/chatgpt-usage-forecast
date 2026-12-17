@@ -90,13 +90,13 @@ def sensitivity(row, t, plan):
 def validate(t):
     """Reject unknown inputs, including unexpected content in paired evaluations."""
     import re
+    from evidence.ingest import code
     def require(ok):
         if not ok:
             raise ValueError('Check contract, scope or paired evidence fields.')
 
     def label(value):
-        require(isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}',value)
-                and not value.lower().startswith(('sk-', 'sk_', 'bearer ', 'ghp_', 'github_pat_', 'akia')))
+        code(value, True)
 
     counts = {'price','fixed','pool','minimum','tier','tail','baseUnits','candidateUnits',
               'fallbackBps','rollout','activationDays','routeFee','cleanFee','priorCalls',

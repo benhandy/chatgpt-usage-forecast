@@ -1,0 +1,124 @@
+"""Evidence-to-offer boundary. Browser requests identify a row, never a price or policy."""
+from collections import Counter
+from datetime import date
+from pathlib import Path
+
+import shadow
+from evidence.ingest import check, loads, money, normalize
+from lab.protocol import digest
+from operations import utc
+from .engine import validate, price, bridge, sensitivity, evaluate
+from .fixtures import demo
+
+MAX = 2**53 - 1
+GATEWAYS = {('OpenAI','API'), ('Anthropic','Claude Console')}
+
+
+def micros(value):
+    amount, remaining = divmod(money(value), 10**6)
+    check(not remaining and amount <= MAX, 'Dashboard requires exact micro-unit precision. Use the evidence CLI.')
+    return amount
+
+
+def analyze(row, t, book, current, alone):
+    blocked = []
+    if (row['provider'], row['product']) not in GATEWAYS:
+        blocked.append('No trusted gateway for this product')
+    if not row['workflow'] or row['attribution'] not in ('direct','mapped') or not row['owner'] or not row['model']:
+        blocked.append('No verified workflow and owner')
+    if not row['outcomes'] or not row['requests'] or any(row[k] is None for k in
+            ('protected','eligible','duplicates','overlap','retries','failures')):
+        blocked.append('Missing call, outcome or eligibility evidence')
+    elif (row['requests']>10**9 or row['outcomes']+row['duplicates']>row['requests'] or
+          row['eligible']+max(row['retries'],row['failures'])+row['protected']+
+          row['duplicates']-row['overlap']>row['requests']):
+        blocked.append('Cannot isolate successful, duplicate and retry traffic')
+    if not t or not t['independent'] or not alone:
+        blocked.append('Needs a complete independent contract')
+    if book['currency']!='USD':
+        blocked.append('USD repricing unavailable')
+    if book['totals']['statement_delta']!='0':
+        blocked.append('Usage statement unmatched')
+    lag = (date.fromisoformat(current)-date.fromisoformat(book['recorded'][:10])).days
+    if not 0<=lag<=7 or (date.fromisoformat(current)-date.fromisoformat(book['end'])).days>7:
+        blocked.append('Stale or future evidence')
+    if (row['start'],row['end']) != (book['start'],book['end']):
+        blocked.append('Partial settlement window')
+    if not blocked:
+        t=dict(t,days=book['coverage']['days'])
+        result=evaluate(row,t,current)
+        before=result['plans'][0]['before']
+        if before==row['amount']:
+            picked=result['pick']
+            return dict(result, bridge=bridge(row,t,before),
+                        sensitivity=sensitivity(row,t,picked) if picked else {},
+                        candidate=t['evaluation']['candidate'] if t['evaluation'] else None,
+                        assumptions={k:v for k,v in t.items() if k!='evaluation'})
+        blocked.append('Price does not reproduce the full bill')
+    return dict(pick=None, reasons=blocked, plans=[], quality=None)
+
+
+def book(data, current, actors=False):
+    check(isinstance(data,dict) and data.keys()=={'evidence','terms','budget'})
+    meta=normalize(data['evidence'])
+    terms, budget=data['terms'], data['budget']
+    check(isinstance(terms,dict) and terms.keys()<={r['id'] for r in meta['rows']})
+    check(budget is None or type(budget) is int and 0<=budget<=MAX)
+    for t in terms.values():
+        validate(t)
+    amount=micros(meta['totals']['amount'])
+    def account(r):
+        return r['provider'],r['product'],r['account']
+    counts=Counter(map(account,meta['rows']))
+    fingerprint=digest(['inbox-1',meta,terms,budget])
+    for r in meta['rows']:
+        r['amount']=micros(r['amount'])
+        if not actors:
+            r.pop('actor')
+        r.update(analyze(r,terms.get(r['id']),meta,current,counts[account(r)]==1))
+        r['scope']=digest([meta['workspace'],meta['source'],account(r),r['project'],r['workflow'],r['model']])
+    meta['rows'].sort(key=lambda r: (-(r['pick'] or {}).get('net',0),-r['amount'],r['id']))
+    benefit=sum(r['pick']['net'] for r in meta['rows'] if r['pick'])
+    return dict(meta, fingerprint=fingerprint, current=current, amount=amount, budget=budget,
+                benefit=benefit, residual=None if budget is None else max(0,amount-benefit-budget))
+
+
+def offer(r, fingerprint):
+    p=r['pick']
+    check(p is not None, 'No supported change. Check evidence and terms.')
+    return dict(scope=r['scope'], evidence=fingerprint, owner=r['owner'], model=r['model'],
+                candidate=r['candidate'] if p['routed'] else '', calls=r['requests'],
+                protected=r['protected'], routable=p['routed'], duplicates=p['skipped'], overlap=0,
+                **{k:p[k] for k in ('action','fallbacks','before','after','fee')})
+
+
+def handle(path, request, data, simulated):
+    op=request['op']
+    v=book(data, data['evidence']['end'] if simulated else utc().date().isoformat(),op=='actors')
+    v['simulated']=simulated
+    if op in ('list','actors'):
+        return v
+    r=next((r for r in v['rows'] if r['id']==request.get('id')), None)
+    check(r is not None)
+    key, version = r['scope'], v['fingerprint']
+    fields={'state':set(),'preview':set(),'approve':{'token'},'pause':{'version'},'rollback':{'version'}}
+    check(op in fields and request.keys()=={'op','id'}|fields[op])
+    if op=='state':
+        return shadow.state(path,key,version)
+    if op=='preview':
+        return shadow.preview(path,offer(r,version))
+    if op=='approve':
+        return shadow.approve(path,offer(r,version),request['token'])
+    return shadow.change(path,key,request['version'],op,version)
+
+
+def source(file):
+    if file is None:
+        return demo()
+    with Path(file).open('rb') as stream:
+        raw=stream.read(16_000_001)
+    check(len(raw)<=16_000_000,'Input too large for interactive replay.')
+    data=loads(raw.decode('utf-8'))
+    if isinstance(data,dict) and data.get('schema')=='spend-1':
+        return dict(evidence=data,terms={},budget=None)
+    return data
