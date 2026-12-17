@@ -94,7 +94,8 @@ const actions = (content) => `<div class="tools">${content}</div>`;
 const hint = '<p id="hint" role="alert" tabindex="-1" hidden></p>';
 const input = (name, title, attrs = "", value = "") =>
   `<label>${title}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;
-const decimal = 'inputmode="decimal" maxlength="28"';
+// Let the server reject an overlong paste. Truncation can change the amount.
+const decimal = 'inputmode="decimal"';
 const budget = (value) => input("budget", "Budget (optional)", decimal, value);
 
 export function createDesk({ init, hasBill, restore, release }) {
@@ -182,11 +183,14 @@ export function createDesk({ init, hasBill, restore, release }) {
     document.title = "yawn.spend · Spending analysis";
   }
 
-  function page(title, html, label = "", focus = true) {
+  function page(title, html, label = "", focus = true, spread = null) {
     surface(false);
     document.title = "yawn.spend · " + (label || "Workspace");
-    $("main").innerHTML = `<section class="desk">${label ? `<p class="caption">${label}</p>` : ""}
-      <h1>${title}</h1>${html}</section>`;
+    const heading = `${label ? `<p class="caption">${label}</p>` : ""}<h1>${title}</h1>`;
+    $("main").innerHTML = spread
+      ? `<section class="desk spread"><div class="lead">${heading}${spread.lead}</div><div class="sheet">${html}</div>
+          <div class="shelf">${spread.foot || ""}</div></section>`
+      : `<section class="desk">${heading}${html}</section>`;
     $("here").onclick = event => {
       event.preventDefault();
       if (active()) resume();
@@ -204,8 +208,9 @@ export function createDesk({ init, hasBill, restore, release }) {
   }
   function showError(text) {
     const node = $("hint");
+    if ($("choose")) $("pickLabel").textContent = "Retry with a file";
     node.hidden = false;
-    node.textContent = text + (active() ? " Your previous analysis is still available." : "");
+    node.textContent = text + (active() && !$("choose") ? " Your previous analysis is still available." : "");
     node.focus();
   }
   const back = () => button("cancel", "Choose another source") +
@@ -216,23 +221,24 @@ export function createDesk({ init, hasBill, restore, release }) {
 
   function setup(message = "") {
     draft = null;
-    if (!active() || !expiry) startTimer();
-    page(active() ? "Change your source" : "What would you like to analyze?",
-      `${typeof message === "string" && message ? `<p role="status">${esc(message)}</p>` : ""}
-      ${active() ? actions(button("resume", "← Return to analysis")) : ""}
-      <p>Choose a file with AI charges, daily credits or detailed spending records.</p>
-      <input id="file" type="file" hidden accept=".csv,.json,text/csv,application/json">
-      ${actions(button("choose", "Choose file ↑", true) + button("manual", "Enter figures manually →"))}
-      <div id="progress" role="status"></div>${hint}
-      <div class="formats"><a href="/charges.csv" download>Download CSV template ↓</a>
-      <details><summary>Supported files</summary>
+    if (!expiry) startTimer();
+    page(active() ? "Change your source" : "What did you spend?",
+      `<input id="file" type="file" hidden accept=".csv,.json,text/csv,application/json">
+       <div id="progress" role="status"></div>${hint}
+       <button id="choose" class="pick"><span><span id="pickLabel">Choose a file</span><small>Charges or credits in CSV · Detailed records in JSON</small></span><span aria-hidden="true">↑</span></button>
+       <button id="manual" class="pick"><span>Enter a total<small>Compare a budget or split costs by provider</small></span><span aria-hidden="true">→</span></button>
+       <div class="formats"><a href="/charges.csv" download>CSV template ↓</a>
+       <details><summary>Supported files</summary>
         <p>UTF-8, up to 16 MB. Use completed UTC days.</p>
         <p><strong>Charges CSV</strong> · date, provider, amount, currency. One currency. Use YYYY-MM-DD and decimal amounts without symbols.</p>
         <p><strong>Credits CSV</strong> · date, credits. One total per day.</p>
         <p><strong>JSON</strong> · spend-1 or an opportunity scenario for contract and workflow analysis.</p>
-      </details></div>
-      <p class="privacy">Use aliases. Remove names, prompts and keys. A local Python server checks your input on this computer. Sessions end on reload or after an hour. Saved reviews stay on disk.</p>
-      <div class="sample">${sample()}</div>`, "", !!active() || !!message);
+       </details></div>`, "Workspace", !!active() || !!message, {
+        lead: `${message ? `<p role="status">${esc(message)}</p>` : ""}
+          <p>${active() ? "Your current analysis stays open until you accept a new one." : "See which providers account for your bill, or check a total against your budget."}</p>
+          ${active() ? button("resume", "← Return to analysis") : ""}`,
+        foot: `<p class="privacy">Use aliases and remove names, prompts and keys. A local server checks your data on this computer. Sessions end on reload or after an hour. Saved reviews stay on disk.</p><div>${sample()}</div>`,
+      });
     const file = $("file");
     $("choose").onclick = () => file.click();
     $("manual").onclick = () => manual();
@@ -248,7 +254,7 @@ export function createDesk({ init, hasBill, restore, release }) {
         const v = await read(f);
         if (!status.isConnected) return releaseToken(v.upload);
         if (v.columns) return mapping(v);
-        if (v.hint) return showError(v.hint + " Choose a file to retry.");
+        if (v.hint) return showError(v.hint);
         review(v);
       } catch {
         if (status.isConnected) showError(problem);
@@ -296,22 +302,26 @@ export function createDesk({ init, hasBill, restore, release }) {
     };
   }
 
-  function manual(data = {}) {
+  function manual(data = {}, last) {
     const required = "required type=date";
     page("Enter your totals",
-      `<p>Use a completed period. Include both the first and last day.</p>
+      `<div class="legend"><h2>${last ? "Edit figures" : "Billing period"}</h2></div>
       <form id="totals" autocomplete="off">
         <div class="fields">
           ${input("start", "Start date", required, data.start)}
           ${input("end", "End date", required, data.end)}
-          ${input("currency", "Currency code", 'required maxlength="3" placeholder="e.g. USD"', data.currency)}
+          ${input("currency", "Currency code", 'required autocapitalize="characters" placeholder="e.g. USD"', data.currency)}
           ${input("total", "Amount spent", decimal + " required", data.total)}
           ${budget(data.budget ?? "")}
         </div>
         <div id="providers"></div>
         ${button("addProvider", "+ Add a provider breakdown")}
-        ${hint}${actions(submit("Check figures") + back())}
-      </form>`, "Manual entry");
+        ${hint}${actions(submit(last ? "Check changes →" : "Check figures →") +
+          (last ? button("undo", "Cancel edit") : back()))}
+      </form>`, "Manual entry", true, {
+        lead: "<p>Include the first and last day. Use completed days in UTC.</p>",
+      });
+    if (last) $("undo").onclick = () => last === current ? result() : review(last);
     function add(p = {}) {
       const row = document.createElement("div");
       row.className = "allocation";
@@ -357,7 +367,7 @@ export function createDesk({ init, hasBill, restore, release }) {
       ? `<details><summary>Check provider totals (${v.providers.length})</summary>${breakdown(v)}</details>` : "";
     page("Does this look right?", facts(v) + providers + replace +
       actions(button("openAnalysis", "Open analysis →", true) + edit + back()), source[v.kind]);
-    if (edit) $("edit").onclick = () => manual(draft);
+    if (edit) $("edit").onclick = () => manual(draft, v);
     $("openAnalysis").onclick = () => {
       release();
       draft = null;
@@ -382,7 +392,7 @@ export function createDesk({ init, hasBill, restore, release }) {
       actions((v.kind === "manual" ? button("edit", "Edit figures", true) : "") +
         button("change", "Change source", v.kind !== "manual") + button("clear", "Clear session")) +
       facts(v) + breakdown(v) + `<p>${next}</p><div class="sample">${sample()}</div>`, source[v.kind]);
-    if ($("edit")) $("edit").onclick = () => manual(v);
+    if ($("edit")) $("edit").onclick = () => manual(v, v);
     $("change").onclick = () => setup();
     $("clear").onclick = confirmClear;
   }

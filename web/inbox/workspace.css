@@ -67,3 +67,63 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
   .desk .manage .primary { padding-inline: 11px }
   .desk .manage button { font-size: 13px }
 }
+
+.simple main:has(.spread) { width: min(100%, 1180px); margin-top: clamp(48px, 15svh, 180px) }
+.desk.spread { display: grid; grid-template-columns: 48% 44%; gap: clamp(46px, 10svh, 120px) 8%; align-items: start }
+.spread > * { min-width: 0 }
+.spread h1 { font-size: clamp(55px, 6.3vw, 94px); line-height: .99; letter-spacing: -.073em; margin: 24px 0 28px }
+.lead .caption { font-size: 14px; margin: 0; padding: 0; letter-spacing: -.01em }
+.lead p:not(.caption) { max-width: 22em; line-height: 1.45; font-size: clamp(17px,1.48vw,22px); color: #53534f; margin: 18px 0 }
+.lead .missing, .sheet #hint { border-left: 2px solid; padding-left: 14px; font-size: 16px !important; color: var(--ink) !important }
+.spread .sheet { border-top: 1.5px solid var(--ink) }
+.spread .pick, .legend, .shelf { display: flex; gap: 20px; align-items: center; justify-content: space-between }
+.spread .pick { background: transparent; width: 100%; border: none; border-radius: 0; border-bottom: 1px solid var(--line); text-align: left; font-size: clamp(24px,2.25vw,34px); font-weight: 520; letter-spacing: -.055em; padding: 24px 0; line-height: 1.25 }
+.pick small { font-size: 15px; margin-top: 4px }
+.pick:hover { background: transparent; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px }
+.pick:hover small { text-decoration: none }
+.spread .formats { margin: 10px 0; gap: 14px 25px; flex-direction: row }
+.spread .formats details { padding: 0 }
+.shelf:empty { display: none }
+.shelf { grid-column: 1/-1; border-top: 1px solid var(--line); padding-top: 22px; font-size: 14px; align-items: baseline }
+.shelf a { text-decoration: none; font-weight: 545 }
+.shelf a:hover { text-decoration: underline }
+.shelf .privacy, .shelf .tools { margin: 0 }
+.shelf .privacy { max-width: 42em }
+.shelf .tools { font-size: 14px; flex-direction: row }
+.shelf button { min-height: 38px; font-size: inherit }
+.spread .legend { margin: 15px 0 8px }
+.spread h2 { font-size: 19px; font-weight: 580; letter-spacing: -.034em; margin: 0 }
+.legend strong { color: #61615b; font-size: 13px; font-weight: 520 }
+.spread #addProvider { min-height: 40px; font-size: 14px; margin-bottom: 10px }
+.spread .tools { flex-direction: row; align-items: center; flex-wrap: wrap }
+.spread .tools button { font-size: 14px }
+.spread input { min-width: 0; width: 100%; padding-inline: 10px }
+@media(max-width: 850px) {
+  .simple main:has(.spread) { margin-top: 36px; width: min(100%, 530px) }
+  .desk.spread { grid-template-columns: minmax(0,1fr); gap: 32px }
+  .spread h1 { font-size: clamp(46px,12.3vw,71px); margin: 16px 0 18px }
+  .spread .lead p:not(.caption) { margin-block: 12px; font-size: 17px }
+  .spread .tools { margin: 18px 0 0; gap: 4px 18px }
+  .spread .pick { padding: 19px 0 }
+  .pick small { font-size: 14px }
+  .spread .formats { margin-bottom: 0 }
+  .shelf { align-items: start; gap: 16px; flex-direction: column-reverse; padding-top: 18px }
+  .shelf .tools { margin: 0 }
+  .spread .fields { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px }
+  .spread #totals .fields label:last-child { grid-column: 1/-1 }
+  .spread .allocation { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 8px }
+  .spread .allocation button { font-size: 13px; padding-inline: 6px }
+  .spread input[type=date] { padding-inline: 4px }
+}
+@media(max-width:360px) {
+  .spread .fields, .spread .allocation { grid-template-columns: 100% }
+}
+.lead p { text-wrap: pretty }
+.lead:has(+ .sheet #choose) h1 { max-width: 6.2em }
+.pick small { color: #52524f; font-weight: 450; letter-spacing: -.018em }
+.spread .sheet:has(#choose) { border-color: var(--ink) }
+.spread .sheet #hint { margin: 18px 0 }
+#progress:not(:empty) { padding-top: 14px }
+.spread .pick:focus-visible { outline-offset: 3px }
+.spread .pick:hover { text-decoration: none }
+@media (forced-colors: active) { .spread button.pick { border: 1px solid } }
