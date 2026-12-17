@@ -1,0 +1,150 @@
+import { $, esc, modal, close, tab, save } from "/decisions/ui.js";
+import {
+  api,
+  action,
+  when,
+  quality,
+  n,
+  label,
+  rows,
+  plans,
+  bars,
+  date,
+  currency,
+} from "./common.js";
+export function handoff(r) {
+  if (r.product === "ChatGPT Enterprise")
+    return "For ChatGPT Enterprise, an owner or admin can review Admin Console → Usage limits. Check billing units and the effective workspace default, group defaults and individual override. A monthly user limit affects unrelated tasks too.";
+  if (r.product === "Claude Enterprise")
+    return "Claude Enterprise on usage pricing or eligible seats with usage credits can pool monthly group budgets. An owner or role with Billing management can check Organization settings → Usage. Individual limits still apply. Group coverage extends beyond this task.";
+  return "";
+}
+function proposal(r, m) {
+  const p = r.pick;
+  if (!p) {
+    const lost = r.plans.find(
+      (x) => x.action === "route" && x.before === x.after,
+    );
+    return `<p class="lede">Keep the current approach.</p><p>${esc(r.reasons.join(" · "))}</p>${lost ? `<p>Routing changes contract use by ${n(-lost.freed)} units but leaves the service bill unchanged at ${m(lost.after)}. Setup adds ${m(lost.fee)}.</p>` : ""}<p>${handoff(r)}</p>`;
+  }
+  return `<p class="lede">${p.skipped ? "Skip " + n(p.skipped) + " proven duplicates. " : ""}${p.routed ? "Route " + n(p.routed) + " calls to " + esc(r.candidate) + "." : ""}</p>
+ ${bars(r.amount, p.after + p.fee, m)}
+ ${rows({ "Net benefit": m(p.net), "Protected calls": n(r.protected), "Fallback calls": n(p.fallbacks), "All-in per success": m((p.after + p.fee) / r.outcomes) })}`;
+}
+export function evidence(v, r) {
+  const m = currency(v.currency),
+    t = r.assumptions,
+    q = r.quality,
+    b = r.bridge;
+  modal(
+    "Workflow evidence",
+    `<div class="kicker">${when(v)}</div><h3>${label(r)} · ${esc(r.attribution)}</h3>
+ <p>${esc([v.source, r.provider, r.product, r.account, r.project || "No project", r.model || "No model", r.team || "No team", r.owner || "Unassigned"].join(" → "))}</p>
+ <p>Row ${esc(r.id)} · ${r.start} to ${r.end} exclusive · recorded ${v.recorded} · revision ${v.revision}</p>
+ ${rows({ "Service cost": m(r.amount), "Native usage": n(r.units) + " " + (r.unit || ""), "Cached / uncached": n(r.cached) + " / " + n(r.uncached), "Requests / distinct successes": n(r.requests) + " / " + n(r.outcomes), "Cost per success": r.outcomes ? m(r.amount / r.outcomes) : "Undefined", "Failures / retries": n(r.failures) + " / " + n(r.retries), "Duplicates / route overlap": n(r.duplicates) + " / " + n(r.overlap), "Eligible / protected": n(r.eligible) + " / " + n(r.protected), "Latency (ms)": n(r.latency_ms) })}
+ <p class="muted">— means unknown. Success counts require upstream deduplication by business ID. One row represents one model or an unresolved aggregate.</p>
+ ${
+   b
+     ? `<h3>Change from reference</h3>${rows({ "Reference at prior rates": m(b.reference), Volume: m(b.volume), Price: m(b.price), "Model / unit mix": m(b.mix), "Contract effects and unexplained": m(b.residual), "Current bill": m(r.amount) })}
+ <p>Reference assumes ${n(t.priorCalls)} calls × ${t.priorBaseUnits} units at ${m(t.priorPrice)}. The ordered bridge describes changes without establishing cause.</p>`
+     : ""
+ }
+ <h3>Compare choices</h3>${plans(r, m)}<p>${esc(r.reasons.join(" · "))} ${handoff(r)}</p>
+ ${
+   t
+     ? `<p>${n(t.days)} days · ${t.region} · ${m(t.price)} per contract unit, ${t.baseUnits} baseline vs ${t.candidateUnits} candidate units per call. ${n(t.pool)} included, ${m(t.fixed)} fixed, ${m(t.minimum)} minimum. ${t.tier ? "After " + n(t.tier) + " units, " + m(t.tail) + " each." : ""}</p>
+ <p>${t.rollout}% adoption after ${t.activationDays} days. Setup ${m(t.routeFee)} to route, ${m(t.cleanFee)} to deduplicate. Unchanged retry traffic stays in the bill.</p>`
+     : ""
+ }
+ ${quality(r)}${q ? `<p>${esc(q.dataset)} · ${esc(q.evaluator)} · ${r.tested}. At least 40 pairs, ${q.floor}% pass rate, ≤2 points lost, p95 ≤${q.ceiling} ms and no critical failures.</p>` : ""}
+ <p class="muted">Retry reduction, new caching and batch discounts excluded. The record cannot prove safe retries, reusable inputs or delivery deadlines.</p>`,
+  );
+}
+export async function detail(v, r, el) {
+  const m = currency(v.currency),
+    p = r.pick;
+  const call = (op, fields = {}) =>
+    api({ op, id: r.id, snapshot: [v.fingerprint, v.current], ...fields });
+  const s = await call("state"),
+    a = s.receipt,
+    x = a?.replay;
+  if (!el.isConnected) return;
+  const update = async (op, fields) => {
+    await call(op, fields);
+    if (!el.isConnected) return;
+    close();
+    await detail(v, r, el);
+    el.focus();
+  };
+  el.innerHTML = `<div class="row"><span class="kicker">${esc(r.team || "Unassigned")} &nbsp; / &nbsp; ${esc(r.owner || "No owner")}</span><small>${a ? "Shadow · " + s.status : p ? "Proposed" : "On hold"}</small></div>
+ <h2>${label(r)}</h2><small>${esc([r.provider, r.product, r.model].filter(Boolean).join(" · "))}</small>
+ ${proposal(r, m)}
+ ${p?.routed ? quality(r) : ""}
+ ${
+   a
+     ? `<h3>Shadow replay · ${s.status} · v${a.version}</h3><p>${n(x.routed)} would route · ${n(x.skipped)} would skip · ${n(x.protected)} protected · ${n(x.fallbacks)} fallbacks.</p>
+ <p>${m(x.net)} modeled net. Expires ${date(a.ruleUntil)}. No real traffic changed.</p>`
+     : ""
+ }
+ <div class="inline">
+ ${p && s.status !== "active" ? '<button class="primary" id="preview">Preview impact</button>' : ""}
+ ${s.status === "active" ? '<button id="pause" class="primary">Pause rule</button>' : ""}
+ ${s.canRollback ? '<button id="rollback">Roll back</button>' : ""}
+ <button id="evidence">View evidence</button>
+ ${a ? '<button id="exportRule">Export rule</button>' : ""}</div>
+ <div class="inline"><a href="#owners?row=${encodeURIComponent(r.id)}">Owner review →</a>
+ ${s.history.length ? '<button class="link" id="history">Audit trail</button>' : ""}</div>`;
+  $("evidence").onclick = () => evidence(v, r);
+  if (a)
+    $("exportRule").onclick = () =>
+      save("shadow-rule.json", JSON.stringify(a, null, 2));
+  if (s.history.length)
+    $("history").onclick = () =>
+      modal(
+        "Local audit trail",
+        tab(
+          ["Version", "Action", "Time", "State"],
+          s.history.map((h) => [
+            h.version,
+            esc(h.operation),
+            date(h.at),
+            esc(h.status),
+          ]),
+        ),
+      );
+  for (const op of ["pause", "rollback"])
+    if ($(op)) $(op).onclick = () => update(op, { version: s.version });
+  if (!p || !$("preview")) return;
+  $("preview").onclick = async () => {
+    const trigger = $("preview");
+    trigger.disabled = true;
+    let q;
+    try {
+      q = await call("preview");
+    } finally {
+      trigger.disabled = false;
+    }
+    if (
+      !el.isConnected ||
+      $("detail") !== el ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    modal(
+      "Preview impact",
+      `<div class="kicker">Local replay only · ${esc(r.owner)}</div>
+ <h3>${label(r)} · ${action[p.action]}</h3><p>${esc(r.account)} / ${esc(r.project || "No project")} / ${esc(r.model)} · ${n(r.requests)} calls · ${n(r.outcomes)} distinct successes assumed unchanged.</p>
+ <p>${n(p.routed)} would route ${p.routed ? "to " + esc(r.candidate) : ""} · ${n(p.skipped)} would skip · ${n(p.fallbacks)} extra fallback calls. All ${n(r.protected)} protected calls bypass changes.</p>
+ ${bars(p.before, p.after + p.fee, m)}
+ <p>${m(p.after)} service + ${m(p.fee)} setup. <b>${m(p.net)} net benefit.</b> Setup breaks even at ${m(p.breakEvenFee)}.</p>
+ ${p.routed ? quality(r) : ""}
+ <p>Review ${p.routed ? "quality regressions and slower fallback requests" : "duplicate identification"}${p.routed && p.skipped ? " and mistaken duplicate removal" : ""}. Check failed outcomes before considering rollout.</p>
+ <h3>Net benefit under stress</h3>${rows(Object.fromEntries(Object.entries(r.sensitivity).map(([k, x]) => [k, m(x)])))}
+ <p class="muted">One change at a time. Adoption × 0.75, delay +2 days, fallback +10 points or setup × 2. These are scenarios, without assigned probabilities.</p>
+ <p>Approval expires ${date(q.expires)}. The shadow rule expires ${date(q.ruleUntil)}. Pause or roll back here. Only this local simulation changes.</p>
+ <div class="inline"><button class="primary" id="approve">Approve shadow rule</button><button id="cancel">Cancel</button></div>`,
+    );
+    $("approve").onclick = () => update("approve", { token: q.token });
+    $("cancel").onclick = close;
+  };
+}
