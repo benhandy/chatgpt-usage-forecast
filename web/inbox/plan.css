@@ -498,13 +498,14 @@ dialog:has(.alternatives) {
     max-width: 50%;
     overflow-wrap: normal;
   }
-  .proposalLine:has(.longMoney) {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .proposalLine .longMoney {
-    max-width: 100%;
-  }
+}
+.proposalLine:has(.longMoney) {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.proposalLine .longMoney {
+  max-width: 100%;
+  overflow-wrap: normal;
 }
 @media (max-width: 370px) {
   .mast h1 {
@@ -758,7 +759,7 @@ dialog:has(.alternatives) {
   .estimate:has(.calculation[open]) {
     break-inside: auto;
   }
-  .rollout, .rolloutMath {
+  .rollout, .rolloutMath tr {
     break-inside: avoid;
   }
 }
