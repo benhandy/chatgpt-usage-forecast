@@ -18,7 +18,7 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     });
     // The recovery link works even if a module never reaches the browser.
     await p.route("**/inbox/app.js", (route) => route.abort(), { times: 1 });
-    await p.goto(base + "/inbox");
+    await p.goto(base + "/demo");
     assert(await p.isDisabled("#import"));
     assert(await p.isDisabled("#brief"));
     await p.getByRole("link", { name: "Retry" }).click();

@@ -145,3 +145,28 @@ class EndpointTests(unittest.TestCase):
             self.assertNotIn(b'redaction-test', raw)
             self.server.args.demo = False
             self.assertEqual(self.request('/inbox', method='GET')[0],404)
+
+    def test_intake_is_same_origin_stateless_and_demo_gated(self):
+        from pathlib import Path
+        server = self.server
+        server.db_path = Path("unused")
+        del server.work
+        _, csv = self.request('/charges.csv', method='GET')
+        body = dict(kind="csv", raw=csv.decode())
+        self.assertEqual(json.loads(self.request('/intake', body=body)[1])['total'], '247.75')
+        self.assertFalse(hasattr(server, 'work'))
+        self.assertFalse(hasattr(server, 'uploads'))
+        self.assertEqual(403, self.request('/intake', body=body, origin='https://example.org')[0])
+        for raw in (b'{"sensitive":1,"sensitive":2}', b'\xff'):
+            status, reply = self.request('/intake', body=raw)
+            self.assertEqual(400, status)
+            self.assertNotIn(b'sensitive', reply)
+        self.assertTrue(json.loads(self.request('/opportunities', body=dict(op='list', upload='gone'))[1])['expired'])
+        for route in ('/home', '/workspace', '/demo', '/home/fold.js', '/charges.csv'):
+            self.assertEqual(200, self.request(route, method='GET')[0])
+            server.args.demo = False
+            self.assertEqual(404, self.request(route, method='GET')[0])
+            server.args.demo = True
+        server.args.demo = False
+        for path in ('/intake', '/example-data'):
+            self.assertEqual(404, self.request(path, body=body)[0])

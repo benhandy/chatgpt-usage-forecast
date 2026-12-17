@@ -8,7 +8,7 @@ function fail() {
   const el = document.querySelector("dialog[open]") ? $("problem") : $("error");
   el.hidden = false;
   el.innerHTML =
-    'Evidence unavailable or decision expired. Your source may have changed or your session ended. Reopen your file in Data or <a href="/inbox">reload the inbox</a>.';
+    `Evidence unavailable or decision expired. Your source may have changed or your session ended. Reopen your file in Data or <a href="${location.pathname === "/demo" ? "/demo" : "/inbox"}">reload the inbox</a>.`;
   el.scrollIntoView({ block: "center" });
 }
 import { rollout } from "./rollout.js";
@@ -17,6 +17,7 @@ import { ref, useSource } from "./common.js";
 import { bill } from "./bill.js";
 import { finance } from "./report.js";
 import { importer } from "./importer.js";
+import { createDesk } from "./workspace.js";
 async function inbox(v, root, r) {
   const m = currency(v.currency),
     eligible = v.rows.filter((w) => w.pick),
@@ -138,50 +139,102 @@ const render = async (focus) => {
   if (typeof focus === "string") $(focus)?.focus({ preventScroll: true });
   await pending;
 };
-async function init(upload = null) {
+const entry = location.pathname;
+const configured = document.body.hasAttribute("data-configured");
+const legacy = /^#(opportunities|owners|usage|study|follow|archive)(\?|$)/.test(location.hash)
+  && !/row=[a-f0-9]{16}-/.test(location.hash);
+const original = entry === "/demo" || (entry === "/inbox" && (configured || legacy));
+const desk = createDesk({
+  init,
+  hasBill: () => !!ctx,
+  restore: () => nav(),
+  release() {
+    const old = ctx?.upload;
+    ctx = undefined;
+    useSource(null);
+    $("brief").onclick = null;
+    if (old) api({ op: "forget", upload: old }).catch(() => {});
+  },
+});
+
+async function init(upload = null, present = () => true, deadline) {
+  const valid = () => present() && (!upload || Date.now() < deadline);
   const v = await api({ op: "list", ...(upload ? { upload } : {}) });
+  if (!valid()) throw Error();
   const next = workspace(v);
   next.upload = upload || undefined;
   next.ref = (r) => ref(v, r);
   next.evidence = (r) => evidence(v, r, next.plan, rollout(next));
   next.explore = {};
   await next.load();
+  if (!valid()) throw Error();
+  desk.openBill(!!upload, deadline);
   const old = ctx?.upload;
   ctx = next;
   useSource(upload);
   // Retiring an old session must never invalidate the replacement. Unused tokens expire.
   if (old && old !== upload)
-    await api({ op: "forget", upload: old }).catch(() => {});
+    api({ op: "forget", upload: old }).catch(() => {});
   $("brief").disabled = false;
   $("brief").onclick = () => finance(ctx);
-  history.replaceState(null, "", upload || old ? "/inbox" : location.href);
+  if (upload || old) history.replaceState(null, "", upload ? "/workspace#analysis" : entry);
+  await openLocation();
+}
+async function openLocation() {
+  const current = ctx;
   await nav();
+  if (ctx === current && current.v.simulated && location.hash === "#allowance") {
+    const button = $("includedCost");
+    button?.focus();
+    button?.click();
+    if ($("seeTerms")) {
+      $("title").textContent = "Fictional example · Why switching models costs more";
+      const back = document.createElement("p");
+      back.className = "inline";
+      back.innerHTML = '<button id="billBack">See the full bill</button><a href="/workspace">Start your own analysis →</a>';
+      $("body").append(back);
+      $("billBack").onclick = () => { close(); window.scrollTo(0, 0); $("main").focus(); };
+    }
+  }
 }
 window.addEventListener("unhandledrejection", (e) => {
   e.preventDefault();
-  fail();
+  if (!$("analysisHeader").hidden) fail();
 });
 $("close").onclick = close;
 document.querySelector("dialog").addEventListener("close", (e) => {
   if (!e.target.open) $("body").replaceChildren();
 });
 $("brief").disabled = true;
-$("import").disabled = false;
-$("import").onclick = () => importer(ctx, init);
+$("import").onclick = () => importer(ctx, init, desk.setup, desk.clear, original);
 document.querySelector(".skip").onclick = (e) => {
   e.preventDefault();
   $("main").focus();
 };
+window.addEventListener("popstate", () => {
+  if (ctx && !ctx.upload && location.pathname !== entry)
+    history.replaceState(null, "", entry);
+  else desk.alignHistory(ctx?.upload);
+});
 window.addEventListener("hashchange", () => {
+  if (!ctx || $("analysisHeader").hidden) return;
   // Open a new invoice at its verdict. Explore and workflow links restore
   // their own row position and focus.
   if (["#follow", "#archive"].includes(location.hash)) window.scrollTo(0, 0);
-  nav();
+  openLocation();
 });
-try {
-  await init();
-} catch {
-  $("main").innerHTML =
-    "<h1>Cannot load the local spending file.</h1><p>No decision can be made from this source. Open Data to check a replacement file or reload the original source.</p>";
-  fail();
+if (original) {
+  desk.openBill(false);
+  try {
+    await init();
+  } catch {
+    $("main").innerHTML =
+      "<h1>Cannot load the local spending file.</h1><p>No decision can be made from this source. Open Data to check a replacement file or reload the original source.</p>";
+    fail();
+  }
+} else {
+  desk.setup(location.hash ? "Your analysis is no longer open. Reopen your source to continue." : "");
 }
+// Original source ownership is settled before replacements can begin,
+// including when a configured file was unreadable.
+$("import").disabled = false;

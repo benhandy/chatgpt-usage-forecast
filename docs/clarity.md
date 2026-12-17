@@ -17,7 +17,7 @@ Use [the operator guide](workspace.md) to find the other products and clocks. De
 
 ## Read the interactive bill
 
-[Overview](http://127.0.0.1:8765/inbox) keeps the historical bill fixed. Read the two labeled outcomes before using the comparison. Hover or focus either outcome to inspect it. Select with a tap, click, Enter or Space to keep that view while reading. Escape dismisses temporary inspection. Choose **As planned** to restore the original view. A new plan starts at its own estimate.
+[Overview](http://127.0.0.1:8765/demo) keeps the historical bill fixed. Read the two labeled outcomes before using the comparison. Hover or focus either outcome to inspect it. Select with a tap, click, Enter or Space to keep that view while reading. Escape dismisses temporary inspection. Choose **As planned** to restore the original view. A new plan starts at its own estimate.
 
 **Play comparison** connects the proposed changes to their combined effect. Skip to the result with the same button, or interrupt with a direct choice. With reduced motion, playback goes straight to the slower estimate. All visible amounts switch as one between two server quotes. Animation never prices work, modifies the plan, sends requests or saves a choice. **Check the math** exposes the contribution of each workflow, fees and stress cases in text. Opening a workflow shows its eligible calls, protection and limitations.
 

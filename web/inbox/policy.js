@@ -36,7 +36,17 @@ function context(r, selected, m, test) {
   return `<p class="scopeNote"><strong>Selected plan</strong> · ${picked ? line(picked) : selected ? "This workflow stays unchanged." : "No plan available."}
     ${net == null ? "" : `<br><strong>75% of planned rollout</strong> · ${BigInt(net) < 0n ? m(-BigInt(net)) + " cost increase" : m(BigInt(net)) + " net reduction"} after setup.`}
     ${cohort ? `<br>Planned · ${calls(picked)}<br>At 75% · ${calls(cohort)}<br>${n(r.protected)} protected calls stay unchanged in both cases.` : ""}
-    ${separate ? `<br><strong>Evaluated alone</strong> · ${line(r.pick)} The standalone decision maximizes this workflow’s reduction without your plan limits.` : ""}</p>`;
+    ${separate ? `<br><strong>Best standalone option</strong> · ${line(r.pick)} This comparison ignores your plan limits.` : ""}</p>`;
+}
+function switchUnits(row, route) {
+  const t = row.assumptions;
+  if (!t || !route.routed) return "";
+  const retained = row.requests - route.routed;
+  const total = (BigInt(retained) + BigInt(route.fallbacks)) * BigInt(t.baseUnits)
+    + BigInt(route.routed) * BigInt(t.candidateUnits);
+  return `<details><summary>How the switch uses ${n(total)} units</summary>
+    <p>Keep ${n(retained)} calls at ${n(t.baseUnits)} units and switch ${n(route.routed)} calls to ${n(t.candidateUnits)} units each.</p>
+    <p>Allow for ${n(route.fallbacks)} extra calls to the original model at ${n(t.baseUnits)} units each. The scenario assumes ${n(t.fallbackBps / 100)}% of switched calls fall back, rounded up to whole calls.</p></details>`;
 }
 function proposal(r, m) {
   const p = r.pick;
@@ -44,7 +54,7 @@ function proposal(r, m) {
     const lost = r.plans.find(
       (x) => x.action === "route" && x.before === x.after,
     );
-    return `<p class="lede">Keep the current approach.</p><p>${esc(r.reasons.join(" · "))}</p>${lost ? `<p>A model switch would leave the service bill unchanged at ${m(lost.after)}. Setup adds ${m(lost.fee)}. ${r.assumptions?.pool ? `This contract includes ${n(r.assumptions.pool)} units.` : ""} The switch would ${lost.freed >= 0 ? "free" : "require an extra"} ${n(Math.abs(lost.freed))} units.</p>` : ""}<p>${handoff(r)}</p>`;
+    return `<p class="lede">Keep the current approach.</p><p>${esc(r.reasons.join(" · "))}</p>${lost ? `<p>A model switch would leave the service bill unchanged at ${m(lost.after)}. Setup adds ${m(lost.fee)}. ${r.assumptions?.pool ? `This contract includes ${n(r.assumptions.pool)} units.` : ""} The switch would ${lost.freed >= 0 ? "free" : "require an extra"} ${n(Math.abs(lost.freed))} units.</p>${switchUnits(r, lost)}` : ""}<p>${handoff(r)}</p>`;
   }
   return `<p class="lede">${p.skipped ? "Skip " + n(p.skipped) + " calls marked as duplicates. " : ""}${p.routed ? "Route " + n(p.routed) + " calls to " + esc(r.candidate) + "." : ""}</p>
  ${bars(r.amount, p.after + p.fee, m)}
@@ -116,24 +126,31 @@ export async function detail(v, r, el, selected) {
       );
     el.focus();
   };
+  const active = s.status === "active";
+  const separate = a && a.spec.action !== p?.action;
+  const matchesPlan = separate && selected?.items.some(
+    (item) => item.id === r.id && item.action === a.spec.action,
+  );
   el.innerHTML = `<div class="row"><span class="kicker">${esc(r.team || "Unassigned")} &nbsp; / &nbsp; ${esc(r.owner || "No owner")}</span><small>${a ? "Simulation · " + s.status : p ? "Proposed" : "On hold"}</small></div>
  <h2>${label(r)}</h2><small>${esc([r.provider, r.product, r.model].filter(Boolean).join(" · "))}</small>
- ${context(r, selected, m)}
- ${proposal(r, m)}
- ${p?.routed ? quality(r) : ""}
  ${
    a
-     ? `<h3>Simulation ${s.status === "active" ? "approved" : esc(s.status)} · v${a.version}</h3><p>${n(x.routed)} would route · ${n(x.skipped)} would skip · ${n(x.protected)} protected · ${n(x.fallbacks)} fallbacks.</p>
+     ? `<h3>Simulation ${active ? "approved" : esc(s.status)} · v${a.version}</h3>
+ <p><strong>${action[a.spec.action]}</strong> · ${m(a.spec.after)} service + ${m(a.spec.fee)} setup.</p>
+ <p>${n(x.routed)} would route · ${n(x.skipped)} would skip · ${n(x.protected)} protected · ${n(x.fallbacks)} fallbacks.</p>
  <p>${m(x.net)} modeled net. Expires ${date(a.ruleUntil)}. No real traffic changed. Savings remain unverified.</p>`
      : ""
  }
+ ${context(r, selected, m)}
+ ${active ? "" : (separate ? "<h3>Separate standalone proposal</h3>" : "") + proposal(r, m)}
+ ${(active ? x.routed : p?.routed) ? quality(r) : ""}
  <div class="inline">
- ${p && s.status !== "active" ? '<button class="primary" id="preview">Preview impact</button>' : ""}
- ${s.status === "active" ? '<button id="pause" class="primary">Pause rule</button>' : ""}
+ ${p && !active ? '<button class="primary" id="preview">Preview impact</button>' : ""}
+ ${active ? '<button id="pause" class="primary">Pause rule</button>' : ""}
  ${s.canRollback ? '<button id="rollback">Roll back</button>' : ""}
  <button id="evidence">View evidence</button>
  ${a ? '<button id="exportRule">Export rule</button>' : ""}</div>
- <div class="inline"><a href="#owners?row=${ref(v, r)}&amp;scope=standalone">Owner review →</a>
+ <div class="inline"><a href="#owners?row=${ref(v, r)}&amp;scope=${matchesPlan ? "selected" : "standalone"}">Owner review${separate && !matchesPlan ? " · standalone estimate" : ""} →</a>
  ${s.history.length ? '<button class="link" id="history">Audit trail</button>' : ""}</div>`;
   $("evidence").onclick = () => evidence(v, r, selected);
   if (a)

@@ -110,7 +110,7 @@ const sample = {
           .evaluate((el) => document.activeElement === el),
       );
     };
-    await p.goto(base + "/inbox");
+    await p.goto(base + "/demo");
     await p.locator("#brief:enabled").waitFor();
     const original = await p.innerText("main");
     await p.click("#import");

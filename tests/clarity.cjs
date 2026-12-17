@@ -73,7 +73,7 @@ const out = process.env.SHOTS;
       await p.setViewportSize({ width: 1440, height: 960 });
       console.log("Passed", name, "at six widths");
     };
-    await p.goto(base + "/inbox");
+    await p.goto(base + "/demo");
     await see("main", "$7,288");
     const boundary = await p.evaluate(async () => {
       const { currency } = await import("/inbox/common.js");

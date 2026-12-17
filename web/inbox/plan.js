@@ -146,8 +146,62 @@ function edit(c, refresh) {
   };
   $("resetGoal").onclick = () => run(defaults(v), true);
 }
-function preview(c, q, commit) {
-  const { index, m, plan: p, strategy } = c;
+function reviewItem(r, a, m) {
+  return `<h3>${label(r)} · ${esc(r.owner)}</h3>
+ <p class="muted">Source record · ${esc(r.id)}</p>
+ <p>${n(r.protected)} protected calls stay unchanged. ${action[a.action]} · ${m(a.before)} → ${m(a.after)} service + ${m(a.fee)} setup.</p>
+ <p>${n(a.skipped)} duplicates skipped · ${n(a.routed)} routed ${a.routed ? "to " + esc(r.candidate) : ""} · ${n(a.fallbacks)} fallbacks. ${n(r.outcomes)} distinct successes assumed unchanged.</p>
+ ${a.skipped ? "<p>Check the business IDs before removing duplicates. A repeated request can represent a separate job.</p>" : ""}
+ ${a.routed ? quality(r) : ""}`;
+}
+
+// A pending price must not race another selection or an approval.
+async function reviewAction(button, run) {
+  const controls = $("body").querySelectorAll("button");
+  const current = () => button.isConnected && button.closest("dialog[open]");
+  for (const b of controls) b.disabled = true;
+  try {
+    await run(current);
+  } catch {
+    if (!current()) return;
+    $("problem").textContent =
+      "This review is unavailable. The quote may have expired or a rule or source changed. Close this review and check the current plan.";
+    $("close").focus({ preventScroll: true });
+    $("problem").scrollIntoView({ block: "center" });
+  } finally {
+    for (const b of controls) b.disabled = false;
+  }
+}
+
+function reviewMember(c, r, q, back) {
+  const { m, plan: p, settings: s } = c;
+  const a = q.item, other = r.pick;
+  const workflow = "#opportunities?row=" + c.ref(r);
+  const alternative = a.action === other.action
+    ? "This also matches the lowest-cost option for this workflow alone."
+    : `<strong>Separate alternative</strong> · ${recommendation(r, other)}. That could reduce the bill by ${m(other.net)} after ${m(other.fee)} setup without plan limits. ${s.ceiling != null && other.fee > s.ceiling ? "This exceeds your setup limit. " : ""}<a href="${workflow}">Explore that alternative →</a>`;
+  modal(
+    "Review one change",
+    `<div class="kicker">Local simulation · As planned</div>
+ <h3>${m(q.bill)} estimated bill · ${balance(s.budget - s.reserve - q.bill, m)}</h3>
+ <p>Changing only ${label(r)} could reduce the bill by <strong>${m(a.net)} after setup</strong>. The bill would be ${m(q.bill - p.bill)} more than the combined plan of ${m(p.bill)}. All other workflows keep their recorded costs.</p>
+ ${reviewItem(r, a, m)}
+ <p>Approval saves only this rule on this machine. No live traffic or charges change. Pause or roll back from the workflow receipt.</p>
+ <p class="muted">Quote expires ${date(q.expires)}. Rule expires ${date(q.ruleUntil)}.</p>
+ <div class="inline"><button id="memberApprove" class="primary">Approve this change only</button><button id="backToPlan">Back to combined review</button></div>
+ <p>${alternative}</p>`,
+  );
+  $("close").focus({ preventScroll: true });
+  $("backToPlan").onclick = back;
+  $("memberApprove").onclick = (e) =>
+    reviewAction(e.currentTarget, async (current) => {
+      await c.request("bundle-member-approve", { id: r.id, token: q.token });
+      if (current()) location.hash = workflow;
+    });
+}
+
+function preview(c, q, commit, focus) {
+  const { index, m, plan: p } = c;
   modal(
     "Review the planned changes",
     `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
@@ -157,26 +211,29 @@ function preview(c, q, commit) {
  ${p.items
    .map((a) => {
      const r = index.get(a.id);
-     return `<h3>${label(r)} · ${esc(r.owner)}</h3>
- <p>${n(r.protected)} protected calls stay unchanged. ${action[a.action]} · ${m(a.before)} → ${m(a.after)} service + ${m(a.fee)} setup.</p>
- <p>${n(a.skipped)} duplicates skipped · ${n(a.routed)} routed ${a.routed ? "to " + esc(r.candidate) : ""} · ${n(a.fallbacks)} fallbacks. ${n(r.outcomes)} distinct successes assumed unchanged.</p>
- ${a.skipped ? "<p>Check the business IDs before removing duplicates. A repeated request can represent a separate job.</p>" : ""}
- ${a.routed ? quality(r) : ""}`;
+     return reviewItem(r, a, m) + (p.items.length > 1
+       ? `<button class="link" data-member="${esc(a.id)}">Review ${label(r)} alone · ${esc(r.id)} →</button>`
+       : "");
    })
    .join("")}
  <p>Check for mistaken duplicate removal, missed outcomes and fallback latency before any rollout.</p>
  <p class="muted">Quote expires ${date(q.expires)}. Rules expire ${date(q.ruleUntil)}. All changes succeed or fail together. Pause or roll back from the receipt.</p>
  <div class="inline"><button id="planApprove" class="primary">Approve simulation</button><button id="discard">Cancel</button></div>`,
   );
+  for (const btn of $("body").querySelectorAll("[data-member]")) {
+    const id = btn.dataset.member;
+    if (id === focus) btn.focus();
+    btn.onclick = () => reviewAction(btn, async (current) => {
+      const quote = await c.request("bundle-member-preview", { id });
+      if (!current()) return;
+      const selected = p.items.find((a) => a.id === id);
+      if (quote.item.action !== selected.action || quote.item.net !== selected.net)
+        throw Error();
+      reviewMember(c, index.get(id), quote, () => preview(c, q, commit, id));
+    });
+  }
   $("discard").onclick = close;
-  $("planApprove").onclick = async (e) => {
-    e.target.disabled = true;
-    try {
-      await commit();
-    } finally {
-      e.target.disabled = false;
-    }
-  };
+  $("planApprove").onclick = (e) => reviewAction(e.currentTarget, commit);
 }
 function state(c, el, s, refresh) {
   const { plan: p, index } = c;

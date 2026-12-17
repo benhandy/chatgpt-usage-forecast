@@ -103,6 +103,7 @@ export function ref(v, r) {
     ? encodeURIComponent(r.id)
     : r.scope.slice(0, 16) + "-" + v.rows.findIndex((w) => w.id === r.id);
 }
+const example = location.pathname === "/demo" && document.body.hasAttribute("data-configured");
 export async function api(payload) {
   if (
     fileToken &&
@@ -110,12 +111,18 @@ export async function api(payload) {
     !["risk", "study", "preflight", "forget"].includes(payload.op)
   )
     payload = { upload: fileToken, ...payload };
-  const response = await fetch("/opportunities", {
+  // An explicit example must not resolve to a configured operator file.
+  const sample = example && !payload.upload;
+  const response = await fetch(sample ? "/example-data" : "/opportunities", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!response.ok)
+  if (!response.ok) {
+    if (response.status === 400 && payload.upload && (await response.json()).expired &&
+        payload.upload === fileToken)
+      window.dispatchEvent(new Event("sourceexpired"));
     throw new Error("Check the local evidence or refresh an expired decision.");
+  }
   return response.json();
 }
