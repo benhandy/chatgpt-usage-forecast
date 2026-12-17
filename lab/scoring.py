@@ -82,7 +82,7 @@ def summary(rows):
             base=sum(p['None']['cost'] for p in cohort)
             if base:
                 by_company.append(1-sum(p[policy]['cost'] for p in cohort)/base)
-        policies[policy] = dict(sums, benefit=benefit, equalCompany=sum(by_company)/len(by_company),
+        policies[policy] = dict(sums, benefit=benefit, equalCompany=sum(by_company)/len(by_company) if by_company else None,
             changes=sum(bool(p.get('day')) for p in paths), abstain=sum(p.get('abstentions',0) for p in paths),
             cpu=sums['cost']/sums['outcomes'] if sums['outcomes'] else None)
     def ref(r):
@@ -90,9 +90,9 @@ def summary(rows):
     valid = [r for r in rows if r['covered']]
     benefits = sorted(r['benefit'] for r in valid)
     extremes = {label:ref(max(valid,key=lambda r:sign*r[k])) for label,k,sign in (
-        ('win','benefit',1), ('harm','benefit',-1), ('regret','regret',1))}
+        ('win','benefit',1), ('harm','benefit',-1), ('regret','regret',1))} if valid else {}
     return dict(n=len(rows), covered=len(valid), policies=policies, forecasts=forecasts_by_method,
                 extremes=extremes, losses=sum(b<0 for b in benefits),
                 missed=sum(r['regret']>0 and r['paths']['Incumbent']['key']=='hold' for r in valid),
-                median=median(benefits), p05=benefits[(len(valid)-1)//20],
-                p95=benefits[(len(valid)-1)*19//20])
+                median=median(benefits) if valid else None, p05=benefits[(len(valid)-1)//20] if valid else None,
+                p95=benefits[(len(valid)-1)*19//20] if valid else None)

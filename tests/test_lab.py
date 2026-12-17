@@ -227,3 +227,7 @@ class Reports(unittest.TestCase):
         self.assertEqual(report['n'],1)
         self.assertEqual(report['policies']['None']['benefit'],0)
         self.assertEqual(report['forecasts']['Cycle']['horizons']['1']['n'],1)
+
+    def test_no_valid_observations(self):
+        self.assertFalse(summary([])['extremes'])
+        self.assertIsNone(summary([])['p95'])
