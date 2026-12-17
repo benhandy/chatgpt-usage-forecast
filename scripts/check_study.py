@@ -74,7 +74,7 @@ def check():
     cohorts = [(seed,c,m) for seed in range(814501,814521) for c in range(6) for m in range(1,13)]
     data = json.loads(rows)
     assert [(r['seed'],r['company'],r['month']) for r in data] == cohorts
-    totals = {name: defaultdict(int) for name in summary['policies']}
+    totals = {name: defaultdict(int, fits=0, misses=0, missExposure=0) for name in summary['policies']}
     assert len(totals) == 6
     balances = defaultdict(int)
     for row in data:
