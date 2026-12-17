@@ -107,6 +107,21 @@ def dispatch(path,request,v):
     op=request['op']
     if not v['simulated']:
         check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
+    if op in ('archive', 'archived-follow'):
+        from shadow.archived import load
+        from evidence.follow import compare
+        check(request['snapshot'] == [v['fingerprint'],v['current']])
+        saved = load(path,v)
+        if op == 'archive':
+            check(request.keys() == {'op','snapshot'})
+            return {'saved':saved}
+        check(saved and request.keys() == {'op','snapshot','digest','scenario'} |
+              ({'raw'} if request.get('scenario') == 'upload' else set()))
+        check(saved['digest'] == request['digest'])
+        return compare(v,saved['plan'],request['scenario'],request.get('raw'))
+    if op in ('plan','follow','choice','overview') or (isinstance(op,str) and op.startswith('bundle-')):
+        from .decision import decision
+        return decision(path,v,request)
     if 'snapshot' in request:
         request=dict(request)
         check(request.pop('snapshot')==[v['fingerprint'],v['current']])
@@ -162,7 +177,20 @@ def snapshot(raw, day, actors):
     return dict(view,simulated=raw is None)
 
 
-def query(path, request, file=None):
+def query(path, request, file=None, uploads=None):
+    if request.get('op') == 'preflight':
+        check(uploads is not None and request.keys() == {'op','raw'})
+        return uploads.preflight(request['raw'])
+    if 'upload' in request:
+        check(uploads is not None)
+        request = dict(request)
+        token = request.pop('upload')
+        if request == {'op':'forget'}:
+            return uploads.forget(token)
+        view = snapshot(uploads.read(token),utc().date().isoformat(),request.get('op')=='actors')
+        result = dispatch(path,request,view)
+        uploads.used(token, request['op'])
+        return result
     if request.get('op')=='study':
         from risk import load_summary
         return load_summary()

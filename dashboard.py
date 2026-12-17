@@ -1,5 +1,7 @@
 """Serve a private, loopback-only credit planning dashboard."""
 import argparse
+import gzip
+from evidence.ingest import loads as strict_json
 import csv
 import json
 import secrets
@@ -8,6 +10,7 @@ import sqlite3
 import time
 
 from opportunities import service as inbox
+from opportunities.upload import Uploads
 from lab.service import query as stress_query
 from decisions.service import handle as replay
 from ledger import read_ledger
@@ -34,9 +37,9 @@ LAB = {"/lab": ("lab/index.html", "text/html"), "/lab/main.css": ("lab/main.css"
 for module in ("app", "common", "year", "study", "timeline", "case", "blind", "evidence"):
     LAB[f"/lab/{module}.js"] = (f"lab/{module}.js", "text/javascript")
 LAB["/inbox"] = ("inbox/index.html", "text/html")
-for module in ("app", "common", "views", "policy", "risk"):
+for module in ("app", "common", "views", "policy", "risk", "plan", "bill", "report", "importer"):
     LAB[f"/inbox/{module}.js"] = (f"inbox/{module}.js", "text/javascript")
-for style in ("main", "risk"):
+for style in ("main", "risk", "plan"):
     LAB[f"/inbox/{style}.css"] = (f"inbox/{style}.css", "text/css")
 ASSETS.update(LAB)
 
@@ -145,10 +148,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def reply(self, data, status=200, mime="application/json"):
+    def reply(self, data, status=200, mime="application/json", compressed=False):
         if not isinstance(data, bytes):
             data = json.dumps(data, default=str, allow_nan=False).encode()
         self.send_response(status)
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -178,18 +184,35 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({}, 403)
         try:
             size = int(self.headers.get("Content-Length", "-1"))
-            if not 0 < size <= 2_000_000:
+            limit = 24_000_000 if self.path == "/opportunities" and server.args.demo else 2_000_000
+            if not 0 < size <= limit:
                 return self.reply({}, 413)
-            data = json.loads(self.rfile.read(size))
+            raw = self.rfile.read(size)
+            data = strict_json(raw.decode("utf-8")) if self.path == "/opportunities" else json.loads(raw)
             if not isinstance(data, dict):
                 raise ValueError("Invalid request.")
             if self.path == "/opportunities":
                 if not server.args.demo or not server.db_path:
                     return self.reply({}, 404)
                 file = getattr(server.args, 'opportunities', None)
-                path = server.db_path.with_name('imports.sqlite3' if file else 'opportunities.sqlite3')
+                if not hasattr(server, 'uploads'):
+                    server.uploads = Uploads()
+                path = server.db_path.with_name('imports.sqlite3' if file or 'upload' in data
+                                                else 'opportunities.sqlite3')
                 try:
-                    return self.reply(inbox.query(path, data, file))
+                    result = inbox.query(path, data, file, server.uploads)
+                    # Only the actor-free first read is large. The immutable book is
+                    # revalidated before reuse. Never cache browser uploads or rules here.
+                    encodings = self.headers.get("Accept-Encoding", "").lower().split(",")
+                    if (data == {"op":"list"} and len(result["rows"]) >= 500
+                            and "gzip" in (part.strip() for part in encodings)):
+                        cached = getattr(server, "compressed", None)
+                        if cached is None or cached[0] is not result["rows"]:
+                            payload = json.dumps(result, allow_nan=False, separators=(",",":"))
+                            cached = result["rows"], gzip.compress(payload.encode(), compresslevel=1, mtime=0)
+                            server.compressed = cached
+                        return self.reply(cached[1], compressed=True)
+                    return self.reply(result)
                 except (KeyError, ValueError, TypeError, UnicodeError, AttributeError, IndexError,
                         ArithmeticError, OSError, RecursionError, sqlite3.Error):
                     return self.reply({"error": "Unavailable evidence or expired decision. Check the input and refresh."}, 400)
@@ -285,7 +308,8 @@ def main():
             server.db_path = state_path(args)
             server.host = f"127.0.0.1:{server.server_port}"
             server.refresh()
-            print(f"Open http://{server.host}/ • Ctrl+C to stop", flush=True)
+            start = "inbox" if args.demo else ""
+            print(f"Open http://{server.host}/{start} • Ctrl+C to stop", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         return 0

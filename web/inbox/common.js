@@ -3,15 +3,32 @@ export const label = (r) => esc(r.workflow || r.product || "Unassigned");
 export const n = (x) =>
   x == null ? "—" : x.toLocaleString("en-US", { maximumFractionDigits: 6 });
 export function currency(c) {
-  return (x) =>
-    x == null
+  return (x) => {
+    if (Number.isSafeInteger(x)) {
+      const a = Math.abs(x),
+        f = a % 1000000;
+      const frac = f
+        ? "." +
+          String(f)
+            .padStart(6, "0")
+            .replace(/0{1,4}$/, "")
+        : "";
+      return (
+        (x < 0 ? "−" : "") +
+        (c === "USD" ? "$" : esc(c) + " ") +
+        Math.floor(a / 1000000).toLocaleString("en-US") +
+        frac
+      );
+    }
+    return x == null
       ? "—"
       : (x < 0 ? "−" : "") +
-        (c === "USD" ? "$" : esc(c) + " ") +
-        (Math.abs(x) / 1e6).toLocaleString("en-US", {
-          minimumFractionDigits: x % 1000000 ? 2 : 0,
-          maximumFractionDigits: 6,
-        });
+          (c === "USD" ? "$" : esc(c) + " ") +
+          (Math.abs(x) / 1e6).toLocaleString("en-US", {
+            minimumFractionDigits: x % 1000000 ? 2 : 0,
+            maximumFractionDigits: 6,
+          });
+  };
 }
 export const date = (s) =>
   new Date(s * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
@@ -51,7 +68,22 @@ export const bars = (before, after, m) =>
         `<div><span>${k}</span><svg width="100%" height="13" aria-hidden="true"><rect width="${(100 * v) / Math.max(1, before, after)}%" height="13" rx="2"/></svg><b>${m(v)}</b></div>`,
     )
     .join("")}</div>`;
+let fileToken = null;
+export function useSource(token) {
+  fileToken = token;
+}
+export function ref(v, r) {
+  return v.simulated
+    ? encodeURIComponent(r.id)
+    : r.scope.slice(0, 16) + "-" + v.rows.findIndex((w) => w.id === r.id);
+}
 export async function api(payload) {
+  if (
+    fileToken &&
+    payload.op !== "list" &&
+    !["risk", "study", "preflight", "forget"].includes(payload.op)
+  )
+    payload = { upload: fileToken, ...payload };
   const response = await fetch("/opportunities", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

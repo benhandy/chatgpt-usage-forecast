@@ -1,0 +1,274 @@
+header {
+  min-height: 78px;
+}
+header .inline {
+  gap: 8px;
+}
+header #import {
+  border-color: transparent;
+}
+.headline h1 {
+  margin: 9px 0 0;
+}
+.strategy {
+  display: flex;
+  gap: 8px;
+  margin: 28px 0;
+}
+.strategy button {
+  border-color: transparent;
+  color: #53534e;
+  font-weight: 500;
+}
+.strategy button[aria-pressed="true"] {
+  background: #e5e4de;
+  color: var(--ink);
+  font-weight: 650;
+}
+.planGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+  align-items: start;
+}
+.planGrid > div:first-child {
+  border-top: 1px solid #bdbdb5;
+  padding: 28px 0 16px;
+}
+.planGrid > * {
+  min-width: 0;
+}
+.planGrid h2 {
+  font-size: clamp(26px, 2.55vw, 38px);
+  margin: 10px 0 8px;
+  font-weight: 560;
+  letter-spacing: -0.055em;
+}
+.plot {
+  margin: 23px 0 16px;
+}
+.plot > div {
+  margin: 12px 0;
+}
+.plot svg {
+  display: block;
+  margin-top: 3px;
+}
+.plot strong {
+  font-weight: 590;
+}
+.proposal .choice {
+  padding: 13px 0;
+}
+.picked {
+  max-height: 290px;
+  overflow: auto;
+  margin: 14px 0;
+}
+#bundle:focus {
+  outline: 0;
+}
+#bundle .primary {
+  min-width: 170px;
+  min-height: 46px;
+}
+.billLink {
+  display: inline-block;
+  margin-top: 18px;
+}
+.closing,
+.why {
+  border-top: 1px solid var(--line);
+  padding: 20px 0 0;
+  margin: 26px 0;
+}
+.why {
+  max-width: none;
+  color: #51514a;
+}
+.goalInputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 28px;
+}
+.goalInputs input,
+.selectrow input {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  background: white;
+}
+.protectList {
+  max-height: 220px;
+  overflow: auto;
+}
+.protectList label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+.protectList input {
+  min-height: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: #161616;
+}
+#preflight {
+  margin: 18px 0;
+}
+@media (max-width: 840px) {
+  .planGrid {
+    gap: 3%;
+  }
+  .strategy {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .strategy button {
+    font-size: 13px;
+    padding: 7px 10px;
+  }
+}
+@media (max-width: 740px) {
+  nav {
+    display: flex;
+    gap: 20px;
+  }
+  header {
+    gap: 8px;
+  }
+  header button {
+    padding: 6px 8px;
+  }
+  .planGrid {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .planGrid > * {
+    width: 100%;
+  }
+  .planGrid > div:first-child {
+    padding: 18px 0 0;
+  }
+  .plot {
+    margin: 12px 0;
+  }
+  .plot > div {
+    margin: 7px 0;
+  }
+  .plot svg {
+    height: 14px;
+  }
+  .strategy {
+    margin: 16px 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .strategy button {
+    padding: 6px 3px;
+  }
+  .goalInputs {
+    grid-template-columns: 1fr;
+  }
+  .headline {
+    gap: 8px;
+  }
+  .headline h1 {
+    font-size: 32px;
+  }
+  .headline button {
+    padding: 6px 8px;
+  }
+  header .inline {
+    gap: 0;
+  }
+}
+@media (max-width: 370px) {
+  header .brand {
+    font-size: 17px;
+  }
+  header .brand img {
+    width: 21px;
+  }
+  header button {
+    font-size: 12px;
+    padding: 6px;
+  }
+}
+.searchBar {
+  display: grid;
+  grid-template-columns: minmax(180px, 2.3fr) 1fr 1fr auto;
+  gap: 12px;
+  align-items: end;
+  margin: 25px 0 18px;
+}
+.searchBar input,
+.searchBar select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  background: white;
+  min-height: 43px;
+}
+.searchBar label {
+  font-weight: 550;
+}
+#dimensions[hidden],
+#clear[hidden] {
+  display: none;
+}
+#chips button {
+  min-height: 32px;
+  border-color: var(--line);
+  padding: 6px 9px;
+  background: white;
+  font-size: 13px;
+}
+#results button,
+.searchBar button {
+  white-space: nowrap;
+}
+#privacy {
+  max-width: none;
+}
+@media (max-width: 740px) {
+  .searchBar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .searchBar input,
+  .searchBar select {
+    padding: 6px;
+    width: 100%;
+  }
+  .searchBar label {
+    min-width: 0;
+  }
+}
+#results [data-drill] small {
+  display: block;
+  margin: 3px 0;
+  font-weight: 400;
+  text-decoration: none;
+}
+#results [data-drill] {
+  text-decoration: none;
+  font-weight: 620;
+  white-space: normal;
+  text-align: left;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 460px) {
+  .headline {
+    flex-wrap: wrap;
+  }
+  .headline h1 {
+    font-size: clamp(25px, 7.3vw, 32px);
+  }
+  .headline button {
+    font-size: 13px;
+  }
+}

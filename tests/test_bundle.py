@@ -96,6 +96,10 @@ class Bundle(unittest.TestCase):
         self.assertEqual(self.call('state', pricing='pricing-2')['status'], 'stale')
         self.view['fingerprint'] = 'updated'
         self.assertEqual(self.call('state')['status'], 'stale')
+        self.assertIsNone(self.call('state')['receipt'])
+        self.assertIsNone(self.call('state', now=quote['ruleUntil'])['receipt'])
+        self.assertIsNone(self.single('state')['receipt'])
+        self.assertEqual(self.call('state')['history'][0]['operation'], 'approve')
         with self.assertRaises(ValueError):
             self.call('approve', token=quote['token'])
 

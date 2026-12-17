@@ -60,6 +60,8 @@ def effective(receipt, status, now, evidence):
 def view(db, scope, now, evidence):
     version, receipt, status, _ = latest(db, scope)
     status = effective(receipt, status, now, evidence)
+    if receipt and evidence is not None and receipt['spec']['evidence'] != evidence:
+        receipt = None
     history = []
     for step, op, stamp, raw, original in db.execute(
             '''SELECT version, operation, at, receipt, status FROM shadow_events

@@ -1,110 +1,8 @@
+import { ref, action } from "./common.js";
 import { $, esc, tab, modal, save } from "/decisions/ui.js";
 import { api, when, rows, n, label, currency, quality } from "./common.js";
 import { evidence } from "./policy.js";
-export function summary(v) {
-  const m = currency(v.currency),
-    gap = v.budget == null ? null : v.amount - v.budget;
-  return `<div class="summary">${[
-    [
-      "Current spend",
-      m(v.amount),
-      v.coverage.represented + " / " + v.coverage.days + " days represented",
-    ],
-    [
-      "Budget",
-      m(v.budget),
-      gap == null
-        ? "No target"
-        : m(Math.abs(gap)) + (gap > 0 ? " over" : " headroom"),
-    ],
-    ["After changes", m(v.amount - v.benefit), "Including setup fees"],
-    ["Remaining exposure", m(v.residual), "If all changes hold"],
-  ]
-    .map(
-      ([k, x, y]) =>
-        `<div><span>${k}</span><b>${x}</b><small>${y}</small></div>`,
-    )
-    .join("")}</div>`;
-}
-export function finance(v) {
-  const m = currency(v.currency),
-    eligible = v.rows.filter((r) => r.pick),
-    top = eligible[0],
-    t = v.totals;
-  const fees = eligible.reduce((x, r) => x + BigInt(r.pick.fee), 0n);
-  modal(
-    "Finance brief",
-    `<article id="paper"><div class="kicker">yawn.spend &nbsp; / &nbsp; ${when(v)}</div>
- <h2>${m(v.benefit)} in modeled net benefit</h2>${summary(v)}
- <h3>${eligible.length} supported changes · ${v.currency} ${(fees / 1000000n).toLocaleString("en-US")}${fees % 1000000n ? "." + String(fees % 1000000n).padStart(6, "0") : ""} in setup</h3>
- ${
-   eligible.length
-     ? tab(
-         ["Workflow", "Owner", "Current", "Setup", "Net"],
-         eligible
-           .slice(0, 4)
-           .map((r) => [
-             label(r),
-             esc(r.owner),
-             m(r.amount),
-             m(r.pick.fee),
-             m(r.pick.net),
-           ]),
-       )
-     : "<p>Resolve missing or blocked evidence before changing spend.</p>"
- }
- ${eligible.length > 4 ? "<p>Showing the four highest estimates. Totals cover all changes.</p>" : ""}
- ${top ? `<h3>Start with ${label(top)}</h3><p>${n(top.pick.routed)} calls routed, ${n(top.pick.fallbacks)} fallbacks and ${n(top.pick.skipped)} duplicates removed in replay. ${n(top.outcomes)} successes assumed. Net benefit falls to ${m(Math.min(...Object.values(top.sensitivity)))} in the least favorable single stress.</p>${top.pick.routed ? quality(top) : ""}` : ""}
- <h3>Source reconciliation</h3><p>Assigned ${v.currency} ${t.assigned} · Unallocated ${t.unallocated} · Statement difference ${t.statement_delta ?? "unavailable"}. Investigate differences before relying on a bill.</p>
- <p>${esc(v.source)} · revision ${v.revision} · recorded ${v.recorded} · ${v.fingerprint.slice(0, 12)}</p>
- <p>Independent contract estimates at observed volume. Successful outcomes and current terms must hold. These figures do not establish realized savings or provider action.</p></article>
- <div class="inline noprint"><button id="print" class="primary">Print / PDF</button><button id="csv">Save CSV</button><button id="json">Evidence JSON</button></div>`,
-  );
-  $("print").onclick = () => window.print();
-  $("json").onclick = () =>
-    save(
-      "finance.json",
-      JSON.stringify({ schema: "finance-1", scale: 1000000, view: v }, null, 2),
-    );
-  $("csv").onclick = () => {
-    const cell = (x) => {
-      const s = String(x ?? "");
-      return (
-        '"' +
-        (typeof x === "string" && /^\s*[=+@-]/.test(s) ? "'" : "") +
-        s.replaceAll('"', '""') +
-        '"'
-      );
-    };
-    const data = [
-      [
-        "workflow",
-        "team",
-        "start",
-        "end_exclusive",
-        "currency",
-        "amount_micros",
-        "setup_micros",
-        "modeled_net_micros",
-      ],
-      ...v.rows.map((r) => [
-        r.workflow,
-        r.team,
-        r.start,
-        r.end,
-        v.currency,
-        r.amount,
-        r.pick?.fee,
-        r.pick?.net,
-      ]),
-    ];
-    save(
-      "finance.csv",
-      data.map((line) => line.map(cell).join(",")).join("\r\n"),
-    );
-  };
-}
-export function usage(v, root) {
+export function usage(v, root, memory = {}) {
   const fields = {
     provider: "Provider",
     product: "Product",
@@ -118,28 +16,65 @@ export function usage(v, root) {
     offset = 0;
   const options = (xs) => xs.map((x) => `<option>${esc(x)}</option>`).join("");
   root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Highest usage</h1><p class="lede">Compare like units. High usage alone says nothing about waste.</p>
- <form class="filters">${Object.entries(fields)
-   .map(
-     ([k, text]) =>
-       `<label>${text}<select id="${k}"><option value="">All</option>${options([...new Set(v.rows.map((r) => r[k] ?? "Unassigned"))].sort())}</select></label>`,
-   )
-   .join("")}
+<form><div class="searchBar">
+ <label>Search<input id="search" type="search" placeholder="Workflow, team, model…" autocomplete="off"></label>
  <label>Group by<select id="group">${options(["Workflow", "Team", "Model"])}</select></label>
  <label>Rank by<select id="ranking"><option>Spend</option><option>Native usage</option></select></label>
+<button type="button" id="filters" aria-controls="dimensions" aria-expanded="false">Filters</button></div>
+<div class="filters" hidden id="dimensions">${Object.entries(fields)
+    .map(
+      ([k, text]) =>
+        `<label>${text}<select id="${k}"><option value="">All</option>${options([...new Set(v.rows.map((r) => r[k] ?? "Unassigned"))].sort())}</select></label>`,
+    )
+    .join("")}
  <label>From<input type="date" id="from" value="${v.start}"></label><label>Until (exclusive)<input type="date" id="until" value="${v.end}"></label>
- </form><div class="row"><button id="clear">Reset filters</button><button id="actors">Inspect pseudonyms</button></div>
+</div>
+ <div class="row"><div class="inline" id="chips"></div><button class="link" type="button" id="clear">Reset filters</button>
+ <button type="button" id="actors">Inspect pseudonyms</button></div></form>
  <p class="muted" id="privacy">Includes only complete rows within the dates. Native ranks compare the same product and model for tokens or account for other units. No conversation data.</p><div id="results" aria-live="polite"></div>`;
   function render() {
     const native = $("ranking").value === "Native usage",
       group = $("group").value.toLowerCase(),
       groups = new Map(),
       m = currency(v.currency);
+    const keys = Object.keys(fields);
+    const query = $("search").value.trim().toLowerCase();
+    const from = $("from").value || v.start,
+      until = $("until").value || v.end;
+    const active = keys.filter((k) => $(k).value).map((k) => [k, $(k).value]);
+    const chips = [...active];
+    if (query) chips.push(["search", $("search").value]);
+    if (from !== v.start) chips.push(["from", from]);
+    if (until !== v.end) chips.push(["until", until]);
+    $("chips").innerHTML = chips
+      .map(
+        ([k, x]) =>
+          `<button type="button" data-clear="${k}">${esc(fields[k] || k)} · ${esc(x)} ×</button>`,
+      )
+      .join("");
+    $("clear").hidden = !chips.length && group === "workflow" && !native;
+    for (const btn of $("chips").querySelectorAll("button"))
+      btn.onclick = () => {
+        const k = btn.dataset.clear;
+        $(k).value = k === "from" ? v.start : k === "until" ? v.end : "";
+        reset();
+        $("search").focus();
+      };
+    const selection = [...keys, "group", "ranking", "from", "until", "search"];
+    memory.values = Object.fromEntries(selection.map((k) => [k, $(k).value]));
+    if (group === "actor") memory.values.group = "Workflow";
+    memory.offset = offset;
     for (const r of data.rows) {
       if (
-        r.start < $("from").value ||
-        r.end > $("until").value ||
-        Object.keys(fields).some(
-          (k) => $(k).value && $(k).value !== (r[k] ?? "Unassigned"),
+        r.start < from ||
+        r.end > until ||
+        active.some(([k, x]) => x !== (r[k] ?? "Unassigned"))
+      )
+        continue;
+      if (
+        query &&
+        ![r.workflow, r.model, r.provider, r.team, r.product].some((x) =>
+          x?.toLowerCase().includes(query),
         )
       )
         continue;
@@ -175,17 +110,17 @@ export function usage(v, root) {
       last = g.unit;
       g.rank = ++rank;
     }
+    if (offset >= grouped.length) offset = 0;
     const page = grouped.slice(offset, offset + 25);
     $("results").innerHTML = page.length
       ? tab(
-          ["Rank", "Unit", esc($("group").value), "Usage", "Spend", "Evidence"],
+          ["Rank", esc($("group").value), "Spend", "Usage", "Unit"],
           page.map((g, i) => [
             native && g.unit === "Unknown" ? "—" : g.rank,
-            esc(g.unit),
-            esc(g.name),
-            ["Mixed", "Unknown"].includes(g.unit) ? "—" : n(g.units),
+            `<button class="link" data-drill="${i}">${esc(g.name)} <small>${g.rows.length === 1 ? "View evidence" : g.rows.length + " records"} ↗</small></button>`,
             m(g.amount),
-            `<button data-drill="${i}">${g.rows.length} ${g.rows.length === 1 ? "record" : "records"}</button>`,
+            ["Mixed", "Unknown"].includes(g.unit) ? "—" : n(g.units),
+            esc(g.unit),
           ]),
         ) +
         `<div class="inline">${offset ? '<button id="prev">Previous</button>' : ""}${offset + 25 < grouped.length ? '<button id="next">Next</button>' : ""}</div>`
@@ -202,6 +137,7 @@ export function usage(v, root) {
       };
     for (const btn of root.querySelectorAll("[data-drill]"))
       btn.onclick = () => {
+        memory.position = { idx: btn.dataset.drill, scroll: window.scrollY };
         const rs = page[+btn.dataset.drill].rows;
         if (rs.length === 1) return evidence(v, rs[0]);
         const show = (start) => {
@@ -226,9 +162,19 @@ export function usage(v, root) {
   }
   const reset = () => {
     offset = 0;
+    memory.position = null;
     render();
   };
-  root.querySelector("form").onchange = reset;
+  $("filters").onclick = () => {
+    const menu = $("dimensions");
+    menu.hidden = !menu.hidden;
+    memory.open = !menu.hidden;
+    $("filters").setAttribute("aria-expanded", String(!menu.hidden));
+  };
+  $("search").oninput = reset;
+  root.querySelector("form").onchange = (e) => {
+    if (e.target.id !== "search") reset();
+  };
   root.querySelector("form").onsubmit = (e) => e.preventDefault();
   $("clear").onclick = () => {
     root.querySelector("form").reset();
@@ -257,12 +203,27 @@ export function usage(v, root) {
       : "Only complete records within the dates are included.";
     reset();
   };
+  if (memory.open) $("filters").click();
+  if (memory.values)
+    for (const [k, x] of Object.entries(memory.values)) $(k).value = x;
+  offset = memory.offset || 0;
   render();
+  if (memory.position) {
+    const { idx, scroll } = memory.position;
+    memory.position = null;
+    if (root.isConnected) {
+      root
+        .querySelector(`[data-drill="${idx}"]`)
+        ?.focus({ preventScroll: true });
+      window.scrollTo(0, scroll);
+    }
+  }
 }
-export async function owners(v, root, r) {
+export async function owners(v, root, r, c) {
   const m = currency(v.currency);
   root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Owner reviews</h1>
- <p class="lede">One investigation per workflow record. Decisions stay local.</p>
+ <p class="lede">Decisions stay local. <a href="#archive">Compare a past approval →</a>  ${c.plan?.items.length ? '<a href="#follow">Check the next bill →</a>' : ""}</p>
+ <label>Review scope <select id="scope"><option>Selected plan</option><option>Standalone workflow</option></select></label>
  <div class="split"><section><label class="selectrow">Workflow record<select id="ownerRow"></select></label><div id="metrics"></div></section><section class="panel" id="review"></section></div>`;
   const fill = (term = "") => {
     const select = $("ownerRow");
@@ -303,12 +264,16 @@ export async function owners(v, root, r) {
     $("lookup").oninput = (e) => fill(e.target.value.trim().toLowerCase());
   }
   $("ownerRow").onchange = () =>
-    (location.hash =
-      "owners?row=" + encodeURIComponent(v.rows[+$("ownerRow").value].id));
+    (location.hash = "owners?row=" + ref(v, v.rows[+$("ownerRow").value]));
+  let serial = 0;
   const call = (op, version) =>
-    api({ op, id: r.id, version, snapshot: [v.fingerprint, v.current] });
-  const show = (o) => {
-    if (!root.isConnected) return;
+    $("scope").selectedIndex === 0
+      ? c.request("choice", { id: r.id, operation: op, version })
+      : api({ op, id: r.id, version, snapshot: [v.fingerprint, v.current] });
+  const show = async (op, version) => {
+    const seq = ++serial;
+    const o = await call(op, version);
+    if (!root.isConnected || seq !== serial) return;
     const t = o.metrics,
       act = {
         open: ["start", "Start review"],
@@ -316,16 +281,20 @@ export async function owners(v, root, r) {
         resolved: ["reopen", "Reopen review"],
       }[o.status];
     $("metrics").innerHTML =
-      `<h3>Financial evidence</h3>${rows({ Recorded: m(t.actual), "Volume-adjusted reference": m(t.volumeAdjusted), Variance: m(t.variance), "Prior reviewed plan": m(t.reviewedPlan), "Drift from plan": m(t.drift), "Proposed cost with fees": m(t.planned), Setup: m(t.fee), "Retry rate": t.retryBps == null ? "—" : t.retryBps / 100 + "%", "Paired quality change": t.qualityDeltaBps == null ? "—" : t.qualityDeltaBps / 100 + " pp", "Unallocated in source": v.currency + " " + v.totals.unallocated, "Statement delta": v.totals.statement_delta })}
+      `<h3>${o.action ? esc(action[o.action]) : o.action === null ? "No supported plan" : "Standalone workflow"}</h3>${rows({ Recorded: m(t.actual), "Volume-adjusted reference": m(t.volumeAdjusted), Variance: m(t.variance), "Prior reviewed plan": m(t.reviewedPlan), "Drift from plan": m(t.drift), "Proposed cost with fees": m(t.planned), Setup: m(t.fee), "Retry rate": t.retryBps == null ? "—" : t.retryBps / 100 + "%", "Paired quality change": t.qualityDeltaBps == null ? "—" : t.qualityDeltaBps / 100 + " pp", "Unallocated in source": v.currency + " " + v.totals.unallocated, "Statement delta": v.totals.statement_delta })}
  <p class="muted">— means missing or incomparable. Drift requires the same volume and outcomes in adjacent periods. Actual savings remain unverified.</p><button id="evidence">View evidence</button>`;
     $("evidence").onclick = () => evidence(v, r);
     $("review").innerHTML =
       `<div class="kicker">${esc(o.status)} · ${o.due ? "Due " + o.due : "No deadline"}</div><h2>${esc(o.owner)}</h2>
  <ul>${o.signals.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
  <h3>Message preview</h3><blockquote>${esc(o.message)}</blockquote><small>No notification will be sent.</small>
- <div class="inline">${act ? `<button class="primary" id="transition">${act[1]}</button>` : ""}<a href="#opportunities?row=${encodeURIComponent(r.id)}">View workflow →</a></div>`;
-    if (act)
-      $("transition").onclick = async () => show(await call(act[0], o.version));
+ <div class="inline">${act ? `<button class="primary" id="transition">${act[1]}</button>` : ""}<a href="#opportunities?row=${ref(v, r)}">View workflow →</a></div>`;
+    if (act) $("transition").onclick = async () => show(act[0], o.version);
   };
-  show(await call("show"));
+  $("scope").selectedIndex = c.scope || 0;
+  $("scope").onchange = () => {
+    c.scope = $("scope").selectedIndex;
+    return show("show");
+  };
+  await show("show");
 }

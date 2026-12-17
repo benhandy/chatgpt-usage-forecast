@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/decisions/main.css" />
     <link rel="stylesheet" href="/inbox/main.css" />
     <link rel="stylesheet" href="/inbox/risk.css" />
+    <link rel="stylesheet" href="/inbox/plan.css" />
     <script type="module" src="/inbox/app.js"></script>
   </head>
   <body>
@@ -17,19 +18,21 @@
         ><img src="/mark.svg" width="31" height="30" alt="" />yawn.spend</a
       >
       <nav aria-label="Spending intelligence">
-        <a href="#opportunities">Opportunities</a
-        ><a href="#usage">Highest usage</a><a href="#owners">Owner reviews</a
-        ><a href="#study">Risk study</a>
+        <a href="#opportunities">Overview</a><a href="#usage">Explore</a
+        ><a href="#owners">Reviews</a>
       </nav>
-      <button id="brief">Finance brief ↗</button>
+      <div class="inline">
+        <button id="import">Data</button
+        ><button id="brief">Brief &amp; export ↗</button>
+      </div>
     </header>
     <div id="error" role="alert" hidden></div>
     <main id="main" tabindex="-1">Checking local evidence…</main>
     <footer>
       <span>yawn.spend &nbsp; / &nbsp; AI Spend Intelligence</span>
       <div class="inline">
-        <a href="/">Credit forecast ↗</a><a href="/june">June planner ↗</a
-        ><a href="/lab">Stress lab ↗</a>
+        <a href="#study">Risk study</a><a href="/">Credit forecast ↗</a
+        ><a href="/june">June planner ↗</a><a href="/lab">Stress lab ↗</a>
       </div>
     </footer>
     <dialog aria-labelledby="title">
