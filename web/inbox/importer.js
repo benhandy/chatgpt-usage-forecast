@@ -33,7 +33,12 @@ export function importer(c, init) {
     file.disabled = true;
     try {
       if (f.size > 16000000) throw Error();
-      const pre = await api({ op: "preflight", raw: await f.text() });
+      const pre = await api({
+        op: "preflight",
+        raw: new TextDecoder("utf-8", { fatal: true }).decode(
+          await f.arrayBuffer(),
+        ),
+      });
       token = pre.upload;
       if (!container.isConnected || !dialog.open) return discard();
       const m = currency(pre.currency);

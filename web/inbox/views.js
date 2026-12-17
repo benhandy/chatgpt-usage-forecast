@@ -118,7 +118,7 @@ export function usage(v, root, memory = {}) {
           page.map((g, i) => [
             native && g.unit === "Unknown" ? "—" : g.rank,
             esc(g.unit),
-            esc(g.name),
+            `<button class="link" data-open="${i}">${esc(g.name)}</button>`,
             ["Mixed", "Unknown"].includes(g.unit) ? "—" : n(g.units),
             m(g.amount),
             `<button data-drill="${i}">${g.rows.length === 1 ? "View evidence" : g.rows.length + " records"}</button>`,
@@ -126,6 +126,9 @@ export function usage(v, root, memory = {}) {
         ) +
         `<div class="inline">${offset ? '<button id="prev">Previous</button>' : ""}${offset + 25 < grouped.length ? '<button id="next">Next</button>' : ""}</div>`
       : "<p>No complete records match these filters.</p>";
+    for (const btn of root.querySelectorAll("[data-open]"))
+      btn.onclick = () =>
+        root.querySelector('[data-drill="' + btn.dataset.open + '"]').click();
     if ($("next"))
       $("next").onclick = () => {
         offset += 25;

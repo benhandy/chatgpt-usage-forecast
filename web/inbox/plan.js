@@ -177,7 +177,7 @@ function comparison(c) {
  ${goal >= 0 ? `<line x1="${(100 * goal) / peak}%" x2="${(100 * goal) / peak}%" y1="0" y2="17" stroke="#161616" stroke-width="3"/>` : ""}</svg></div>`,
    )
    .join("")}
- <small>${goal >= 0 ? "│ Spending target " + m(goal) : "Reserve exceeds the budget"} · ${m(s.reserve)} reserved</small></div>`;
+ <small>${goal >= 0 ? "│ Spending target " + m(goal) : "Reserve exceeds the budget"}${s.reserve ? " · " + m(s.reserve) + " reserved" : ""}</small></div>`;
 }
 function stress(c) {
   const { m, v, settings: s, plan: p, result: r } = c;
@@ -223,7 +223,7 @@ function preview(c, q, commit) {
   modal(
     "Preview impact",
     `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
- <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${esc(p.worstScenario)} leaves ${balance(p.worstHeadroom, m)}.</p>
+ <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${esc(p.worstScenario)}${p.worstScenario === "Slower adoption" ? " (75% rollout)" : ""} leaves ${balance(p.worstHeadroom, m)}.</p>
  <p>All ${n(p.protected)} protected calls bypass changes. Shadow approval has no effect on real traffic, spending or provider settings.</p>
  ${p.items
    .map((a) => {
@@ -349,7 +349,7 @@ export async function overview(c, root, refresh) {
  <h2>${r.status === "infeasible" ? "No eligible plan reaches the target." : p.items.length ? balance(p.headroom, m) + "." : p.headroom < 0 ? "No tested change improves the downside." : "No changes needed."}</h2>
  <p>${r.status === "infeasible" || (!p.items.length && p.headroom < 0) ? balance(p.headroom, m) + " with this selection. " : ""}${r.status === "infeasible" && strategy === "fewest" ? "Showing the largest available reduction after fees." : meaning[strategy]}</p>
  ${comparison(c)}
- <p><b>${p.worstHeadroom < 0 ? "At risk" : "Within tested scenarios"}</b> · ${esc(p.worstScenario)} leaves ${balance(p.worstHeadroom, m)}.</p>
+ <p><b>${p.worstHeadroom < 0 ? "At risk" : "Within tested scenarios"}</b> · ${esc(p.worstScenario)}${p.worstScenario === "Slower adoption" ? " (75% rollout)" : ""} leaves ${balance(p.worstHeadroom, m)}.</p>
  <button id="stress" class="link">Compare plans & risks →</button></div>
  <article class="panel proposal">
  <div class="kicker">${p.items.length} workflow${p.items.length === 1 ? "" : "s"} · ${m(p.fee)} setup included</div>
@@ -365,7 +365,7 @@ export async function overview(c, root, refresh) {
  <div id="bundle" tabindex="-1" aria-live="polite">Checking shadow rules…</div>
  ${p.items.length ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}
  </article></div>
- ${strategy === "fewest" && alt ? `<p class="why">${n(r.fits)} of ${n(r.feasible)} allowed combinations fit. The next fit leaves ${m(alt.headroom)} headroom for ${m(alt.fee)} in setup.</p>` : ""}`
+ ${strategy === "fewest" && alt ? `<p class="why">${n(r.fits)} of ${n(r.feasible)} allowed combinations fit. The next best fit leaves ${m(alt.headroom)} headroom for ${m(alt.fee)} in setup.</p>` : ""}`
      : `<article class="panel"><h2>${r.status === "limited" ? "Search bound reached" : "More evidence needed"}</h2><p>${r.status === "limited" ? "Narrow the eligible workflows. No optimality claim is possible." : "Check statement totals, source freshness, currency and contract coverage before modeling changes."} <a href="#archive">Compare a past approval →</a></p></article>`
  }
  <div class="row closing"><div><b>${n(v.rows.length)} records · ${v.currency} ${v.totals.unallocated} unallocated</b><br><small>${v.coverage.represented}/${v.coverage.days} days · recorded ${v.recorded.slice(0, 10)} · ${v.totals.statement_delta === "0" ? "Statement matched" : "Statement missing or disputed"}</small></div>

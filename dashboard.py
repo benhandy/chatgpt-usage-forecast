@@ -308,7 +308,8 @@ def main():
             server.db_path = state_path(args)
             server.host = f"127.0.0.1:{server.server_port}"
             server.refresh()
-            print(f"Open http://{server.host}/ • Ctrl+C to stop", flush=True)
+            start = "inbox" if args.demo else ""
+            print(f"Open http://{server.host}/{start} • Ctrl+C to stop", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         return 0

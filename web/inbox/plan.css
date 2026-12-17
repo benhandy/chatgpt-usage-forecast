@@ -247,3 +247,20 @@ header #import {
     min-width: 0;
   }
 }
+#results [data-open] {
+  white-space: normal;
+  text-align: left;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 460px) {
+  .headline {
+    flex-wrap: wrap;
+  }
+  .headline h1 {
+    font-size: clamp(25px, 7.3vw, 32px);
+  }
+  .headline button {
+    font-size: 13px;
+  }
+}
