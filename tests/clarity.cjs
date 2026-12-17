@@ -160,6 +160,60 @@ const out = process.env.SHOTS;
     await p.waitForSelector("#detail");
     await p.click('nav a[href="#opportunities"]');
     await p.setViewportSize({ width: 390, height: 844 });
+    // An internally scrollable table can pass a page-width assertion while
+    // a sticky description hides every dollar. Hit-test each visible result.
+    const readable = async (scope) => {
+      const table = p.locator(scope + " table").first();
+      assert.equal(await table.locator("tbody tr").count(), 4);
+      assert(
+        await table.evaluate(
+          (el) =>
+            el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1,
+        ),
+      );
+      for (const cell of await table
+        .locator("tbody td:not(:first-child)")
+        .all()) {
+        assert(
+          await cell.evaluate((el) => {
+            el.scrollIntoView({ block: "center" });
+            const r = el.getBoundingClientRect();
+            const front = document.elementFromPoint(
+              r.right - 6,
+              r.top + r.height / 2,
+            );
+            return (
+              r.width > 0 &&
+              r.left >= 0 &&
+              r.right <= innerWidth &&
+              el.contains(front)
+            );
+          }),
+          "Exposed value: " + (await cell.innerText()),
+        );
+      }
+    };
+    for (const width of [320, 390, 768]) {
+      await p.setViewportSize({ width, height: 844 });
+      await p.tap(".calculation summary");
+      await readable(".calculation");
+      await p.tap(".calculation summary");
+      await p.tap("#stress");
+      const first = p.locator(".alternative").first();
+      await first.locator("summary").tap();
+      await readable(".alternative");
+      await see(".alternative:first-child table", "$459");
+      await see(".alternative:first-child table", "$181 short");
+      if (width <= 390) {
+        assert((await p.locator("#close").boundingBox()).y >= 0);
+        await first
+          .locator("table")
+          .evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await p.screenshot({ path: out + "/expanded-risk-" + width + ".png" });
+      }
+      await p.tap("#close");
+    }
+    await p.setViewportSize({ width: 390, height: 844 });
     await p.tap("#editGoal");
     await p.fill("#budget", "7940");
     await p.tap("#applyGoal");
