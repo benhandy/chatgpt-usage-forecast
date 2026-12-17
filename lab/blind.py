@@ -1,5 +1,12 @@
 """Opaque, write-once decisions. The blind seed is never a public scenario identifier."""
 import secrets
+from pathlib import Path
+from .protocol import digest, protocol
+
+
+def version():
+    return digest([protocol(), Path(__file__).with_name('replay.py').read_text(), 'blind-2'])
+
 from operations import transaction, get, put
 from .evidence import snapshot
 from .replay import check, prepare, evidence, reveal, number
@@ -20,7 +27,7 @@ def begin(path):
         raise ValueError('No eligible case found. Try another draw.')
     token=secrets.token_hex(16)
     with transaction(path) as db:
-        put(db,token,dict(seed=seed,company=company,month=month,cutoff=cutoff,engine=info.pop('pick')))
+        put(db,token,dict(version=version(),seed=seed,company=company,month=month,cutoff=cutoff,engine=info.pop('pick')))
     return dict(info,token=token,month=month)
 
 
@@ -30,17 +37,21 @@ def access(path,req):
     with transaction(path) as db:
         stored=get(db,token)
         check(stored is not None)
+        if stored.get('version') != version():
+            raise ValueError('This decision belongs to a different version. Use the original release.')
         args=(stored['seed'],stored['company'],stored['month'],stored['cutoff'],0)
         if req['op']=='commit':
             if 'choice' in stored:
                 raise ValueError('This decision has already been frozen. Reopen the reveal.')
             r=reveal(*args,choice=req['choice'],delay=req['delay'])
             check(req['choice'] in r['alternatives'] and r['pick']==stored['engine'])
-            stored.update(choice=req['choice'],delay=req['delay'])
+            stored.update(receipt=r,choice=req['choice'],delay=req['delay'])
             put(db,token,stored)
         else:
             check('choice' in stored)
-            r=reveal(*args,choice=stored['choice'],delay=req.get('delay',stored['delay']),
-                     optimize=req.get('optimize') is True)
+            lag = number(req.get('delay', stored['delay']), 0, 7)
+            optimize = req.get('optimize') is True
+            r = (stored['receipt'] if lag == stored['delay'] and not optimize else
+                 reveal(*args, choice=stored['choice'], delay=lag, optimize=optimize))
             check(r['pick']==stored['engine'])
-    return dict(r,token=token,frozen=stored['delay'])
+    return dict(r,version=stored["version"],token=token,frozen=stored['delay'])
