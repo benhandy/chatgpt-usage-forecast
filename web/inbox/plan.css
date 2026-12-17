@@ -385,7 +385,7 @@ dialog:has(.alternatives) {
   .decision {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
   }
   .decision > * {
     width: 100%;
@@ -407,11 +407,11 @@ dialog:has(.alternatives) {
     padding-block: 6px;
   }
   .calculation {
-    margin: 8px 0 0;
+    margin: 5px 0 0;
     padding: 0;
   }
   .proposalLine {
-    padding-block: 11px;
+    padding-block: 8px;
   }
   .suggestion {
     margin-top: 12px;
@@ -433,13 +433,13 @@ dialog:has(.alternatives) {
     font-size: 15px;
   }
   .decision {
-    padding: 20px 0;
+    padding: 14px 0;
   }
   .closing details {
     max-width: 100%;
   }
   main:has(.decision) {
-    margin-top: 16px;
+    margin-top: 11px;
   }
   .proposed .row {
     gap: 0 8px;
