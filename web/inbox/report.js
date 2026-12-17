@@ -61,7 +61,7 @@ function simulation(c, context) {
       : m(Math.abs(p.worstHeadroom)) +
         (p.worstHeadroom < 0 ? " above target" : " below target");
   return `<h3>${title}Simulation · ${context}</h3>
-    <p><strong>${m(p.net)} estimated reduction</strong> after ${m(p.fee)} setup, assuming the same demand and outcomes. ${n(p.protected)} protected requests stay unchanged.</p>
+    <p><strong>${m(p.net)} estimated reduction</strong> after ${m(p.fee)} setup, assuming the same demand and outcomes. ${n(p.protected)} protected requests in these workflows stay unchanged.</p>
     ${tab(
       ["Workflow", "Proposed change", "Setup", "Net reduction"],
       [...p.items]

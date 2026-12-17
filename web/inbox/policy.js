@@ -34,7 +34,7 @@ function context(r, selected, m, test) {
     picked.routed ? n(a.fallbacks) + " fallbacks" : "",
   ].filter(Boolean).join(" · ");
   return `<p class="scopeNote"><strong>Selected plan</strong> · ${picked ? line(picked) : selected ? "This workflow stays unchanged." : "No plan available."}
-    ${net == null ? "" : `<br><strong>75% of planned rollout</strong> · ${m(BigInt(net))} net reduction after setup.`}
+    ${net == null ? "" : `<br><strong>75% of planned rollout</strong> · ${BigInt(net) < 0n ? m(-BigInt(net)) + " cost increase" : m(BigInt(net)) + " net reduction"} after setup.`}
     ${cohort ? `<br>Planned · ${calls(picked)}<br>At 75% · ${calls(cohort)}<br>${n(r.protected)} protected calls stay unchanged in both cases.` : ""}
     ${separate ? `<br><strong>Evaluated alone</strong> · ${line(r.pick)} The standalone decision maximizes this workflow’s reduction without your plan limits.` : ""}</p>`;
 }

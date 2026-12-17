@@ -153,7 +153,7 @@ function preview(c, q, commit) {
     `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
  <p>This review uses the plan as proposed${rollout(c) ? ", even when you inspect the 75% estimate" : ""}. Estimated bill <strong>${m(p.bill)}</strong>.</p>
  <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}.</p>
- <p>All ${n(p.protected)} protected calls bypass changes. Approving saves a simulation here. No provider settings, real requests or charges will change.</p>
+ <p>All ${n(p.protected)} protected calls in these workflows bypass changes. Approving saves a simulation here. No provider settings, real requests or charges will change.</p>
  ${p.items
    .map((a) => {
      const r = index.get(a.id);
@@ -266,8 +266,8 @@ function changeRows(c, test) {
     const amount = (net) => net > 0 ? "−" + m(net) : net < 0 ? "+" + m(-net) : m(net);
     const slower = e && BigInt(test.reductions[a.id]);
     const delta = e && BigInt(e.billDelta);
-    const note = !delta ? "Same cost" : m(delta < 0n ? -delta : delta) +
-      (delta > 0n ? " more" : " less") + " vs. plan";
+    const note = !delta ? "Same cost" : (delta > 0n ? "+" : "−") +
+      m(delta < 0n ? -delta : delta) + " vs. plan";
     const pair = (planned, slow) => e
       ? `<span class="layers"><span>${planned}</span><span>${slow}</span></span>`
       : planned;
@@ -301,7 +301,7 @@ function explanation(c, test) {
  <thead><tr><th scope="col">Same work</th><th scope="col">As planned</th><th scope="col">75% of plan</th></tr></thead>
  <tbody>${[
    ["Recorded bill", v.amount, v.amount],
-   ["Lower service charges", p.gross, BigInt(slow) + test.fee],
+   ["Service reduction", p.gross, BigInt(slow) + test.fee],
    ["One-time setup", p.fee, test.fee],
    ["Net reduction", p.net, slow],
    ["Estimated bill", p.bill, test.bill],
@@ -312,6 +312,8 @@ function explanation(c, test) {
     : rows({ "Recorded bill": m(v.amount), "Lower service charges": m(p.gross), "One-time setup": m(p.fee), "Reduction after setup": m(p.net), "Estimated bill": m(p.bill), "Target after reserve": m(target) });
   return `<details class="calculation"><summary>Check the math</summary>
  ${summary}
+ ${slow < 0 || test && Object.values(test.reductions).some(x => BigInt(x) < 0n)
+   ? "<p>A negative reduction means a higher bill.</p>" : ""}
  <p>${why(c, c.strategy)} We assume the same workload and successful outcomes under the original contracts.</p>
  <p>${v.amount > target ? m(v.amount - target) + " reduction needed. " : ""}${p.headroom >= 0 ? `An extra cost above ${m(p.headroom)} would put you over target.` : "The estimated bill already exceeds the target."} We test each risk separately. None is a probability.</p>
  ${test ? "<p>For slower rollout we take 75% of each workflow’s planned adoption and round down to a whole percentage point.</p>" : ""}
@@ -324,7 +326,7 @@ function explanation(c, test) {
    ]),
    true,
  )}
- <p>Protected calls stay unchanged. An estimated ${n(p.fallbacks)} calls return to the original model if the proposed model cannot handle them. Check quality and duplicate detection with each owner.</p>
+ <p>Protected calls stay unchanged. As planned, an estimated ${n(p.fallbacks)} calls return to the original model if the proposed model cannot handle them. Check quality and duplicate detection with each owner.</p>
  </details>`;
 }
 function story(c) {
