@@ -180,6 +180,8 @@ class Workspace:
         finish = path[-1] if d else used
         first = next((p.start+i*DAY for i, x in enumerate(self.actual+path) if x > p.allowance), None)
         minimum = used+pace*k+floor*(d-k) if floor is not None else None
+        next_safe = safe_target(self.balance-(k+1)*pace, d-k-1) if k+1 < d else None
+        marginal = self.cost(finish+pace-target)-self.cost(finish) if k < d else None
         waits = []
         for offset in sorted({0, 1, 7, k, latest} - {None}):
             if offset >= d:
@@ -210,6 +212,9 @@ class Workspace:
         else:
             status = "urgent"
         return dict(
+            marginal=fmt(marginal) if marginal is not None else None, nextSafe=raw(next_safe),
+            drop=number(safe-next_safe) if safe is not None and next_safe is not None else None,
+            impossibleFrom=(last+DAY if last and last < p.end else self.cutoff if status == 'impossible' else None),
             source=self.label, demo=self.demo, cutoff=self.cutoff, through=self.cutoff-DAY,
             cycleStart=p.start, end=p.end, days=d, signal=s["signal"], status=status,
             recent=min(len(self.values), p.window), window=p.window, change=self.change, points=points, wait=k, start=start, waits=waits,

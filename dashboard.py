@@ -7,6 +7,7 @@ import sys
 import sqlite3
 import time
 
+from intelligence import directory, publish as report, transition
 from operations import get, state_path, sync, transaction, utc
 from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -46,8 +47,12 @@ def history(work):
                        v["false_warnings"], v["missed_overages"]] for name, v in scores.items()])
 
 
+def budgets(args):
+    return directory(EXAMPLES / 'budgets.json' if args.demo else args.budgets)
+
+
 def publish(work, db, args):
-    return {}
+    return report(work, db, budgets(args))
 
 
 def refresh_source(args):
@@ -162,6 +167,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({"error": "Source stale, changed or unavailable. Refresh before making a decision."}, 503)
             if self.path not in ("/refresh", "/load") and data.get("version") != server.version:
                 return self.reply({"error": "Source changed. Reload this page."}, 409)
+            if self.path == "/issue" and server.db_path:
+                with transaction(server.db_path) as db:
+                    status = get(db, 'status', {})
+                    if status.get('error') or status.get('success') != server.loaded:
+                        raise ValueError("Stale snapshot. Refresh first.")
+                    result = transition(work, db, budgets(server.args), data.get('id'), data.get('state'))
+                server.extras.update(result)
+                return self.reply(result)
             if self.path == "/compare":
                 if data.get("later") and work.demo:
                     work = load(server.args, True)
@@ -185,14 +198,17 @@ def main():
     add_source_arguments(parser)
     parser.add_argument("--teams", type=Path, help="optional date,team,credits CSV")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--budgets", type=Path, help="department budgets and local owners")
     parser.add_argument("--sync", action="store_true", help="validate and store one snapshot without a web server")
     parser.add_argument("--every", type=int, metavar="MINUTES", help="repeat in this foreground process")
     parser.add_argument("--dry-run", action="store_true", help="preview sync schedule without reading data")
     args = parser.parse_args()
     args.retry = True
+    if args.budgets and not args.teams:
+        parser.error("--budgets requires --teams.")
     if args.every is not None and args.every < 1:
         parser.error("Use an interval of at least one minute.")
-    if args.demo and (args.plan or args.as_of or args.teams):
+    if args.demo and (args.plan or args.as_of or args.teams or args.budgets):
         parser.error("Demo uses fixed inputs.")
     if not args.demo and not args.plan:
         parser.error("Set --plan with --csv or --api.")

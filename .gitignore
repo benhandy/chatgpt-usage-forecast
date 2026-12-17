@@ -16,3 +16,4 @@ __pycache__/
 
 !examples/teams.csv
 !examples/follow-up.csv
+!examples/budgets.json
