@@ -47,13 +47,30 @@ def put(db, key, value):
 
 
 def sync(path, reader, publish):
+    # Issue a monotonic ticket without holding SQLite's writer across network I/O.
+    with transaction(path) as db:
+        ticket = get(db, 'issued', 0) + 1
+        put(db, 'issued', ticket)
     failure = None
+    try:
+        work = reader()
+        fingerprint = hashlib.sha256(repr(work).encode()).hexdigest()
+    except Exception as err:
+        failure = err
     with transaction(path) as db:
         status = get(db, 'status', {})
+        if ticket < get(db, 'completed', 0):
+            if failure:
+                raise failure
+            if not status.get('error') and get(db, 'fingerprint') == fingerprint:
+                return work, get(db, 'publication'), status
+            raise ValueError('Refresh superseded by a newer attempt.')
+        put(db, 'completed', ticket)
         status.update(attempt=utc().isoformat(), error=None)
         db.execute("SAVEPOINT publication")
         try:
-            work = reader()
+            if failure:
+                raise failure
             prior = get(db, 'snapshot', {})
             values = [str(v) for v in work.values]
             same = prior.get('terms') == work.terms()
@@ -61,6 +78,8 @@ def sync(path, reader, publish):
             result = publish(work, db)
             status.update(success=utc().isoformat(), source=work.label, through=str(work.cutoff - DAY),
                           days=len(values), revisions=revised, rollover=bool(prior and not same))
+            put(db, 'fingerprint', fingerprint)
+            put(db, 'publication', result)
             put(db, 'snapshot', dict(terms=work.terms(), values=values))
         except Exception as err:
             db.execute("ROLLBACK TO publication")
