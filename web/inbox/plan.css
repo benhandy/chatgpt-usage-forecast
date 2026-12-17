@@ -197,9 +197,12 @@ header #import {
 footer {
   margin-top: 20px;
 }
+dialog:has(.alternatives) {
+  width: min(910px, 96%);
+}
 .alternative {
   border-top: 1px solid var(--line);
-  padding: 16px 0;
+  padding: 12px 0;
 }
 .alternative h3 {
   margin: 0;
@@ -216,7 +219,7 @@ footer {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  margin-bottom: 8px;
+  margin: 4px 0;
 }
 .compareStats b {
   display: block;
@@ -230,7 +233,7 @@ footer {
   border-radius: var(--radius);
 }
 .alternative .delta {
-  margin: 10px 0 0;
+  margin: 3px 0;
   color: var(--quiet);
   font-size: 13px;
 }
@@ -313,28 +316,21 @@ footer {
   header .inline {
     gap: 0;
   }
-  .mast .row {
-    gap: 6px;
-  }
-  .mast button {
-    order: 1;
-    min-height: 32px;
-    border: 0;
-    padding: 0;
-    text-decoration: underline;
-    text-underline-offset: 4px;
+  .mast {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
   }
   .mast .row {
     display: contents;
   }
   .mast .row button {
-    float: right;
-    margin-left: 8px;
-  }
-  .mast:after {
-    display: block;
-    content: "";
-    clear: both;
+    order: 1;
+    min-height: 40px;
+    border: 0;
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
   .compareStats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -348,13 +344,6 @@ footer {
   }
 }
 @media (max-width: 480px) {
-  .mast .row button {
-    float: none;
-    margin: 0;
-  }
-  .mast .row {
-    display: flex;
-  }
   .mast p {
     margin-top: 6px;
   }

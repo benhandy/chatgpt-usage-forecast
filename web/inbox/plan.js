@@ -149,7 +149,7 @@ function preview(c, q, commit) {
   modal(
     "Preview impact",
     `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
- <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${esc(p.worstScenario)}${p.worstScenario === "Slower adoption" ? " (75% of planned rollout)" : ""} leaves ${balance(p.worstHeadroom, m)}.</p>
+ <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}.</p>
  <p>All ${n(p.protected)} protected calls bypass changes. Approving saves a simulation here. No provider settings, real requests or charges will change.</p>
  ${p.items
    .map((a) => {
@@ -184,7 +184,7 @@ function state(c, el, s, refresh) {
   el.innerHTML = `${
     receipt
       ? `<p><strong>Simulation ${s.status === "active" ? "approved" : esc(s.status)}</strong> · v${receipt.version} · ${esc(receipt.spec.strategy === "fewest" && receipt.spec.plan.headroom < 0 ? "Closest achievable" : names[receipt.spec.strategy])}</p>
- <small>${n(receipt.rules.length)} simulated rules · expires ${date(receipt.ruleUntil)}. This is a local replay. Live traffic and charges are unchanged.</small>`
+ <small>${n(receipt.rules.length)} simulated rules · expires ${date(receipt.ruleUntil)}. This is a local replay. No live traffic changed. No savings have been verified.</small>`
       : ""
   }
  ${s.status === "changed" ? "<p>A member rule changed. Review individual rules before trying another plan.</p>" : ""}
@@ -279,15 +279,17 @@ function story(c) {
   const required = v.amount - target;
   const scale = Math.max(1, required, p.net, slow);
   const title =
-    r.status === "infeasible"
-      ? "No eligible plan reaches the target."
-      : p.items.length
-        ? `${p.items.length === 1 ? "One change" : n(p.items.length) + " changes"} ${p.headroom < 0 ? "still leave a gap" : "could meet your target"}.`
-        : p.headroom >= 0
-          ? "No changes needed."
-          : "No improvement under this goal.";
+    v.budget == null && !p.items.length && target === v.amount
+      ? "Set a target to evaluate the budget."
+      : r.status === "infeasible"
+        ? "No eligible plan reaches the target."
+        : p.items.length
+          ? `${p.items.length === 1 ? "One change" : p.items.length === 2 ? "Two changes" : n(p.items.length) + " changes"} ${p.headroom < 0 ? "still leave a gap" : "could meet your target"}.`
+          : p.headroom >= 0
+            ? "No changes needed."
+            : "No improvement under this goal.";
   const risk = p.items.length
-    ? `<div class="riskNote"><b>${p.worstHeadroom < 0 ? "What could go wrong?" : "Within the four tests"}</b> ${stresses[worst]} would leave ${balance(p.worstHeadroom, m).toLowerCase()}.</div>`
+    ? `<div class="riskNote"><b>${p.worstHeadroom < 0 ? "What could go wrong?" : "Within the four tests"}</b> ${stresses[worst]} · ${balance(p.worstHeadroom, m)} against the target.</div>`
     : "";
   const scenario = (label, x) =>
     `<div class="forecastLine"><div class="row"><span>${label}</span><b>${m(x)}</b></div><svg role="presentation" width="100%" height="14" aria-hidden="true"><rect y="3" height="8" width="100%" fill="#e4e3de"/><rect y="3" height="8" width="${(100 * Math.max(x, 0)) / scale}%" fill="currentColor"/>${required > 0 ? `<line x1="${(100 * required) / scale}%" x2="${(100 * required) / scale}%" y1="0" y2="14" stroke="#161616" stroke-width="3"/>` : ""}</svg></div>`;
@@ -307,12 +309,12 @@ function story(c) {
          .join("")}</div>`
      : `<p>Keep the current bill unchanged. ${required > 0 ? "Try comparing other plans." : "Choose Compare plans to see any further reductions."}</p>`
  }
- ${strategy === "fewest" && expanded ? `<p class="suggestion"><b>Another option</b> · ${m(expanded.fee)} setup leaves ${m(expanded.headroom)} after reserve across ${expanded.items.length} changed workflows.</p>` : ""}
+ ${strategy === "fewest" && expanded ? `<p class="suggestion"><b>Another option</b> · ${m(expanded.fee)} setup leaves ${m(expanded.headroom)} below target with ${expanded.items.length === 1 ? "one change" : n(expanded.items.length) + " changes"}.</p>` : ""}
  </div>
  <section class="estimate" aria-label="Estimated outcome">
  <div class="kicker">If this period repeated</div>
  <h2>${m(p.bill)} <span>estimated bill</span></h2>
- <p><strong>${balance(p.headroom, m)}</strong> ${p.headroom === 0 ? "" : p.headroom < 0 ? "of target" : "within target"}. Includes ${m(p.fee)} setup.</p>
+ <p><strong>${p.headroom === 0 ? "Matches" : m(Math.abs(p.headroom)) + (p.headroom < 0 ? " over" : " below")} the ${m(target)} target</strong>. Includes ${m(p.fee)} setup.</p>
  ${
    p.items.length && required > 0
      ? `<div class="forecast">
@@ -347,8 +349,8 @@ export async function overview(c, root, refresh) {
       : "Check for missing prices, an unsupported currency, an old file or a disputed total. Open workflow decisions to see why a change is blocked.";
   root.innerHTML = `<div class="mast"><div class="kicker">${when(v)} &nbsp; / &nbsp; Closed period</div>
  <div class="row"><h1>${title}</h1><button id="editGoal">Plan settings</button></div>
- <p>${v.budget == null ? "No original budget supplied." : `${m(v.amount)} spent against a ${m(v.budget)} budget.`} ${limits.length ? limits.join(" · ") + "." : "The original bill stays unchanged."}</p></div>
- ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2><p>${issue} <a href="#archive">Compare a past approval →</a></p></article>`}
+ <p>${v.budget == null ? (s.budget === v.amount ? "No budget supplied. Using recorded spend for comparison until you set a target." : "No original budget supplied.") : `${m(v.amount)} spent against a ${m(v.budget)} budget.`} ${limits.length ? limits.join(" · ") + "." : "The original bill stays unchanged."}</p></div>
+ ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2><p>${issue} <a href="#archive">Compare a past approval →</a></p><div id="bundle" tabindex="-1" aria-live="polite">Checking saved decisions…</div></article>`}
  <div class="row closing"><details><summary>${n(v.rows.length)} records · ${v.totals.statement_delta === "0" ? "Statement matched" : "Check statement"}</summary>
  <p>${v.coverage.represented} of ${v.coverage.days} days covered · ${v.currency} ${v.totals.unallocated} unallocated. ${v.totals.statement_delta === "0" ? "The recorded charges add up to the statement. This does not verify savings." : "Check the statement total in Data before relying on the estimate."}</p>
  <p>${esc(v.source)} · ${v.start} to ${v.end} (end excluded, UTC) · recorded ${v.recorded}</p></details>
@@ -358,9 +360,9 @@ export async function overview(c, root, refresh) {
     $("stress").onclick = () => compare(c, refresh);
     for (const btn of root.querySelectorAll("[data-proof]"))
       btn.onclick = () => c.evidence(index.get(btn.dataset.proof));
-    const el = $("bundle"),
-      st = r.initial || (await c.request("bundle-state"));
-    delete r.initial;
-    if (el.isConnected) state(c, el, st, refresh);
   }
+  const el = $("bundle"),
+    st = r.initial || (await c.request("bundle-state"));
+  delete r.initial;
+  if (el.isConnected) state(c, el, st, refresh);
 }

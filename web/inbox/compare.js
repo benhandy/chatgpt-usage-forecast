@@ -3,7 +3,7 @@ import { n, label, action } from "./common.js";
 
 export const names = {
   fewest: "Fewest changes",
-  step: "Lowest setup for more savings",
+  step: "Next setup option",
   alternative: "Next fit by effort",
   largest: "Largest reduction",
   downside: "Lowest tested risk",
@@ -83,7 +83,7 @@ export function compare(c, refresh) {
      const others = goals.filter((x) => x !== k);
      return `<article class="alternative">
  <div class="row"><h3>${strategyLabel(c, k)}</h3>${selected ? "<strong>Selected</strong>" : `<button data-select="${k}" id="${k}" aria-label="Choose ${strategyLabel(c, k)}">Choose plan</button>`}</div>
- <p>${why(c, k)}${others.length ? ` Same actions as <b>${others.map((x) => strategyLabel(c, x)).join(" and ")}</b>.` : ""}</p>
+ ${others.length ? `<small>Same actions as <b>${others.map((x) => strategyLabel(c, x)).join(" and ")}</b>.</small>` : ""}
  <div class="compareStats">${[
    ["Setup", m(a.fee)],
    ["Estimated bill", m(a.bill)],
@@ -92,9 +92,9 @@ export function compare(c, refresh) {
  ]
    .map(([title, val]) => `<div><small>${title}</small><b>${val}</b></div>`)
    .join("")}</div>
- <small>${n(a.items.length)} changes · ${n(a.protected)} protected calls · ${m(a.net)} net reduction</small>
- ${selected ? "" : `<p class="delta">Compared with your selection<br>${difference(a, p, m)}</p>`}
- <details><summary>Actions and risks</summary>
+ <div class="delta">${n(a.items.length)} ${a.items.length === 1 ? "change" : "changes"} · ${m(a.net)} net reduction · ${n(a.protected)} protected calls</div>
+ ${selected ? "" : `<p class="delta">vs selected · ${difference(a, p, m)}</p>`}
+ <details><summary>Actions and risks</summary><p>${why(c, k)}</p>
  ${a.items.map((x) => `<p><b>${label(c.index.get(x.id))}</b> · ${action[x.action]} · ${m(x.net)} net</p>`).join("") || "Keep current usage."}
  ${others.map((x) => `<p>${names[x]} · ${why(c, x)}</p><button data-select="${x}" id="${x}">Use ${names[x]} as goal</button>`).join("")}
  ${tab(
