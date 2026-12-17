@@ -170,7 +170,12 @@ document.querySelector(".skip").onclick = (e) => {
   e.preventDefault();
   $("main").focus();
 };
-window.addEventListener("hashchange", () => nav());
+window.addEventListener("hashchange", () => {
+  // Open a new invoice at its verdict. Explore and workflow links restore
+  // their own row position and focus.
+  if (["#follow", "#archive"].includes(location.hash)) window.scrollTo(0, 0);
+  nav();
+});
 try {
   await init();
 } catch {

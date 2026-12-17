@@ -20,7 +20,7 @@ Open [Overview](http://127.0.0.1:8765/inbox) and choose **Start walkthrough**. A
 
 1. **Read the gap.** Harbor spent $7,940 against $7,300. Two workflow changes could reduce a repeat bill by $652 after $120 of setup. At 75% of the planned rollout the reduction falls to $459.
 2. **Compare plans.** Add Daily digest deduplication. An extra $20 of setup for a third workflow buys $124 more estimated reduction, leaving $136. At slower rollout this still misses by $93. Even the best result in that test misses by $54.28.
-3. **Rehearse the decision.** Under **Fewest changes**, choose **Preview simulation**, then **Approve simulation**. Check the extraction rule would skip 1,500 duplicates without switching models. Download or roll back the receipt. No real limits change.
+3. **Rehearse the decision.** Return to **Fewest changes** for this two-workflow example. Choose **Preview simulation**, then **Approve simulation**. Check the extraction rule would skip 1,500 duplicates without switching models. Download or roll back the receipt. No real limits change.
 4. **Check the next bill.** The two selected workflows cost $1,920 against $1,268 planned. Try **Lower demand** to see how a bill could fall without a successful intervention. Use **Brief & export** to take the decision to finance.
 
 <details>

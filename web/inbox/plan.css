@@ -519,3 +519,23 @@ dialog:has(.alternatives) {
     display: none;
   }
 }
+
+/* A long stress description must never pin over the dollar results. */
+:is(.alternative, .calculation) .scroll table {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media screen and (max-width: 740px) {
+  dialog[open] {
+    scroll-padding-top: 90px;
+  }
+  dialog[open] > .row:first-child {
+    position: sticky;
+    top: -15px;
+    z-index: 2;
+    padding: 12px 0;
+    margin-top: -12px;
+    background: var(--sheet);
+    border-bottom: 1px solid var(--line);
+  }
+}

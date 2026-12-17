@@ -142,6 +142,7 @@ export function compare(c, refresh) {
      m(b),
      balance(goal - v.amount + b, m),
    ]),
+   true,
  )}
  </details></article>`;
    })

@@ -40,3 +40,11 @@ At narrow widths, place the recommendation before the estimated result and its m
 Loading and failure copy should say which evidence is being checked, what remains available, and how to recover. Reopen an expired file in Data. Use the receipt to return to a different active selection. On a limited search, protect additional workflows before rerunning. Incomparable rows stay outside measured results. Print the same selected plan as the screen, including fees and the follow-up subset. Long or unfamiliar inputs can require more than one page.
 
 Run [the release checks](../CONTRIBUTING.md#reproduce-the-release-checks) before changes to these contracts. The browser journeys include keyboard and touch input, reduced motion, CSS zoom, automated accessibility rules and responsive checks. These are regression checks toward WCAG 2.2 AA. Human usability, assistive technology and cross-browser validation remain necessary.
+
+### Check the dollars inside a table
+
+A page can fit a phone while a wide pinned label hides every amount in a scrollable region. At 390 px the old comparison put a 481 px pinned description inside a 328 px viewport. Open **Compare plans → Actions and risks**. On a narrow screen, each test should display both its reduction and the resulting balance without sideways scrolling. The Overview calculation shows the bill and the balance instead. Check both tables, even when the page itself has no overflow.
+
+[The regression](../tests/clarity.cjs) scrolls the dollar cells into view and checks which element is on top. It also verifies that Close stays reachable. A passing DOM text assertion alone cannot catch an obscured number.
+
+![At 390 px each test pairs the estimated reduction with the difference from target, including $459 and $181 short at 75% rollout.](mobile-risk.png)
