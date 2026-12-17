@@ -223,7 +223,7 @@ function preview(c, q, commit) {
   modal(
     "Preview impact",
     `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
- <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${esc(p.worstScenario)}${p.worstScenario === "Slower adoption" ? " (75% rollout)" : ""} leaves ${balance(p.worstHeadroom, m)}.</p>
+ <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${esc(p.worstScenario)}${p.worstScenario === "Slower adoption" ? " (75% of planned rollout)" : ""} leaves ${balance(p.worstHeadroom, m)}.</p>
  <p>All ${n(p.protected)} protected calls bypass changes. Shadow approval has no effect on real traffic, spending or provider settings.</p>
  ${p.items
    .map((a) => {
@@ -349,7 +349,7 @@ export async function overview(c, root, refresh) {
  <h2>${r.status === "infeasible" ? "No eligible plan reaches the target." : p.items.length ? balance(p.headroom, m) + "." : p.headroom < 0 ? "No tested change improves the downside." : "No changes needed."}</h2>
  <p>${r.status === "infeasible" || (!p.items.length && p.headroom < 0) ? balance(p.headroom, m) + " with this selection. " : ""}${r.status === "infeasible" && strategy === "fewest" ? "Showing the largest available reduction after fees." : meaning[strategy]}</p>
  ${comparison(c)}
- <p><b>${p.worstHeadroom < 0 ? "At risk" : "Within tested scenarios"}</b> · ${esc(p.worstScenario)}${p.worstScenario === "Slower adoption" ? " (75% rollout)" : ""} leaves ${balance(p.worstHeadroom, m)}.</p>
+ <p><b>${p.worstHeadroom < 0 ? "At risk" : "Within tested scenarios"}</b> · ${esc(p.worstScenario)}${p.worstScenario === "Slower adoption" ? " (75% of planned rollout)" : ""} leaves ${balance(p.worstHeadroom, m)}.</p>
  <button id="stress" class="link">Compare plans & risks →</button></div>
  <article class="panel proposal">
  <div class="kicker">${p.items.length} workflow${p.items.length === 1 ? "" : "s"} · ${m(p.fee)} setup included</div>
