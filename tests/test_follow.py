@@ -147,7 +147,10 @@ class Follow(unittest.TestCase):
     def test_implementation_evidence_must_match_selected_action(self):
         data = example()
         data['implemented'] = [dict(row='extract',action='both',reference='ops-7')]
-        self.assertEqual(self.upload(data)['rows'][1]['implementation'], 'unknown')
+        other = self.upload(data)['rows'][1]
+        self.assertEqual(other['implementation'], 'unknown')
+        self.assertIn('Different action documented', other['reasons'])
+        self.assertIsNone(other['variance'])
         data['simulated'] = False
         with self.assertRaises(ValueError):
             self.upload(data)

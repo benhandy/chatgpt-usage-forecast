@@ -90,6 +90,8 @@ def _measure(old, item, row, lines, implementation, blocked):
         return result
     if implementation == item['action']:
         result['implementation'] = 'documented'
+    elif implementation:
+        result['reasons'].append('Different action documented')
     result.update(requests=row['requests'], outcomes=row['outcomes'])
     if 'service' not in lines:
         result['reasons'].append('Service line missing')
