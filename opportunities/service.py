@@ -1,5 +1,6 @@
 """Evidence-to-offer boundary. Browser requests identify a row, never a price or policy."""
 from collections import Counter
+from functools import lru_cache
 from datetime import date
 from pathlib import Path
 
@@ -98,9 +99,13 @@ def offer(r, fingerprint):
 def handle(path, request, data, simulated):
     op=request['op']
     v=book(data, data['evidence']['end'] if simulated else utc().date().isoformat(),op=='actors')
-    if not simulated:
+    return dispatch(path,request,dict(v,simulated=simulated))
+
+
+def dispatch(path,request,v):
+    op=request['op']
+    if not v['simulated']:
         check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
-    v['simulated']=simulated
     if op in ('list','actors'):
         check(set(request)=={'op'})
         return v
@@ -123,16 +128,34 @@ def handle(path, request, data, simulated):
     return shadow.change(path,key,request['version'],op,version)
 
 
-def source(file):
+def read_bytes(file):
     if file is None:
-        return demo()
+        return None
     with Path(file).open('rb') as stream:
         raw=stream.read(16_000_001)
     check(len(raw)<=16_000_000,'Input too large for interactive replay.')
+    return raw
+
+
+def source(file):
+    return decode(read_bytes(file))
+
+
+def decode(raw):
+    if raw is None:
+        return demo()
     data=loads(raw.decode('utf-8'))
     if isinstance(data,dict) and data.get('schema')=='spend-1':
         return dict(evidence=data,terms={},budget=None)
     return data
+
+
+@lru_cache(maxsize=2)
+def snapshot(raw, day, actors):
+    # Only validated, read-only views. Re-read bounded input before every operation.
+    data=decode(raw)
+    view=book(data, data['evidence']['end'] if raw is None else day,actors)
+    return dict(view,simulated=raw is None)
 
 
 def query(path, request, file=None):
@@ -146,4 +169,5 @@ def query(path, request, file=None):
         check(all(type(n) is int for n in (seed,company,month)))
         check(seed in (*SEEDS,*HELD_OUT) and 0<=company<6 and 1<=month<=12)
         return case(seed,company,month)
-    return handle(path,request,source(file),file is None)
+    view=snapshot(read_bytes(file),utc().date().isoformat(),request.get('op')=='actors')
+    return dispatch(path,request,view)

@@ -86,3 +86,20 @@ class Inbox(unittest.TestCase):
         with patch('opportunities.service.utc',return_value=datetime(2025,7,1,12,tzinfo=timezone.utc)):
             with self.assertRaises(ValueError):
                 handle(self.db,dict(op='list'),self.data,False)
+
+    def test_cache_isolation_and_revalidation(self):
+        from opportunities.service import query
+        import json
+        file=self.db.with_suffix('.json')
+        file.write_text(json.dumps(self.data))
+        def fetch(op):
+            return query(self.db,dict(op=op),file)
+        self.assertIn('actor',fetch('actors')['rows'][0])
+        self.assertNotIn('actor',fetch('list')['rows'][0])
+        self.assertEqual(fetch('list')['budget'],7300000000)
+        self.data['budget']+=1
+        file.write_text(json.dumps(self.data))
+        self.assertEqual(fetch('list')['budget'],7300000001)
+        file.write_text('{')
+        with self.assertRaises(ValueError):
+            fetch('list')
