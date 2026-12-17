@@ -14,256 +14,212 @@ header .inline {
 header #import {
   border-color: transparent;
 }
-.mast {
-  padding: 6px 0 var(--section);
-  border-bottom: 1px solid var(--line);
-}
-.mastActions {
-  display: flex;
-  gap: 8px 20px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-#rankSummary {
-  scroll-margin-top: 10px;
-}
-#walkthrough .guideActions details {
-  margin: 0;
+/* One measure for the closed bill, its changes and the two repeat estimates. */
+.statement {
+  max-width: 936px;
+  margin: 0 auto;
 }
 .mast h1 {
-  font-size: clamp(32px, 3.95vw, 56px);
-  margin: 14px 0 5px;
-  font-weight: 565;
+  margin: 12px 0;
+  font-size: clamp(38px, 4.5vw, 64px);
+  line-height: 1.04;
+  font-weight: 570;
+  text-wrap: balance;
+  letter-spacing: -.065em;
 }
 .mast p {
   font-size: 17px;
-  margin: 3px 0 0;
+  margin: 8px 0;
   color: var(--quiet);
-  max-width: none;
 }
-.decision {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 0 clamp(26px, 6vw, 91px);
-  align-items: start;
-  padding: var(--section) 0;
-  grid-template-rows: auto auto 1fr;
+.recorded {
+  margin-top: 27px;
+  border-top: 2px solid;
+  border-bottom: 1px solid var(--line);
+  padding: 15px 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px 16px;
+  flex-wrap: wrap;
+  font-size: 21px;
+  letter-spacing: -.035em;
 }
-.decision > * {
-  min-width: 0;
-}
-.proposed {
-  padding-top: 4px;
-}
-.proposed h2 {
-  margin: 10px 0 20px;
-  font-size: clamp(24px, 2.25vw, 34px);
-  font-weight: 570;
-}
-.estimate {
-  margin: 0;
-  grid-area: 1/2/4/3;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--sheet);
-  padding: clamp(22px, 2.25vw, 34px);
-}
-.estimate h2 {
-  font-size: clamp(32px, 3vw, 45px);
-  letter-spacing: -0.055em;
-  margin: 12px 0 4px;
-  font-weight: 575;
-  line-height: 1.12;
-}
-.estimate h2 span {
-  font-size: 17px;
-  letter-spacing: -0.02em;
+.recorded span span {
+  font-size: 15px;
+  letter-spacing: -.02em;
   color: var(--quiet);
-  font-weight: 480;
-  white-space: nowrap;
+  padding-left: 12px;
 }
-.estimate p {
-  margin-top: 6px;
+.recorded strong {
+  margin-left: auto;
+  overflow-wrap: normal;
 }
-/* Overlap the two complete readouts so a preview never moves its controls. */
-.readout {
+.recorded b, .recorded strong { font-weight: 590 }
+.estimate { position: relative; margin-top: 0 }
+.estimate > h2 { margin-top: 18px }
+.picked {
+  max-height: 22rem;
+  overflow: auto;
+  padding: 7px 0;
+  border-bottom: 1px solid;
+}
+.proposalLine {
+  position: relative;
   display: grid;
+  align-items: center;
+  grid-template-columns: 26px 1fr auto;
+  width: 100%;
+  padding: 11px 0;
+  gap: 12px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  font-weight: 430;
+  line-height: 1.35;
 }
-.readout > div {
+.proposalLine:focus-visible { outline-offset: -2px }
+.proposalLine:hover { background: transparent }
+.proposalLine:is(:hover,:focus-visible) b {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ordinal { font-size: 12px; color: var(--quiet) }
+.task {
+  display: flex;
+  gap: 1px 18px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.task b { font-size: 18px; font-weight: 575; letter-spacing: -.035em }
+.task i { font-size: 13px; font-style: normal }
+.task > span { color: var(--quiet); font-size: 16px }
+.effect { text-align: right }
+.effect strong { font-size: 22px; font-weight: 585; letter-spacing: -.035em }
+.effect small { display: block; color: var(--quiet) }
+.effect, .readout b, .choices strong { overflow-wrap: normal }
+.layers { display: grid }
+.layers > * {
   grid-area: 1 / 1;
   min-width: 0;
 }
-.readout p {
-  margin-bottom: 0;
-  color: var(--quiet);
+.estimate:not([data-scenario="slow"]) .layers > :last-child,
+.estimate[data-scenario="slow"] .layers > :first-child { visibility: hidden }
+.readout > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: 1fr 1fr;
+  align-items: end;
+  gap: 4px 12px;
+  padding: 19px 0 27px;
 }
-.budgetScale {
-  margin: 36px 0 22px;
+.readout h2 { display: contents }
+.readout h2 span {
+  font-weight: 550;
+  font-size: clamp(22px, 2.3vw, 32px);
+  letter-spacing: -.05em;
 }
+.readout h2 b {
+  grid-area: 1/2/3/3;
+  text-align: right;
+  font-weight: 540;
+  font-size: clamp(63px, 8.4vw, 112px);
+  letter-spacing: -.075em;
+  line-height: 1.06;
+  align-self: center;
+}
+.readout p { align-self: start; color: var(--quiet); font-size: 16px; margin: 0 }
+.budgetScale { position: relative }
 .budgetAxis {
   position: relative;
-  background: #898983;
   height: 1px;
+  background: #86857f;
 }
-.budgetAxis::before,
-.budgetPoint {
-  content: "";
+.budgetAxis::before, .budgetPoint {
   position: absolute;
+  content: "";
   background: var(--ink);
-  top: 50%;
   left: 50%;
+  top: 50%;
   transform: translate(-50%, -50%);
   width: 2px;
-  height: 23px;
+  height: 19px;
 }
 .budgetPoint {
-  width: 13px;
+  width: 15px;
   height: 13px;
-  border-radius: 50%;
-  transition: left 180ms cubic-bezier(.23,.78,.3,1);
+  top: -9px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
-@media (prefers-reduced-motion: reduce) {
-  .budgetPoint {
-    transition: none;
-  }
+@media (prefers-reduced-motion: no-preference) {
+  .budgetPoint { transition: left 270ms cubic-bezier(.2,.72,.24,1) }
 }
 .axisLabels {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: baseline;
-  gap: 8px;
-  margin-top: 16px;
-  color: var(--quiet);
-  font-size: 13px;
-}
-.axisLabels strong {
+  position: absolute;
+  top: 17px;
+  width: 100%;
   text-align: center;
-  color: var(--ink);
-  font-weight: 580;
+  color: var(--quiet);
+  pointer-events: none;
 }
-.axisLabels span:last-child {
-  text-align: right;
-}
+.axisLabels strong { font-weight: 500 }
 .choices {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 3px;
-  gap: 3px;
-  border-radius: var(--radius);
-  background: var(--paper);
-  border: 1px solid var(--line);
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 12px;
 }
 .choices button {
   display: grid;
   grid-template-rows: 1fr auto;
-  align-items: center;
-  min-height: 68px;
-  border-color: transparent;
-  font-size: 13px;
-  font-weight: 470;
-  line-height: 1.3;
   color: var(--quiet);
-  padding: 9px 5px;
-  border-radius: 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 490;
+  padding: 18px 0;
+  line-height: 1.35;
 }
+.choices .riskNote { text-align: right }
 .choices strong {
-  display: block;
-  color: var(--ink);
-  margin-top: 4px;
-  font-size: 19px;
-  letter-spacing: -.035em;
-  font-weight: 585;
+  font-size: 26px;
+  font-weight: 560;
+  letter-spacing: -.045em;
+  margin-top: 6px;
 }
-.choices .showing {
-  background: var(--sheet);
-  border-color: var(--ink);
-  color: var(--ink);
+.choices span { text-decoration: underline dotted; text-underline-offset: 5px }
+.choices .showing { color: var(--ink) }
+.choices .showing span { text-decoration: underline 2px; font-weight: 600 }
+.takeAction, .mastActions {
+  display: flex;
+  align-items: center;
+  gap: 6px 22px;
+  flex-wrap: wrap;
+  margin: 0;
 }
-.choices button:focus-visible {
-  outline-offset: 1px;
+.takeAction { border-top: 1px solid var(--line); padding: 18px 0 10px }
+.takeAction a { font-weight: 510 }
+#bundle:focus { outline-offset: 6px }
+#bundle:empty { display: none }
+#bundle .primary {
+  min-height: 48px;
+  font-size: 16px;
+  letter-spacing: -.025em;
+  padding-inline: 20px;
 }
-.calculation {
-  padding: 12px 0 0;
-}
-.calculation summary,
-.alternative summary {
+#bundle .primary span { padding-left: 18px }
+#bundle .inline { margin: 0 }
+#bundle small + .inline { margin-top: 12px }
+.mastActions { margin: 8px 0 22px }
+.calculation { margin: 12px 0 0 }
+.calculation summary, .alternative summary {
   font-weight: 510;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.proposalLine {
-  display: flex;
-  text-align: left;
-  justify-content: space-between;
-  gap: 12px;
-  border: 0;
-  border-radius: 0;
-  border-bottom: 1px solid var(--line);
-  padding: 16px 0;
-  width: 100%;
-}
-.proposalLine:focus-visible {
-  outline-offset: -2px;
-}
-.proposalLine span span,
-.proposalLine small {
-  display: block;
-  font-weight: 430;
-}
-.proposalLine b,
-.proposalLine strong {
-  font-size: 17px;
-  letter-spacing: -0.035em;
-  font-weight: 610;
-}
-.proposalLine strong {
-  text-align: right;
-}
-.proposalLine strong span {
-  font-size: 14px;
-}
-.proposalLine small {
-  margin-top: 3px;
-  letter-spacing: normal;
-  color: var(--quiet);
-  font-size: 13px;
-}
-.proposalLine:hover {
-  background: transparent;
-}
-.proposalLine:hover b {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.picked {
-  max-height: 330px;
-  overflow: auto;
-  border-top: 1px solid var(--line);
-}
-.suggestion {
-  color: var(--quiet);
-  margin: 18px 0 0;
-}
-.takeAction {
-  padding: 22px 0 0;
-  display: flex;
-  align-items: center;
-  gap: 12px 22px;
-  flex-wrap: wrap;
-}
-#bundle:focus {
-  outline-offset: 6px;
-}
-#bundle .primary {
-  min-height: 46px;
-  padding-inline: 20px;
-}
-#bundle .inline {
-  margin: 0;
-}
-#bundle small + .inline {
-  margin-top: 12px;
-}
+#rankSummary { scroll-margin-top: 10px }
+#walkthrough .guideActions details { margin: 0 }
 .closing {
   border-top: 1px solid var(--line);
   padding: 8px 0;
@@ -382,151 +338,48 @@ dialog:has(.alternatives) {
   }
 }
 @media (max-width: 820px) {
-  .decision {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .decision > * {
-    width: 100%;
-  }
-  .estimate {
-    padding: 16px;
-  }
-  .budgetScale {
-    margin: 24px 0 12px;
-  }
-  .readout p {
-    font-size: 13px;
-  }
-  .estimate h2 {
-    margin-top: 6px;
-  }
-  .choices button {
-    min-height: 59px;
-    padding-block: 6px;
-  }
-  .calculation {
-    margin: 5px 0 0;
-    padding: 0;
-  }
-  .proposalLine {
-    padding-block: 8px;
-  }
-  .suggestion {
-    margin-top: 12px;
-  }
-  .takeAction {
-    padding: 0;
-  }
-  .mast {
-    padding-bottom: 10px;
-  }
-  .mast .kicker {
-    font-size: 10px;
-    letter-spacing: 0.06em;
-  }
-  .mast h1 {
-    font-size: clamp(28px, 6vw, 40px);
-  }
-  .mast p {
-    font-size: 15px;
-  }
-  .decision {
-    padding: 14px 0;
-  }
-  .closing details {
-    max-width: 100%;
-  }
-  main:has(.decision) {
-    margin-top: 11px;
-  }
-  .proposed .row {
-    gap: 0 8px;
-  }
-  .proposed h2 {
-    text-wrap: balance;
-    margin: 5px 0 0;
-    font-size: 22px;
-  }
-  .goalInputs {
-    grid-template-columns: 1fr;
-  }
-  nav {
-    display: flex;
-    gap: 22px;
-  }
-  header {
-    gap: 8px;
-  }
-  header .inline {
-    gap: 0;
-  }
-  .mast {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .mast .row {
-    display: contents;
-  }
-  .mastActions {
-    order: 1;
-  }
-  .mast .row button {
-    order: 1;
-    min-height: 40px;
-    border: 0;
-    padding: 0;
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-  .compareStats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .proposalLine b,
-  .proposalLine strong {
-    font-size: 16px;
-  }
+  .closing details { max-width: 100% }
+  main:has(.statement) { margin-top: 15px }
+  .goalInputs { grid-template-columns: 1fr }
+  nav { display: flex; gap: 22px }
+  header { gap: 6px }
+  header .inline { gap: 0 }
+  .compareStats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .task { display: block }
+  .task > span { display: block }
 }
-@media (max-width: 480px) {
-  .mast p {
-    margin-top: 2px;
-  }
-  .proposalLine strong {
-    max-width: 50%;
-    overflow-wrap: normal;
-  }
-}
-.proposalLine:has(.longMoney) {
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.proposalLine .longMoney {
-  max-width: 100%;
-  overflow-wrap: normal;
+@media (max-width: 640px) {
+  header { padding: 8px 0 }
+  .mast .kicker { font-size: 10px; letter-spacing: .055em }
+  .mast h1 { font-size: clamp(31px, 9vw, 42px); margin: 9px 0 }
+  .mast p { font-size: 14px; line-height: 1.35 }
+  .recorded { margin-top: 16px; font-size: 18px; padding: 10px 0; line-height: 1.35 }
+  .recorded span span { display: block; padding: 0; font-size: 13px }
+  .proposalLine { grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 9px 0 }
+  .ordinal { display: none }
+  .task b { font-size: 16px }
+  .task > span { font-size: 13px; margin-top: 2px }
+  .effect strong { font-size: 18px }
+  .effect small { font-size: 12px }
+  .readout > div { display: block; padding: 14px 0 19px }
+  .readout h2 { display: flex; align-items: center; justify-content: space-between; gap: 5px }
+  .readout h2 span { font-size: 19px; max-width: 9em; text-wrap: balance }
+  .readout h2 b { font-size: clamp(38px,13.2vw,74px) }
+  .readout p { margin-top: 6px; font-size: 13px }
+  .axisLabels { position: static; margin-top: 9px; font-size: 12px }
+  .choices button { padding: 5px 0 13px; font-size: 13px }
+  .choices strong { font-size: 21px; margin-top: 4px }
+  .takeAction { padding-top: 14px; gap: 8px 16px; justify-content: space-between }
+  #bundle, #bundle .primary { width: 100% }
+  #bundle .primary { display: flex; align-items: center; justify-content: space-between }
 }
 @media (max-width: 370px) {
-  .mast h1 {
-    margin: 9px 0 1px;
-  }
-  .decision {
-    padding-top: 10px;
-  }
-  .estimate {
-    padding: 12px;
-  }
-  header .brand {
-    font-size: 17px;
-  }
-  header .brand img {
-    width: 21px;
-  }
-  header button {
-    font-size: 12px;
-    padding: 6px;
-  }
+  header .brand { font-size: 17px }
+  header .brand img { width: 21px }
+  header button { font-size: 12px; padding: 6px }
+  .takeAction { gap: 6px 12px; font-size: 13px }
+  .recorded span span { font-size: 12px }
+  .effect small { max-width: 110px }
 }
 .searchBar {
   display: grid;
@@ -657,65 +510,31 @@ dialog:has(.alternatives) {
   overflow-wrap: normal;
 }
 
-/* A direct print has no hover state. Preserve both priced outcomes on paper. */
 @media print {
-  body:has(.decision) :is(.takeAction, .mastActions, nav, .budgetAxis, .axisLabels span, footer, .closing, .skip, header .inline, #stress) {
-    display: none;
-  }
-  .estimate {
-    break-inside: avoid;
-  }
-  .readout > div {
-    visibility: visible !important;
-    grid-area: auto;
-  }
-  .budgetScale {
-    margin: 10px 0;
-  }
-  .axisLabels {
-    display: block;
-  }
-  .choices button {
-    border: 0;
-  }
-  .picked {
-    max-height: none;
-    overflow: visible;
-  }
+  body:has(.decision) :is(.takeAction,.mastActions,nav,.budgetAxis,footer,.closing,.skip,header .inline,#stress) { display: none }
+  .statement .layers > * { visibility: visible !important; grid-area: auto }
+  .estimate .picked { max-height: none; overflow: visible }
+  .axisLabels { position: static }
+  .effect .layers > :last-child::before, .task .layers > :last-child::before { content: "75% · " }
+  .effect small .layers > :last-child::before { content: "" }
+  .readout h2 b { font-size: 32px }
+  .readout > div { padding: 6px 0 }
 }
-
 @media (forced-colors: active) {
   .budgetAxis, .budgetAxis::before, .budgetPoint {
     forced-color-adjust: none;
     background: CanvasText;
   }
-  .budgetPoint {
-    background: Highlight;
-    border: 2px solid CanvasText;
-  }
-  .choices .showing strong {
-    text-decoration: underline;
-  }
+  .choices .showing strong { text-decoration: underline }
 }
-
-/* Long exact amounts need the full measure, even in the two-column layout. */
-.longAmounts .choices {
-  grid-template-columns: 1fr;
-}
-.longAmounts h2 {
-  font-size: 22px;
-}
-.longAmounts .axisLabels {
-  display: block;
-  text-align: center;
-}
-.longAmounts .axisLabels span {
-  display: none;
-}
-.longAmounts .choices strong {
-  font-size: 16px;
-}
-
+.longAmounts .choices { grid-template-columns: 1fr }
+.longAmounts .axisLabels { position: static }
+.longAmounts .readout > div { display: block }
+.longAmounts .readout h2 { display: block }
+.longAmounts .readout b { display: block; font-size: clamp(20px, 5vw, 42px) }
+.longAmounts .choices strong { font-size: 16px }
+.wideRow { display: flex; flex-wrap: wrap }
+.wideRow .effect { margin-left: auto }
 .calculation .facts dd, .axisLabels span {
   overflow-wrap: normal;
 }

@@ -23,19 +23,20 @@ export function line(p, test, target, m) {
     ? "Same as planned"
     : m(delta < 0 ? -delta : delta) + (delta < 0 ? " less" : " more") + " than planned";
   const amount = (value, name, note, fee) =>
-    `<div><h2>${m(value)} <span>${name}</span></h2><p>${note} · ${m(fee)} setup included</p></div>`;
+    `<div><h2><span>Estimated bill ${name}</span><b>${m(value)}</b></h2>
+    <p>${note} · ${m(fee)} setup included</p></div>`;
   return `<div class="rollout${wide ? " longAmounts" : ""}">
-    <div class="readout" role="status" aria-atomic="true">
-      ${amount(p.bill, "as planned", m(p.net) + " net reduction", p.fee)}
-      ${amount(bill, "at slower rollout", change, test.fee)}
+    <div class="readout layers" role="status" aria-atomic="true">
+      ${amount(p.bill, "as planned", m(p.net) + " less", p.fee)}
+      ${amount(bill, "at 75%", change, test.fee)}
     </div>
     <div class="budgetScale">
       <div class="budgetAxis" aria-hidden="true"><span class="budgetPoint"></span></div>
-      <div class="axisLabels"><span aria-hidden="true">Under</span><strong>Target ${m(target)}</strong><span aria-hidden="true">Over</span></div>
+      <div class="axisLabels"><strong>Target ${m(target)}</strong></div>
     </div>
     <div class="choices" role="group" aria-label="Compare rollout estimates">
-      <button data-rollout="plan" aria-pressed="true">As planned<strong>${difference(p.headroom, m)}</strong></button>
-      <button data-rollout="slow" aria-pressed="false" class="riskNote">75% of planned rollout<strong>${difference(headroom, m)}</strong></button>
+      <button data-rollout="plan" aria-pressed="true"><span>As planned</span><strong>${difference(p.headroom, m)}</strong></button>
+      <button data-rollout="slow" aria-pressed="false" class="riskNote"><span>75% of planned rollout</span><strong>${difference(headroom, m)}</strong></button>
     </div>
   </div>`;
 }
@@ -52,13 +53,13 @@ export function bindLine(panel, c) {
   const extent = Math.max(1, ...values.map(Math.abs));
   const point = panel.querySelector(".budgetPoint");
   const buttons = panel.querySelectorAll("[data-rollout]");
-  const notes = panel.querySelector(".readout").children;
+  const sheet = panel.closest(".estimate");
   let held = 0, keyboard = null, mouse = null;
   function show(i) {
     // Only the geometry uses floating point. The shared target is always central.
     point.style.left = 50 - (45 * values[i]) / extent + "%";
+    sheet.dataset.scenario = i ? "slow" : "plan";
     for (let k = 0; k < buttons.length; k++) {
-      notes[k].style.visibility = k === i ? "visible" : "hidden";
       buttons[k].classList.toggle("showing", k === i);
     }
   }
