@@ -328,3 +328,38 @@ class Demo(unittest.TestCase):
     def test_absent_study(self):
         with TemporaryDirectory() as tmp:
             self.assertTrue(query(Path(tmp),dict(op='study'))['missing'])
+
+class EvidenceAudit(unittest.TestCase):
+    def test_new_information_only_after_reveal(self):
+        events=[dict(kind='Correction',start=8,days=1,strength=200),
+                dict(kind='Reporting lag',start=11,days=1,strength=200)]
+        w,cfg,_=prepare(2,0,2,events=events)
+        self.assertNotIn('updates',evidence(snapshot(w,10),True))
+        changes=reveal(2,0,2,10,0,events=events)['updates']
+        self.assertIsNone(changes[0]['pick'])
+        self.assertEqual(changes[0]['missing'],[11])
+        self.assertEqual(changes[0]['published'][0]['revision'],2)
+        self.assertEqual(changes[1]['day'],13)
+
+    def test_poison_all_future_data(self):
+        events=[dict(kind='Correction',start=9,days=8,strength=200),
+                dict(kind='Rate hike',start=14,days=9,strength=300)]
+        w,cfg,_=prepare(2,0,2,events=events)
+        def frozen():
+            view=snapshot(w,10)
+            f=forecasts(view)
+            return (view,evidence(view,True),recommend(view),f,
+                    {k:v>view['contract'].budget for k,v in f.items() if v is not None})
+        import copy
+        expected=copy.deepcopy(frozen())
+        for r in w['stream']:
+            if r['recorded']>10 or r['day']>10:
+                r.update(batch=999999,rate=876,quality=0,revision=999)
+        w['truth'][10:]=[{} for row in w['truth'][10:]]
+        w['events'].clear()
+        w['schedule'][0]['rate']=999
+        self.assertEqual(expected,frozen())
+
+    def test_company_independence(self):
+        from lab.experiment import year
+        self.assertEqual(year(2,[0]),year(2,[3,0])[12:])

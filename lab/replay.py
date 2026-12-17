@@ -65,6 +65,25 @@ def sweep(view,world):
     return curves
 
 
+def updates(world, view):
+    """Revisit an untouched book only after reveal. Show the record versions behind each change."""
+    changes = []
+    previous = view
+    prior = recommend(view)['pick']
+    for day in range(view['cutoff'] + 1, view['length']):
+        now = snapshot(world, day, view['carry'], view['controls'])
+        advice = recommend(now)
+        if prior != advice['pick']:
+            before = {r['day']:r['revision'] for r in previous['days']}
+            published = [r for r in now['days'] if before.get(r['day']) != r['revision']]
+            terms = [s for s in now['schedule'] if s not in previous['schedule']]
+            changes.append(dict(day=day, previous=prior, pick=advice['pick'],
+                                published=published, terms=terms, missing=now['missing'],
+                                forecast=advice.get('forecast'), blocked=advice['blocked']))
+        prior, previous = advice['pick'], now
+    return changes
+
+
 def reveal(seed, company, month, cutoff, carry, controls=None, events=None, choice=None,
            delay=0, optimize=False):
     w,cfg,tail=prepare(seed,company,month,controls,events)
@@ -86,7 +105,7 @@ def reveal(seed, company, month, cutoff, carry, controls=None, events=None, choi
     alternatives['hold']=paths['none']['horizon']
     best=min(alternatives,key=alternatives.get)
     immediate=alternatives[choice]
-    return dict(info, company=company, owner=OWNERS[company], month=month, paths=paths,
+    return dict(info, updates=updates(w,v), company=company, owner=OWNERS[company], month=month, paths=paths,
                 choice=choice, executed=later, delay=delay, optimize=optimize, events=w['events'],
                 truth=w['truth'], best=best, alternatives=alternatives,
                 timing=[run(choice,i)['horizon']-immediate for i in range(8)],
