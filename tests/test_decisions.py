@@ -281,3 +281,16 @@ class Sensitivity(unittest.TestCase):
         self.assertEqual(high['baseline'], 1536000)
         with self.assertRaises(ValueError):
             sensitivity(src, summarize(src), 'June', {}, 120, 80)
+
+
+class Eligibility(unittest.TestCase):
+    def test_conflicts_and_untouched_cohorts(self):
+        src = fixture()
+        m = summarize(src)
+        with self.assertRaises(ValueError):
+            search(src, m, 'June', dict(actions=['Swift', 'Lite']))
+        for demand in (50, 87, 100, 140, 150):
+            model = search(src, m, 'June', dict(demand=demand))
+            for pick in model['choices']:
+                for key in ('answer', 'unknown', 'shared', 'retry'):
+                    self.assertEqual(pick['byId'][key], model['base']['byId'][key])

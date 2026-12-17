@@ -6,6 +6,11 @@ from .analysis import integer, check
 from .fixtures import COHORTS
 from .quality import evaluations
 
+# Stable cohort IDs carry the attested eligibility. Changing display labels
+# cannot make a required retry, customer response or unknown key eligible.
+DUPLICATES = frozenset(('repeat', 'echo'))
+QUALIFIED = frozenset(('batch', 'repeat'))
+
 # Capacity is calls per day. Burden is ordinal, used only as a tie breaker.
 POLICY = {
     'skip': dict(label='Suppress duplicate calls', capacity=2000, burden=1, fee=0, earliest=21),
@@ -24,7 +29,9 @@ def settings(source, through, options):
           and cfg['protect'] in ('None', 'Triage', 'Indexing'), 'Check budget, start and percentages.')
     actions = cfg['actions']
     if actions is not None:
-        check(isinstance(actions, list) and len(actions) <= 2 and all(a in POLICY for a in actions)
+        check(isinstance(actions, list) and len(actions) <= 2 and
+              all(isinstance(a, str) and a in POLICY for a in actions) and
+              len(set(actions)-{'skip'}) <= 1
               and len(set(actions)) == len(actions), 'Check the action selection.')
     return cfg
 
@@ -39,8 +46,8 @@ def reprice(days, cfg, actions, rates):
         for group, calls, price in zip(COHORTS, day['calls'], day['rates']):
             eligible = group[-2] != cfg['protect']
             rows.append((group[0], calls*demand, price,
-                         eligible and 'Duplicate' in group[-1],
-                         eligible and 'evaluated' in group[-1].lower()))
+                         eligible and group[0] in DUPLICATES,
+                         eligible and group[0] in QUALIFIED))
     redundant = sum(q for _, q, _, dup, _ in rows if dup)
     skip = min(adoption, F(POLICY['skip']['capacity'], redundant)) if redundant and 'skip' in actions else 0
     survivors = [(key, q*(1-skip if dup else 1), price, ok)
