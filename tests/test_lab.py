@@ -231,3 +231,29 @@ class Reports(unittest.TestCase):
     def test_no_valid_observations(self):
         self.assertFalse(summary([])['extremes'])
         self.assertIsNone(summary([])['p95'])
+
+from lab.replay import evidence, prepare, reveal
+
+
+class Reveal(unittest.TestCase):
+    def test_redacted_prefix(self):
+        a=generate(4,0,6,[])
+        b=generate(4,0,6,[dict(kind='Failed rollout',start=15,days=11,strength=200)])
+        x=evidence(snapshot(a,14),True)
+        self.assertEqual(x,evidence(snapshot(b,14),True))
+        for key in ('events','paths','pick','truth','seed','adoption'):
+            self.assertNotIn(key,x)
+
+    def test_hold_and_delay(self):
+        r=reveal(2,0,2,12,0,choice='hold',delay=7)
+        self.assertEqual(r['paths']['none'],r['paths']['mine'])
+        self.assertEqual(r['timing'],[0]*8)
+        self.assertEqual(len(r['paths']['mine']['path']),28)
+        self.assertEqual(reveal(1,4,4,10,0)['horizon'],6)
+
+    def test_unsupported_inputs(self):
+        for invalid in ({'floor':89},{'demand':True},{'rate':-1}):
+            with self.assertRaises(ValueError):
+                prepare(1,0,2,invalid)
+        with self.assertRaises(ValueError):
+            prepare(1,0,2,{},[{}])
