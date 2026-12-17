@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Credit forecast · ChatGPT Enterprise</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap head">
+        <a class="brand" href="#overview"
+          ><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="#6045dd" />
+            <path
+              d="M8 22v-5m8 5V11m8 11V7"
+              stroke="white"
+              stroke-width="4"
+              stroke-linecap="round"
+            /></svg
+          >Credit forecast</a
+        >
+        <nav aria-label="Dashboard">
+          <a href="#overview">Overview</a><a href="#drivers">Usage drivers</a
+          ><a href="#tracking">Plan tracking</a><a href="#backtest">Backtest</a>
+        </nav>
+        <span id="mode"></span
+        ><button
+          id="refresh"
+          title="Refresh source and reset model"
+          aria-label="Refresh source and reset model"
+          data-icon="refresh"
+        ></button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="error" role="alert" hidden></div>
+      <div id="workspace" hidden>
+        <section class="title">
+          <div>
+            <h1 id="heading">Credit outlook</h1>
+            <div id="meta"></div>
+          </div>
+          <div class="actions">
+            <button id="save" data-icon="save">Save plan</button
+            ><button id="brief" class="primary" data-icon="file">Budget brief</button>
+          </div>
+        </section>
+        <div id="overview">
+          <section id="banner" aria-live="polite"></section>
+          <div class="layout">
+            <section class="card chart">
+              <div class="row">
+                <h2>Credit trajectory</h2>
+                <select id="scenario" aria-label="Baseline scenario"></select>
+              </div>
+              <div id="metrics"></div>
+              <div id="pace"></div>
+              <div id="plot">
+                <svg
+                  id="svg"
+                  role="img"
+                  aria-label="Cumulative credits. Open Daily values for the full data."
+                ></svg>
+                <div id="tip" hidden></div>
+              </div>
+              <div class="row legend">
+                <div><span>Actual</span><span>Baseline</span><span>With plan</span></div>
+                <button class="link" data-icon="table" id="table">Daily values</button>
+              </div>
+            </section>
+            <section class="card controls">
+              <div class="row">
+                <h2><i data-icon="sliders"></i>Intervention plan</h2>
+                <button class="link" data-icon="reset" id="reset">Reset</button>
+              </div>
+              <fieldset id="inputs">
+                <div class="row">
+                  <label for="date">Start date</label><input type="date" id="date" />
+                </div>
+                <input type="range" id="wait" min="0" aria-label="Days to wait" />
+                <div class="row muted small" id="limits"></div>
+                <div class="pair">
+                  <label
+                    >Minimum pace<input
+                      id="floor"
+                      inputmode="decimal"
+                      placeholder="Optional"
+                      autocomplete="off"
+                    /><small>credits/day</small></label
+                  >
+                  <label
+                    >Daily target<input id="target" inputmode="decimal" autocomplete="off" /><small
+                      >credits/day</small
+                    ></label
+                  >
+                </div>
+                <div class="row">
+                  <span id="safe"></span><button class="link" id="apply">Use maximum</button>
+                </div>
+              </fieldset>
+              <div id="result" aria-live="polite"></div>
+            </section>
+          </div>
+          <div class="bottom">
+            <section class="card">
+              <div class="row">
+                <h2>Cost of waiting</h2>
+                <i data-icon="clock"></i>
+              </div>
+              <div id="waiting"></div>
+            </section>
+            <section class="card">
+              <div class="row">
+                <h2>What changed</h2>
+                <a href="#drivers">Explore drivers →</a>
+              </div>
+              <div id="summary"></div>
+            </section>
+          </div>
+          <details class="card">
+            <summary>Show math &amp; assumptions</summary>
+            <div id="math"></div>
+          </details>
+        </div>
+        <div id="drivers" hidden></div>
+        <div id="tracking" hidden>
+          <section class="card">
+            <h2>Review a saved plan</h2>
+            <p>
+              Load a plan from this workspace. Compare the original forecast with completed days since
+              the plan was saved. Files stay on this device.
+            </p>
+            <div class="actions">
+              <label class="button" for="upload">Load plan JSON</label
+              ><input type="file" accept=".json" id="upload" /><button id="later" class="primary">
+                Try a week later →
+              </button>
+            </div>
+          </section>
+          <div id="review" aria-live="polite"></div>
+        </div>
+        <div id="backtest" hidden></div>
+        <footer id="foot"></footer>
+      </div>
+    </main>
+    <dialog id="modal" aria-labelledby="dialogTitle">
+      <div class="row">
+        <h2 id="dialogTitle"></h2>
+        <button id="close" aria-label="Close" data-icon="close"></button>
+      </div>
+      <div id="contents"></div>
+    </dialog>
+  </body>
+</html>

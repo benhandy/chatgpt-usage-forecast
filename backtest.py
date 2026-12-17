@@ -9,13 +9,14 @@ from pathlib import Path
 from forecast import DAY, csv_days, fmt, forecast_scenarios, load_plan, validate_days
 
 
-def backtest_report(plan, rows):
+def score_cycle(plan, values):
     """Compare forecast origins with the completed cycle's actual total."""
     cycle_days = (plan.end - plan.start).days + 1
     if cycle_days <= plan.window:
         raise ValueError("The cycle must be longer than recent_days to produce forecast origins.")
 
-    values = validate_days(rows, plan.start, plan.end + DAY)
+    if len(values) != cycle_days:
+        raise ValueError("Backtest requires one value per day.")
     actual_total = sum(values)
     actual_over = actual_total > plan.allowance
     actual_first_over = None
@@ -28,7 +29,6 @@ def backtest_report(plan, rows):
     origin_count = cycle_days - plan.window
     warning_origin_count = 0
     results = {}
-    scenario_names = None
     for completed_days in range(plan.window, cycle_days):
         cutoff = plan.start + completed_days * DAY
         cases = forecast_scenarios(plan, values[:completed_days], cutoff)
@@ -36,8 +36,6 @@ def backtest_report(plan, rows):
         warning_eligible = actual_first_over is None or cutoff <= actual_first_over
         if warning_eligible:
             warning_origin_count += 1
-        if scenario_names is None:
-            scenario_names = [case.name for case in cases]
         for case in cases:
             result = results.setdefault(case.name, {
                 "errors": [], "warnings": 0, "false_warnings": 0,
@@ -57,6 +55,14 @@ def backtest_report(plan, rows):
                 result["missed_overages"] += 1
 
     actual_overage = max(Fraction(0), actual_total - plan.allowance) * plan.price
+    return (actual_total, actual_overage, actual_first_over,
+            origin_count, warning_origin_count, results)
+
+
+def backtest_report(plan, rows):
+    values = validate_days(rows, plan.start, plan.end + DAY)
+    (actual_total, actual_overage, actual_first_over,
+     origin_count, warning_origin_count, results) = score_cycle(plan, values)
     lines = [
         "# Forecast backtest", "",
         "**Fictional backtest** · Each forecast uses only the daily credits available at that replay date.", "",
@@ -68,7 +74,7 @@ def backtest_report(plan, rows):
         "| Pace method | Mean absolute error (credits) | Overage warnings | False warnings | Missed overage origins | First warning |",
         "| --- | ---: | ---: | ---: | ---: | --- |",
     ]
-    for name in scenario_names:
+    for name in results:
         result = results[name]
         mean_error = sum(result["errors"], Fraction(0)) / origin_count
         first_warning = result["first_warning"] or "None"
