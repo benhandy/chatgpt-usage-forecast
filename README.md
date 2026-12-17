@@ -2,7 +2,7 @@
 
 **AI Spend Intelligence** · [![Tests](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml) · [MIT](LICENSE) · Python 3.10+
 
-**What would waiting three days cost?** Forecast a credit overage, compare ways to avoid it, then check what actually happened. Built for workspace admins, engineering leads and finance teams.
+**Which AI workflow should change first?** Trace spend to a workflow, check whether a cheaper model preserves quality and replay a reversible rule before asking anyone to change production. Forecast budget overruns and see how much a delay could cost.
 
 Run locally with the Python standard library. The demo needs no credentials and makes no provider requests.
 
@@ -12,7 +12,31 @@ cd chatgpt-usage-forecast
 python3 dashboard.py --demo
 ```
 
-Open [the dashboard](http://127.0.0.1:8765/) or [try a blind decision](http://127.0.0.1:8765/lab#blind). On Windows use `py -3` in place of `python3`. Change the port with `--port 8766` if needed. Stop with Ctrl+C.
+Open **[Opportunities](http://127.0.0.1:8765/inbox)**. On Windows use `py -3` in place of `python3`. Change ports with `--port 8766`. Stop with Ctrl+C.
+
+![The opportunity inbox shows a fictional budget gap of $640 and three supported changes with an estimated combined benefit of $861.](docs/opportunities.png)
+
+### Try the 90-second investigation
+
+1. **Start with Support triage.** A $1,200 bill could fall to $608 before $100 setup. Select **View evidence** to inspect the distinct outcomes, 100 paired cases, protected traffic and prior-period comparison.
+2. **Choose Preview impact → Approve shadow rule.** Replay 8,000 routes and 400 fallbacks. Export the receipt, pause the rule or roll it back. The $492 net benefit is a model result. No call or spending limit changes.
+3. **Try to disprove the advice.** [Highest usage](http://127.0.0.1:8765/inbox#usage) shows why Research deserves attention. Inspect its record. Routing would leave the bill unchanged and add $140. Contract review fails a critical quality check.
+4. **Close the loop.** Start a [local review](http://127.0.0.1:8765/inbox#owners), open **Finance brief** and compare the $7,079 modeled total with the $7,300 budget. Statements can reconcile while realized savings remain unknown.
+
+### Where the forecast broke
+
+In the original simulation, **279 of 847** requests projected to fit the budget later missed it. We froze a [test protocol](docs/risk.md) and compared six strategies on 20 fresh annual seeds. The [experimental challenger](http://127.0.0.1:8765/inbox#study) cut modeled exposure by $195,179.79 across 1,440 months. False early warnings rose from 146 to 333, fees rose by $42,160 and the worst monthly overrun stayed the same. The incumbent is still the default. [See the losses and reproduce the experiment](docs/risk-results.md).
+
+| Start here | What you can verify |
+|---|---|
+| [Operator walkthrough](docs/opportunities.md) · [Input formats](docs/evidence.md) | Import metadata, keep provider products separate, verify costs and see what blocks a recommendation |
+| [Shadow gateway](docs/shadow.md) · [Owner reviews](docs/review.md) | Inspect local decisions, budget reservations, race handling and comparable follow-up periods |
+| [Engineering guide](CONTRIBUTING.md) · [Offline CI](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/offline.yml) | Follow the data flow, run independent pricing checks and reproduce the browser tests |
+
+Use `python3 -m opportunities` to print the same analysis as the inbox. Use `python3 -m unittest discover -s tests` for the standard-library suite. With the [verification tools installed](CONTRIBUTING.md#reproduce-the-release-checks), run `bash scripts/verify.sh` to test a clean archive.
+
+### What would waiting three days cost?
+
 
 ![A simulated Orchard Commerce month. The two-action plan costs $48,074.64. Waiting three days adds $2,003.28.](docs/waiting.png)
 
