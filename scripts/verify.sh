@@ -34,6 +34,8 @@ diff -u examples/backtest.md "$work/backtest.md"
 python3 stress.py full
 python3 verify_stress.py
 python3 risk_study.py --verify
+python3 scripts/check_study.py
+python3 scripts/check_settlement.py
 
 # Confirm our own server bound the loopback port before sending any requests.
 python3 dashboard.py --demo --port "$DEMO_PORT" > "$work/demo.log" &
