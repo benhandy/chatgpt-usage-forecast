@@ -7,6 +7,7 @@ import sys
 import sqlite3
 import time
 
+from ledger import read_ledger
 from intelligence import directory, publish as report, transition
 from operations import get, state_path, sync, transaction, utc
 from datetime import date, datetime, timezone
@@ -52,7 +53,8 @@ def budgets(args):
 
 
 def publish(work, db, args):
-    return report(work, db, budgets(args))
+    statement = read_ledger(EXAMPLES / 'statement.json' if args.demo else args.ledger)
+    return dict(report(work, db, budgets(args)), statement=statement)
 
 
 def refresh_source(args):
@@ -198,6 +200,7 @@ def main():
     add_source_arguments(parser)
     parser.add_argument("--teams", type=Path, help="optional date,team,credits CSV")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--ledger", type=Path, help="provider records and invoice statement")
     parser.add_argument("--budgets", type=Path, help="department budgets and local owners")
     parser.add_argument("--sync", action="store_true", help="validate and store one snapshot without a web server")
     parser.add_argument("--every", type=int, metavar="MINUTES", help="repeat in this foreground process")
@@ -208,7 +211,7 @@ def main():
         parser.error("--budgets requires --teams.")
     if args.every is not None and args.every < 1:
         parser.error("Use an interval of at least one minute.")
-    if args.demo and (args.plan or args.as_of or args.teams or args.budgets):
+    if args.demo and (args.plan or args.as_of or args.teams or args.budgets or args.ledger):
         parser.error("Demo uses fixed inputs.")
     if not args.demo and not args.plan:
         parser.error("Set --plan with --csv or --api.")
