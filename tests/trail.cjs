@@ -63,5 +63,7 @@ const assert = require("node:assert/strict");
   assert.equal(sample(6000)[0][0], 4999 - 27);
   trace.reset();
   assert.deepEqual(sample(6000), []);
-  console.log("PASS · trail spacing, taper, rate, velocity, corners, reversals, touch, expiry and bounded history");
+  console.log(
+    "PASS · trail spacing, taper, rate, velocity, corners, reversals, touch, expiry and bounded history",
+  );
 })();

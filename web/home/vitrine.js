@@ -112,7 +112,12 @@ function follow(e, touch) {
   // first event over the art. Never import a path from another surface.
   const samples = entering ? [] : e.getCoalescedEvents?.() || [];
   for (const s of samples) {
-    if (s.clientX < bounds.left || s.clientX > bounds.right || s.clientY < bounds.top || s.clientY > bounds.bottom) {
+    if (
+      s.clientX < bounds.left ||
+      s.clientX > bounds.right ||
+      s.clientY < bounds.top ||
+      s.clientY > bounds.bottom
+    ) {
       path.reset();
       continue;
     }
@@ -131,7 +136,12 @@ function reveal(x = 223, y = 229, clear = false) {
   const rect = glass.getBoundingClientRect();
   const box = scene.getBoundingClientRect();
   const k = rect.width / 610;
-  place(head, rect.left - box.left + (u - shift) * k, rect.top - box.top + (v - shift * 0.6) * k, k * size * scale / 24);
+  place(
+    head,
+    rect.left - box.left + (u - shift) * k,
+    rect.top - box.top + (v - shift * 0.6) * k,
+    (k * size * scale) / 24,
+  );
   scene.dataset.mode = "still";
   control.setAttribute("aria-pressed", "true");
 }
@@ -158,7 +168,7 @@ function activate(e) {
     reset();
   } else if (action === "tap") {
     const r = glass.getBoundingClientRect();
-    reveal((e.clientX - r.left) * 610 / r.width, (e.clientY - r.top) * 520 / r.height - 40, true);
+    reveal(((e.clientX - r.left) * 610) / r.width, ((e.clientY - r.top) * 520) / r.height - 40, true);
   } else if (e.detail && mouse.matches && !still.matches) {
     muted = false;
     follow(e, false);
@@ -168,7 +178,7 @@ function activate(e) {
 }
 
 function guard(fn) {
-  return event => {
+  return (event) => {
     try {
       fn(event);
     } catch (error) {
@@ -189,10 +199,10 @@ function enable() {
     ink.push(echo);
   }
   control.addEventListener("pointermove", guard(move));
-  control.addEventListener("pointerleave", e => {
+  control.addEventListener("pointerleave", (e) => {
     if (e.pointerType === "mouse" && scene.dataset.mode === "mouse") hide();
   });
-  control.addEventListener("pointerdown", e => {
+  control.addEventListener("pointerdown", (e) => {
     if (!e.isPrimary) return;
     pending = null;
     if (e.pointerType !== "mouse") {
@@ -205,15 +215,18 @@ function enable() {
       pending = "drag";
     }
   });
-  control.addEventListener("pointerup", e => {
+  control.addEventListener("pointerup", (e) => {
     if (contact?.id !== e.pointerId) return;
     pending = contact.drag ? "drag" : "tap";
     if (contact.drag) hide();
     contact = null;
   });
+  control.addEventListener("lostpointercapture", (e) => {
+    if (contact?.id === e.pointerId) reset();
+  });
   control.addEventListener("pointercancel", reset);
   control.addEventListener("click", guard(activate));
-  control.addEventListener("keydown", e => {
+  control.addEventListener("keydown", (e) => {
     const delta = { ArrowLeft: [-22, 0], ArrowRight: [22, 0], ArrowUp: [0, -18], ArrowDown: [0, 18] }[e.key];
     if (!delta || e.ctrlKey || e.altKey || e.metaKey) return;
     e.preventDefault();
@@ -221,10 +234,10 @@ function enable() {
     reveal(x + delta[0], y + delta[1]);
   });
   control.addEventListener("blur", reset);
-  document.addEventListener("pointerdown", e => {
+  document.addEventListener("pointerdown", (e) => {
     if (e.target !== control) reset();
   });
-  document.addEventListener("keydown", e => {
+  document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" || e.key === "Tab") {
       if (e.key === "Escape" && (scene.dataset.mode || e.target === control)) muted = true;
       reset();
@@ -234,6 +247,8 @@ function enable() {
   window.visualViewport?.addEventListener("scroll", reset);
   window.visualViewport?.addEventListener("resize", reset);
   document.addEventListener("visibilitychange", reset);
+  // Inter can reflow the column without resizing the viewport.
+  document.fonts.addEventListener("loadingdone", reset);
   still.addEventListener("change", reset);
   mouse.addEventListener("change", reset);
   new IntersectionObserver(([entry]) => {
@@ -247,5 +262,5 @@ function enable() {
 if (window.PointerEvent && window.IntersectionObserver && HTMLImageElement.prototype.decode) {
   const layers = Array.from(scene.querySelectorAll("img"));
   for (const layer of layers) layer.addEventListener("error", fallback);
-  Promise.all(layers.map(image => image.decode())).then(enable, fallback);
+  Promise.all(layers.map((image) => image.decode())).then(enable, fallback);
 }
