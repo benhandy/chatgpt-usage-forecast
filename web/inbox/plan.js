@@ -1,3 +1,4 @@
+import { bindLine, line, rollout } from "./rollout.js";
 import { $, esc, modal, close, save, tab } from "/decisions/ui.js";
 import {
   currency,
@@ -254,17 +255,42 @@ function recommendation(r, a) {
     ? `Skip ${n(a.skipped)} duplicate calls${a.routed ? ", then " + "use " + switchText.slice(4) : ""}`
     : switchText;
 }
-function explanation(c) {
+function explanation(c, test) {
   const { m, plan: p, v, settings: s } = c;
+  const target = s.budget - s.reserve;
+  const slow = p.stress["Slower adoption"];
+  const comparison = ([name, plan, slower]) =>
+    `<tr><th scope="row">${name}</th><td data-label="As planned">${m(plan)}</td><td data-label="75% of plan">${m(slower)}</td></tr>`;
+  const byWorkflow = test?.reductions && p.items.length > 1
+    ? [...p.items].sort((a, b) => b.net - a.net).map((item) => [
+        label(c.index.get(item.id)), item.net, BigInt(test.reductions[item.id]),
+      ])
+    : [];
+  const summary = test
+    ? `<table class="rolloutMath">
+ <caption>Estimated bill by rollout</caption>
+ <thead><tr><th scope="col">Same work</th><th scope="col">As planned</th><th scope="col">75% of plan</th></tr></thead>
+ <tbody>${[
+   ["Recorded bill", v.amount, v.amount],
+   ["Lower service charges", p.gross, BigInt(slow) + test.fee],
+   ["One-time setup", p.fee, test.fee],
+   ["Net reduction", p.net, slow],
+   ["Estimated bill", p.bill, test.bill],
+   ["Target after reserve", target, target],
+ ].map(comparison).join("")}</tbody>
+ ${byWorkflow.length ? `<tbody><tr class="byWork"><th colspan="3" scope="rowgroup">Net reduction by workflow</th></tr>${byWorkflow.map(comparison).join("")}</tbody>` : ""}
+ </table>`
+    : rows({ "Recorded bill": m(v.amount), "Lower service charges": m(p.gross), "One-time setup": m(p.fee), "Reduction after setup": m(p.net), "Estimated bill": m(p.bill), "Target after reserve": m(target) });
   return `<details class="calculation"><summary>How we calculated this</summary>
+ ${summary}
  <p>${why(c, c.strategy)} We assume the same workload and successful outcomes under the original contracts.</p>
- ${rows({ "Recorded bill": m(v.amount), "Lower service charges": m(p.gross), "One-time setup": m(p.fee), "Reduction after setup": m(p.net), "Estimated bill": m(p.bill), "Target after reserve": m(s.budget - s.reserve) })}
- <p>${p.headroom >= 0 ? `An extra cost above ${m(p.headroom)} would put you over target.` : "The estimated bill already exceeds the target."} We test each risk separately. None is a probability.</p>
+ <p>${v.amount > target ? m(v.amount - target) + " reduction needed. " : ""}${p.headroom >= 0 ? `An extra cost above ${m(p.headroom)} would put you over target.` : "The estimated bill already exceeds the target."} We test each risk separately. None is a probability.</p>
+ ${test ? "<p>For slower rollout we take 75% of each workflow’s planned adoption and round down to a whole percentage point.</p>" : ""}
  ${tab(
    ["Test", "Bill", "Against target"],
    Object.entries(p.stress).map(([k, x]) => [
      stresses[k],
-     m(v.amount - x),
+     m(BigInt(v.amount) - BigInt(x)),
      balance(s.budget - s.reserve - v.amount + x, m),
    ]),
    true,
@@ -272,61 +298,65 @@ function explanation(c) {
  <p>Protected calls stay unchanged. An estimated ${n(p.fallbacks)} calls return to the original model if the proposed model cannot handle them. Check quality and duplicate detection with each owner.</p>
  </details>`;
 }
+function contribution(item, test, m) {
+  const net = test?.reductions?.[item.id];
+  if (net == null)
+    return `<strong>${m(item.net)}<small>planned reduction</small></strong>`;
+  const slow = BigInt(net);
+  const reduced = slow === 0n ? "No change" :
+    slow > 0n ? m(slow) + " less" : m(-slow) + " more";
+  const wide = Math.max(m(item.net).length, m(slow).length) > 9;
+  return `<strong class="${wide ? "longMoney" : ""}">${m(item.net)} less <span aria-hidden="true">↗</span><small>${reduced} at 75%</small></strong>`;
+}
 function story(c) {
   const { m, v, plan: p, result: r, settings: s, index, strategy } = c;
   const expanded = r.plans.step;
-  const slow = p.stress["Slower adoption"];
+  const test = rollout(c);
   const worst = p.worstScenario;
   const target = s.budget - s.reserve;
   const required = v.amount - target;
-  const scale = Math.max(1, required, p.net, slow);
   const title =
     v.budget == null && !p.items.length && target === v.amount
       ? "Set a target to evaluate the budget."
       : r.status === "infeasible"
         ? "No eligible plan reaches the target."
         : p.items.length
-          ? `${p.items.length === 1 ? "One change" : p.items.length === 2 ? "Two changes" : n(p.items.length) + " changes"} ${p.headroom < 0 ? "still leave a gap" : "could meet your target"}.`
+          ? p.headroom < 0
+            ? "This plan still leaves a gap."
+            : `${p.items.length === 1 ? "One proposed change" : p.items.length === 2 ? "Two proposed changes" : n(p.items.length) + " proposed changes"}.`
           : p.headroom >= 0
             ? "No changes needed."
             : "No improvement under this goal.";
-  const risk = p.items.length
-    ? `<div class="riskNote"><b>${p.worstHeadroom < 0 ? "What could go wrong?" : "Within the four tests"}</b> ${worst === "Slower adoption" && p.worstHeadroom < 0 ? `At 75% of planned rollout, you’d spend ${m(-p.worstHeadroom)} over target.` : `${stresses[worst]} · ${balance(p.worstHeadroom, m)} against the target.`}</div>`
+  const risk = test && worst !== "Slower adoption"
+    ? `<p><strong>Largest tested risk</strong> · ${stresses[worst]} · ${balance(p.worstHeadroom, m)}</p>`
     : "";
-  const scenario = (label, x) =>
-    `<div class="forecastLine"><div class="row"><span>${label}</span><b>${m(x)}</b></div><svg role="presentation" width="100%" height="14" aria-hidden="true"><rect y="3" height="8" width="100%" fill="#e4e3de"/><rect y="3" height="8" width="${(100 * Math.max(x, 0)) / scale}%" fill="currentColor"/>${required > 0 ? `<line x1="${(100 * required) / scale}%" x2="${(100 * required) / scale}%" y1="0" y2="14" stroke="#161616" stroke-width="3"/>` : ""}</svg></div>`;
   return `<div class="decision">
  <div class="proposed">
  <div class="row"><div class="kicker">${strategyLabel(c)} · Simulation</div><button class="link" id="stress">Compare plans →</button></div>
  <h2>${title}</h2>
  ${r.status === "infeasible" ? `<p>${strategy === "fewest" ? "Closest achievable at these settings. " : ""}Try a different target, setup limit or protected list.</p>` : ""}
+ </div>
+ <section class="estimate" aria-label="Estimated outcome">
+ <div class="kicker">If this period repeated</div>
+ ${test ? line(p, test, target, m) : `<h2>${m(p.bill)} <span>estimated bill</span></h2>
+ <p><strong>${p.headroom === 0 ? "Matches" : m(Math.abs(p.headroom)) + (p.headroom < 0 ? " over" : " below")} the ${m(target)} target</strong>. Includes ${m(p.fee)} setup.</p>
+ <p>Estimated reduction after setup <b>${m(p.net)}</b>.</p>`}
+ ${risk}${explanation(c, test)}
+ </section>
+ <div class="workflows">
  ${
    p.items.length
      ? `<div class="picked">${[...p.items]
          .sort((a, b) => b.net - a.net)
          .map((a) => {
            const w = index.get(a.id);
-           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span><strong>${m(a.net)} <span aria-hidden="true">↗</span><small>reduction</small></strong></button>`;
+           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span>${contribution(a, test, m)}</button>`;
          })
          .join("")}</div>`
      : `<p>Keep the current bill unchanged. ${required > 0 ? "Try comparing other plans." : "Choose Compare plans to see any further reductions."}</p>`
  }
  ${strategy === "fewest" && expanded ? `<p class="suggestion"><b>Another option</b> · ${m(expanded.fee)} setup leaves ${m(expanded.headroom)} to spare with ${expanded.items.length === 1 ? "one change" : n(expanded.items.length) + " changes"}.</p>` : ""}
  </div>
- <section class="estimate" aria-label="Estimated outcome">
- <div class="kicker">If this period repeated</div>
- <h2>${m(p.bill)} <span>estimated bill</span></h2>
- <p><strong>${p.headroom === 0 ? "Matches" : m(Math.abs(p.headroom)) + (p.headroom < 0 ? " over" : " below")} the ${m(target)} target</strong>. Includes ${m(p.fee)} setup.</p>
- ${
-   p.items.length && required > 0
-     ? `<div class="forecast">
- ${scenario("Estimated reduction", p.net)}
- ${scenario("At 75% of planned rollout", slow)}
- <small><i aria-hidden="true"></i> ${m(required)} reduction needed</small></div>`
-     : `<p>Estimated reduction after setup <b>${m(p.net)}</b>.</p>`
- }
- ${risk}${explanation(c)}
- </section>
  <div class="takeAction"><div id="bundle" tabindex="-1" aria-live="polite">Checking local rules…</div>
  ${p.items.length ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}</div></div>`;
 }
@@ -360,6 +390,7 @@ export async function overview(c, root, refresh) {
  ${v.rows.length ? `<a href="#opportunities?row=${c.ref(v.rows[0])}">All workflow decisions →</a>` : ""}</div>`;
   $("editGoal").onclick = () => edit(c, refresh);
   if (p) {
+    bindLine(root.querySelector(".rollout"), c);
     $("stress").onclick = () => compare(c, refresh);
     for (const btn of root.querySelectorAll("[data-proof]"))
       btn.onclick = () => c.evidence(index.get(btn.dataset.proof));

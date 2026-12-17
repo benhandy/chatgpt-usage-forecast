@@ -75,11 +75,31 @@ const out = process.env.SHOTS;
     };
     await p.goto(base + "/inbox");
     await see("main", "$7,288");
+    const boundary = await p.evaluate(async () => {
+      const { currency } = await import("/inbox/common.js");
+      const usd = currency("USD");
+      const bill = BigInt(Number.MAX_SAFE_INTEGER) + 56000000n;
+      return [usd(bill), usd(-bill), usd(1n), usd(0), usd(null)];
+    });
+    assert.deepEqual(boundary, [
+      "$9,007,199,310.740991", "−$9,007,199,310.740991", "$0.000001", "$0", "—",
+    ]);
     await see(".mast", "June 2025");
     await see(".mast", "Closed period");
     await see(".riskNote", "$181");
+    await see('[data-proof="triage"]', "$344 less at 75%");
+    await see('[data-proof="extract"]', "$115 less at 75%");
+    await p.click('[data-proof="triage"]');
+    await see("dialog", "99/100 quality checks passed");
+    await see("dialog", "No critical failures flagged in these pairs.");
+    await p.keyboard.press("Escape");
     await p.click('[data-proof="extract"]');
+    await see("dialog", "Check 1,500 duplicates");
+    assert(!(await p.getByText("99/100 quality checks passed").isVisible()));
+    await p.getByText("Model checks · outside the selected plan").click();
+    await see("dialog", "99/100 quality checks passed");
     await see("dialog", "$160 estimated reduction");
+    await see("dialog", "$115 net reduction after setup");
     await see("dialog", "$245 estimated reduction");
     await p.getByText("Compare prices and assumptions").click();
     await see("dialog", "$245");
@@ -100,6 +120,10 @@ const out = process.env.SHOTS;
     assert.equal(await p.locator("dialog .alternative").count(), 4);
     await see("dialog", "$54.28");
     await see("dialog", "Add Daily digest");
+    const extra = p.locator(".alternative").filter({has: p.locator("#step")});
+    await extra.locator("summary").click();
+    for (const detail of ["ops-growth", "skip 1,200 duplicates", "2,000 protected", "1,000 protected"])
+      assert((await extra.innerText()).includes(detail), detail);
     await press("step");
     await see("main", "$7,164");
     await see("main", "$93");
@@ -163,7 +187,7 @@ const out = process.env.SHOTS;
     // An internally scrollable table can pass a page-width assertion while
     // a sticky description hides every dollar. Hit-test each visible result.
     const readable = async (scope) => {
-      const table = p.locator(scope + " table").first();
+      const table = p.locator(scope + " .scroll table").first();
       assert.equal(await table.locator("tbody tr").count(), 4);
       assert(
         await table.evaluate(
@@ -178,6 +202,12 @@ const out = process.env.SHOTS;
           await cell.evaluate((el) => {
             el.scrollIntoView({ block: "center" });
             const r = el.getBoundingClientRect();
+            // A visible cell can still strand the last digit on another line.
+            const amount = el.firstChild;
+            const range = document.createRange();
+            range.setStart(amount, 0);
+            range.setEnd(amount, amount.textContent.split(" ")[0].length);
+            if (range.getClientRects().length !== 1) return false;
             const front = document.elementFromPoint(
               r.right - 6,
               r.top + r.height / 2,
@@ -193,10 +223,16 @@ const out = process.env.SHOTS;
         );
       }
     };
-    for (const width of [320, 390, 768]) {
+    for (const width of [320, 390, 768, 1024, 1440]) {
       await p.setViewportSize({ width, height: 844 });
       await p.tap(".calculation summary");
       await readable(".calculation");
+      const math = p.locator(".rolloutMath");
+      assert.equal(await math.locator("tbody tr").count(), 9);
+      assert.deepEqual(await math.locator("tbody tr").last().locator("td").allTextContents(), ["$160", "$115"]);
+      assert(await math.evaluate((t) => t.scrollWidth <= t.parentElement.clientWidth + 1));
+      const bills = await math.locator("tbody tr").nth(4).locator("td").allTextContents();
+      assert.deepEqual(bills, ["$7,288", "$7,481"]);
       await p.tap(".calculation summary");
       await p.tap("#stress");
       const first = p.locator(".alternative").first();

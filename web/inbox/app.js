@@ -11,6 +11,7 @@ function fail() {
     'Evidence unavailable or decision expired. Your source may have changed or your session ended. Reopen your file in Data or <a href="/inbox">reload the inbox</a>.';
   el.scrollIntoView({ block: "center" });
 }
+import { rollout } from "./rollout.js";
 import { overview, workspace } from "./plan.js";
 import { ref, useSource } from "./common.js";
 import { bill } from "./bill.js";
@@ -142,7 +143,7 @@ async function init(upload = null) {
   const next = workspace(v);
   next.upload = upload || undefined;
   next.ref = (r) => ref(v, r);
-  next.evidence = (r) => evidence(v, r, next.plan);
+  next.evidence = (r) => evidence(v, r, next.plan, rollout(next));
   next.explore = {};
   await next.load();
   const old = ctx?.upload;

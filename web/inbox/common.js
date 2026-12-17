@@ -4,9 +4,10 @@ export const n = (x) =>
   x == null ? "—" : x.toLocaleString("en-US", { maximumFractionDigits: 6 });
 export function currency(c) {
   return (x) => {
-    if (Number.isSafeInteger(x)) {
-      const a = Math.abs(x),
-        f = a % 1000000;
+    if (Number.isSafeInteger(x) || typeof x === "bigint") {
+      // A loss added to a large bill can exceed the safe range of either input.
+      const a = BigInt(x < 0 ? -x : x),
+        f = a % 1000000n;
       const frac = f
         ? "." +
           String(f)
@@ -16,7 +17,7 @@ export function currency(c) {
       return (
         (x < 0 ? "−" : "") +
         (c === "USD" ? "$" : esc(c) + " ") +
-        Math.floor(a / 1000000).toLocaleString("en-US") +
+        (a / 1000000n).toLocaleString("en-US") +
         frac
       );
     }
@@ -67,7 +68,7 @@ export const rows = (o) =>
 export function quality(r) {
   const q = r.quality;
   return q
-    ? `<p><strong>${q.passed}/${q.count} quality checks passed</strong> on the proposed model vs ${q.base}/${q.count} on the current model. Response time at the 95th percentile ${q.before} → ${q.latency} ms including retries on the original model. ${esc(q.reasons.join(" · "))}</p>`
+    ? `<p><strong>${q.passed}/${q.count} quality checks passed</strong> on the proposed model vs ${q.base}/${q.count} on the current model. ${q.count && !q.reasons.length ? "No critical failures flagged in these pairs. " : ""}Response time at the 95th percentile ${q.before} → ${q.latency} ms including retries on the original model. ${esc(q.reasons.join(" · "))}</p>`
     : "<p>A model switch needs comparable quality checks.</p>";
 }
 export function plans(r, m) {
