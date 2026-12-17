@@ -1,0 +1,82 @@
+"""Check the portfolio against known settlements and a separate row-wise oracle."""
+import copy
+from itertools import product
+from math import comb
+import random
+import unittest
+
+from opportunities.fixtures import demo
+from opportunities.service import book
+from opportunities.portfolio import solve
+
+
+def settings(**edits):
+    return dict(dict(budget=7_300_000_000, reserve=0, ceiling=None, exclude=[]), **edits)
+
+
+def actions(plan):
+    return {p['id']: p['action'] for p in plan['items']}
+
+
+class Harbor(unittest.TestCase):
+    def setUp(self):
+        self.view = book(demo(), '2025-07-01')
+
+    def test_minimal_is_not_the_largest_per_row(self):
+        result = solve(self.view, settings())
+        self.assertEqual((result['combinations'], result['feasible'], result['fits']), (16, 16, 5))
+        self.assertEqual(result['required'], 640_000_000)
+        self.assertEqual(result['status'], 'fit')
+        p = result['plans']['fewest']
+        self.assertEqual(actions(p), {'triage':'route', 'extract':'clean'})
+        self.assertEqual((p['net'],p['fee'],p['bill']), (652_000_000,120_000_000,7_288_000_000))
+        self.assertEqual((p['routed'],p['skipped'],p['fallbacks'],p['protected']), (8000,1500,400,3000))
+        self.assertEqual((p['headroom'],p['breakpoint']), (12_000_000,12_000_001))
+        self.assertEqual((p['worstScenario'], p['worstHeadroom']), ('Slower adoption', -181_000_000))
+        self.assertEqual(p['stress'], {'Slower adoption':459_000_000, 'Two extra days':600_400_000,
+                                       'More fallbacks':556_000_000, 'Double setup':532_000_000})
+        self.assertEqual(result['plans']['alternative']['headroom'], 97_000_000)
+        for key in ['largest','downside']:
+            a = result['plans'][key]
+            self.assertEqual(actions(a), {'triage':'route','digest':'clean','extract':'both'})
+            self.assertEqual((a['bill'],a['net'],a['fee']), (7_079_000_000,861_000_000,240_000_000))
+            self.assertEqual(a['worstHeadroom'], -54_280_000)
+
+    def test_boundaries(self):
+        tight = solve(self.view, settings(ceiling=119_000_000))
+        self.assertEqual((tight['status'],tight['fits']), ('infeasible',0))
+        self.assertEqual(tight['plans']['fewest']['headroom'], -148_000_000)
+        blocked = solve(self.view, settings(exclude=['extract']))
+        self.assertEqual(blocked['plans']['largest']['headroom'], -24_000_000)
+        exact = solve(self.view, settings(reserve=12_000_000))
+        self.assertEqual(exact['plans']['fewest']['headroom'], 0)
+        above = solve(self.view, settings(reserve=12_000_001))
+        self.assertEqual(above['plans']['fewest']['net'], 737_000_000)
+        self.assertEqual(solve(self.view, settings(reserve=8_000_000_000))['status'], 'infeasible')
+        for k in ('fewest', 'downside'):
+            self.assertEqual(solve(self.view, settings(budget=self.view['amount']))['plans'][k]['items'], [])
+
+    def test_ineligible_is_not_infeasible(self):
+        for edit in ({'currency':'GBP'}, {'statement':'0'}, {'statement':None}):
+            data = demo()
+            data['evidence'].update(edit)
+            result = solve(book(data,'2025-07-01'),settings())
+            self.assertEqual(result['status'],'unsupported')
+            self.assertFalse(any(result['plans'].values()))
+        excluded = solve(self.view, settings(exclude=['triage','digest','extract']))
+        self.assertEqual(excluded['status'], 'infeasible')
+        self.assertEqual(excluded['plans']['largest']['bill'], self.view['amount'])
+
+    def test_constraints_are_not_trusted(self):
+        for opts in [settings(extra=True),settings(budget=True),settings(ceiling=0.1),
+                     settings(reserve=-1),settings(budget=2**53),{},settings(exclude='triage'),
+                     settings(exclude=[{}]),settings(exclude=['stale']),settings(exclude=['digest']*2)]:
+            with self.subTest(opts=opts), self.assertRaises(ValueError):
+                solve(self.view, opts)
+
+    def test_reordering_does_not_mutate_or_change_selection(self):
+        original = copy.deepcopy(self.view)
+        out = solve(self.view, settings())
+        self.assertEqual(original, self.view)
+        original['rows'].reverse()
+        self.assertEqual(out, solve(original,settings()))
