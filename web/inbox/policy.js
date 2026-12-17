@@ -20,13 +20,15 @@ export function handoff(r) {
     return "Claude Enterprise on usage pricing or eligible seats with usage credits can pool monthly group budgets. An owner or role with Billing management can check Organization settings → Usage. Individual limits still apply. Group coverage extends beyond this task.";
   return "";
 }
-function context(r, selected, m) {
+function context(r, selected, m, test) {
   if (!r.pick) return "";
   const picked = selected?.items.find((item) => item.id === r.id);
   const line = (a) =>
     `${action[a.action]} · ${m(a.net)} estimated reduction after ${m(a.fee)} setup.`;
   const separate = picked?.action !== r.pick.action;
+  const net = picked ? test?.reductions?.[r.id] : null;
   return `<p class="scopeNote"><strong>Selected plan</strong> · ${picked ? line(picked) : selected ? "This workflow stays unchanged." : "No plan available."}
+    ${net == null ? "" : `<br><strong>75% of planned rollout</strong> · ${m(BigInt(net))} net reduction after setup.`}
     ${separate ? `<br><strong>Evaluated alone</strong> · ${line(r.pick)} The standalone decision maximizes this workflow’s reduction without your plan limits.` : ""}</p>`;
 }
 function proposal(r, m) {
@@ -53,7 +55,7 @@ function checks(r, selected, q) {
     ? model
     : `<details><summary>Model checks · outside the selected plan</summary>${model}</details>`);
 }
-export function evidence(v, r, selected) {
+export function evidence(v, r, selected, test) {
   const m = currency(v.currency),
     t = r.assumptions,
     q = r.quality,
@@ -61,7 +63,7 @@ export function evidence(v, r, selected) {
   modal(
     "Workflow evidence",
     `<div class="kicker">${when(v)}</div><h3>${label(r)} · ${esc(r.attribution)}</h3>
- ${r.pick ? context(r, selected, m) : proposal(r, m)}
+ ${r.pick ? context(r, selected, m, test) : proposal(r, m)}
  ${checks(r, selected, q)}
  ${location.hash.startsWith("#usage") ? `<a href="#opportunities?row=${ref(v, r)}">Inspect decision →</a>` : ""}
  <p>${esc([r.provider, r.product, r.model || "Unknown model", r.team || "No team", r.owner || "No owner"].join(" · "))}</p>

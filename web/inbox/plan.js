@@ -298,6 +298,16 @@ function explanation(c, test) {
  <p>Protected calls stay unchanged. An estimated ${n(p.fallbacks)} calls return to the original model if the proposed model cannot handle them. Check quality and duplicate detection with each owner.</p>
  </details>`;
 }
+function contribution(item, test, m) {
+  const net = test?.reductions?.[item.id];
+  if (net == null)
+    return `<strong>${m(item.net)}<small>planned reduction</small></strong>`;
+  const slow = BigInt(net);
+  const reduced = slow === 0n ? "No change" :
+    slow > 0n ? m(slow) + " less" : m(-slow) + " more";
+  const wide = Math.max(m(item.net).length, m(slow).length) > 9;
+  return `<strong class="${wide ? "longMoney" : ""}">${m(item.net)} less <span aria-hidden="true">↗</span><small>${reduced} at 75%</small></strong>`;
+}
 function story(c) {
   const { m, v, plan: p, result: r, settings: s, index, strategy } = c;
   const expanded = r.plans.step;
@@ -340,7 +350,7 @@ function story(c) {
          .sort((a, b) => b.net - a.net)
          .map((a) => {
            const w = index.get(a.id);
-           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span><strong class="${m(a.net).length > 10 ? "longMoney" : ""}">${m(a.net)} <span aria-hidden="true">↗</span><small>planned reduction</small></strong></button>`;
+           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span>${contribution(a, test, m)}</button>`;
          })
          .join("")}</div>`
      : `<p>Keep the current bill unchanged. ${required > 0 ? "Try comparing other plans." : "Choose Compare plans to see any further reductions."}</p>`
