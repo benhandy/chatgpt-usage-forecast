@@ -117,7 +117,7 @@ def records(reader, width):
     for number, row in enumerate(reader, 1):
         require(number <= MAX_ROWS, ROWS)
         require(reader.line_num == number + 1 and len(row) == width,
-                f'Row {number}. Each row needs the same columns as the header. {CSV}')
+                f'Row {number} (line {number + 1} including the header). Each row needs the same columns as the header. {CSV}')
         yield row
 
 
@@ -169,7 +169,7 @@ def credits(labels, rows, today):
             decimal(value, 'Daily credits')  # Bound size before the engine parses a Fraction.
             samples.append((closed(day, today), value))
         except Invalid as error:
-            raise Invalid(f'Row {number}. {error}') from None
+            raise Invalid(f'Row {number} (line {number + 1} including the header). {error}') from None
     require(samples, ROWS)
     start, end = min(samples)[0], max(samples)[0]
     try:
@@ -199,7 +199,7 @@ def charges(columns, rows, today, budget):
             key = (day, name, amount)
             require(key not in seen, 'Duplicate charge. Verify identical rows or combine confirmed charges.')
         except Invalid as error:
-            raise Invalid(f'Row {number}. {error}') from None
+            raise Invalid(f'Row {number} (line {number + 1} including the header). {error}') from None
         seen.add(key)
         dates.add(day)
         providers[name] = providers.get(name, 0) + amount

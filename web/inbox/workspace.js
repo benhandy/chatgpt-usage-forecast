@@ -79,6 +79,7 @@ function reading(v) {
   const note = credits ? "One total per completed UTC day. Credits are usage units."
     : (partial ? "Days without records are unknown. No zeroes were added."
         : v.kind === "charges" ? "Check the supplied charges against your statement."
+        : delta == null ? "This total is based on your entry. No budget was supplied."
         : "This uses the figures you entered. A budget difference does not prove savings.");
   return {
     title: `<span class="amount${figure.length > 18 ? " long" : figure.length > 9 ? " wide" : ""}">${figure}</span> <span class="unit">${caption}</span>`,
@@ -403,13 +404,17 @@ export function createDesk({ init, hasBill, restore, release }) {
       const open = $("useFile");
       open.onclick = async () => {
         open.disabled = true;
+        open.textContent = "Opening analysis…";
         try {
           // The active source now owns the token. Cancelled opens must retire it.
           previewToken = null;
           await init(v.upload, () => open.isConnected, v.deadline);
         } catch {
           releaseToken(v.upload);
-          if (open.isConnected) showError("The preview expired or could not open. Choose the file again.");
+          if (open.isConnected) {
+            open.textContent = "Preview unavailable";
+            showError("The preview expired or could not open. Choose the file again.");
+          }
         }
       };
       return;

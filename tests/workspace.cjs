@@ -127,6 +127,7 @@ const tied = sparse.replace("440", "400");
     await press("change");
     await choose(sparse.replace("400,USD", "400,CAD"));
     await p.waitForSelector("#hint:focus");
+    assert.match(await p.innerText("#hint"), /Row 2 .*line 3 including the header/);
     await p.keyboard.press("Tab");
     assert(await p.isVisible("#choose:focus"));
     await press("resume");

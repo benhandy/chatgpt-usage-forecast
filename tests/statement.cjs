@@ -153,6 +153,7 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     await p.emulateMedia({ media: "screen", reducedMotion: "no-preference" });
     assert.deepEqual(errors, []);
     p.off("request", unexpected);
+    assert.match(await p.innerText("#planPreview"), /Review full plan/);
     await p.click("#planPreview");
     await p.waitForSelector("#planApprove");
     await facts(p.locator("dialog[open]"), "$652", "$12", "8,000", "1,500");
