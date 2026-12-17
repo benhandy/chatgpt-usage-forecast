@@ -14,3 +14,29 @@ class Replay(unittest.TestCase):
                 self.assertEqual(value, 28000 if '-05-' in day['date'] else
                                  48000 if day['date'] <= '2025-06-20' else 25500)
             self.assertEqual(len({r['ref'] for r in records(src)}), 14*through)
+
+from decisions.analysis import summarize, validate
+
+
+class Economics(unittest.TestCase):
+    def test_bridge(self):
+        m = summarize(validate(fixture()))
+        self.assertEqual((m['spend'], m['unit'], m['oldUnit']), (960000, 1200, 1400))
+        self.assertEqual((m['growth'], m['unitChange']), (7143, -1429))
+        self.assertEqual((m['volume'], m['efficiency']), (560000, -160000))
+
+    def test_missing_and_empty(self):
+        self.assertNotIn('unit', summarize(fixture('Incomplete')))
+        src = fixture()
+        for d in src['days']:
+            d['successes'] = 0
+        self.assertNotIn('unit', summarize(src))
+
+    def test_invalid_and_perturbed_records(self):
+        src = fixture()
+        src['days'][-1]['rates'][0] = 9
+        self.assertEqual(summarize(validate(src))['spend'], 962400)
+        for x in [True, -1, 0.5, None, '8', 10**50]:
+            src['days'][-1]['rates'][0] = x
+            with self.assertRaisesRegex(ValueError, 'Row 40'):
+                validate(src)
