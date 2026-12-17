@@ -182,6 +182,8 @@ class Review(unittest.TestCase):
         m = summarize(src)
         r = review(plan, src, m, 1)
         self.assertEqual((m['spend'], r['planned'], r['drift']), (1138500, 1128000, 10500))
+        self.assertEqual(r['driver'], dict(id='answer', workload='Customer replies', amount=10500))
+        self.assertEqual(r['safe'], 20500)
         self.assertEqual(r['observed']['answer']-r['expected']['answer'], 10500)
         model = search(src, m, 'June', {})
         self.assertEqual((model['safe'], model['normal'], model['best']['gap']), (20500, 1215000, 15000))

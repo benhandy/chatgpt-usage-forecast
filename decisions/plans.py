@@ -39,6 +39,11 @@ def review(plan, source, metrics, stage):
         for k, v in profile['byId'].items():
             planned[k] += v
     history = [event for event in plan['history'] if event['stage'] <= stage]
-    return dict(plan, history=history, next=STATES[history[-1]['status']],
+    drift = {k: actual[k]-planned[k] for k in actual}
+    largest = max(drift, key=lambda k: abs(drift[k]))
+    lead = next(group for group in COHORTS if group[0] == largest)
+    safe = max(0, (plan['cfg']['goal']-metrics['spend'])//(30-end)) if end < 30 else None
+    return dict(plan, safe=safe, driver=dict(id=largest, workload=lead[-2], amount=drift[largest]),
+                history=history, next=STATES[history[-1]['status']],
                 planned=plan['path'][end-1], drift=metrics['spend']-plan['path'][end-1],
                 observed=actual, expected=planned, toBaseline=plan['baseline']-metrics['spend'])
