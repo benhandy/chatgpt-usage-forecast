@@ -10,7 +10,8 @@ import sqlite3
 import time
 
 from opportunities import service as inbox
-from opportunities.upload import PreflightError, Uploads
+from opportunities.upload import Expired, PreflightError, Uploads
+from opportunities.intake import analyze
 from lab.service import query as stress_query
 from decisions.service import handle as replay
 from ledger import read_ledger
@@ -40,11 +41,12 @@ LAB["/home"] = ("home/index.html", "text/html")
 LAB["/home/home.css"] = ("home/home.css", "text/css")
 LAB["/home/fold.js"] = ("home/fold.js", "text/javascript")
 LAB["/home/fold.svg"] = ("home/fold.svg", "image/svg+xml")
+LAB["/charges.csv"] = ("inbox/charges.csv", "text/csv")
 for route in ("/workspace", "/inbox", "/demo"):
     LAB[route] = ("inbox/index.html", "text/html")
-for module in ("app", "common", "views", "policy", "risk", "plan", "compare", "bill", "report", "importer", "guide", "rollout"):
+for module in ("app", "common", "views", "policy", "risk", "plan", "compare", "bill", "report", "importer", "guide", "rollout", "workspace"):
     LAB[f"/inbox/{module}.js"] = (f"inbox/{module}.js", "text/javascript")
-for style in ("main", "risk", "plan", "invoice"):
+for style in ("main", "risk", "plan", "invoice", "workspace"):
     LAB[f"/inbox/{style}.css"] = (f"inbox/{style}.css", "text/css")
 ASSETS.update(LAB)
 
@@ -111,6 +113,8 @@ class Dashboard(HTTPServer):
     next_refresh = None
 
     def service_actions(self):
+        if hasattr(self, "uploads"):
+            self.uploads.expire()
         if self.next_refresh and time.monotonic() >= self.next_refresh:
             try:
                 self.refresh()
@@ -192,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({}, 403)
         try:
             size = int(self.headers.get("Content-Length", "-1"))
-            opportunity = self.path in ("/opportunities", "/example-data")
+            opportunity = self.path in ("/opportunities", "/example-data", "/intake")
             limit = 24_000_000 if opportunity and server.args.demo else 2_000_000
             if not 0 < size <= limit:
                 return self.reply({}, 413)
@@ -203,6 +207,8 @@ class Handler(BaseHTTPRequestHandler):
             if opportunity:
                 if not server.args.demo or not server.db_path:
                     return self.reply({}, 404)
+                if self.path == "/intake":
+                    return self.reply(analyze(data))
                 file = None if self.path == "/example-data" else getattr(server.args, 'opportunities', None)
                 if not hasattr(server, 'uploads'):
                     server.uploads = Uploads()
@@ -222,6 +228,8 @@ class Handler(BaseHTTPRequestHandler):
                             server.compressed = cached
                         return self.reply(cached[1], compressed=True)
                     return self.reply(result)
+                except Expired:
+                    return self.reply({"expired": True}, 400)
                 except PreflightError as exc:
                     return self.reply({"error": "File rejected.", "hint": exc.hint}, 400)
                 except (KeyError, ValueError, TypeError, UnicodeError, AttributeError, IndexError,
@@ -279,6 +287,8 @@ class Handler(BaseHTTPRequestHandler):
                 model.update(audit=server.status, **server.extras)
             self.reply(model)
         except ERRORS as err:
+            if self.path in ("/opportunities", "/example-data", "/intake"):
+                return self.reply({"error": "Invalid local request."}, 400)
             msg = str(err) if isinstance(err, ValueError) and not isinstance(err, UnicodeError) else "Check source files and input format."
             self.reply({"error": msg}, 400)
 

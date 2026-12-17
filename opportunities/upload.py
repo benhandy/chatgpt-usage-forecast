@@ -7,6 +7,10 @@ from evidence.ingest import check
 from .import_feedback import PreflightError, hint
 
 
+class Expired(ValueError):
+    """The token no longer resolves to a validated source."""
+
+
 class Uploads:
     # The inbox opens a validated preview with list, then overview. Keep these
     # stages separate so a cancelled preview or failed solve cannot evict a
@@ -20,7 +24,7 @@ class Uploads:
         self.active = OrderedDict()
         self.pools = (self.pending, self.opening, self.active)
 
-    def _expire(self):
+    def expire(self):
         from .service import snapshot
         cutoff = monotonic() - self.LIFETIME
         for pool in self.pools:
@@ -32,15 +36,17 @@ class Uploads:
     def _store(self, pool, token, entry):
         pool[token] = entry
         if len(pool) > self.CAPACITY:
+            from .service import snapshot
             pool.popitem(last=False)
+            snapshot.cache_clear()
 
     def read(self, token):
         check(isinstance(token, str))
-        self._expire()
+        self.expire()
         for pool in self.pools:
             if token in pool:
                 return pool[token][1]
-        raise ValueError('Import expired.')
+        raise Expired('Import expired.')
 
     def used(self, token, op):
         """Advance only after successful dispatch, retaining the preflight time."""
@@ -63,7 +69,7 @@ class Uploads:
             raise PreflightError('Save the JSON document as UTF-8 and try again.') from None
         if len(content) > 16_000_000:
             raise PreflightError('The file exceeds 16 MB. Use at most 16,000,000 bytes.')
-        self._expire()
+        self.expire()
         try:
             v = snapshot(content, utc().date().isoformat(), False)
             dispatch(None, {'op':'list'}, v)
