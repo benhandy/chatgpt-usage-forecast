@@ -273,7 +273,11 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
       if (op === "archive") return route.fulfill({ json: { saved: null } });
       if (op === "overview")
         return route.fulfill({
-          json: { plans: { fewest: null }, status: "limited" },
+          json: {
+            plans: { fewest: null },
+            status: "limited",
+            initial: { status: "none", conflicts: [], history: [] },
+          },
         });
       if (op === "show" || op === "choice")
         return route.fulfill({
@@ -288,6 +292,8 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
       return route.abort();
     });
     await p.reload();
+    await see("Search limit reached");
+    assert.equal(await p.locator("#planPreview, #startGuide").count(), 0);
     await click("Brief & export ↗");
     assert.ok((await snap("Save CSV")).includes("'=SUM(1,1)"));
     await p.keyboard.press("Escape");

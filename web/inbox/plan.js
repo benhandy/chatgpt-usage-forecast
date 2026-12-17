@@ -121,8 +121,9 @@ function edit(c, refresh) {
         refresh("editGoal");
       }
     } catch {
-      $("limitProblem").textContent =
-        "Unable to price these settings. Check the amounts or reload your evidence.";
+      if (btn.isConnected)
+        $("limitProblem").textContent =
+          "Unable to price these settings. Check the amounts or reload your evidence.";
     } finally {
       btn.disabled = false;
     }
@@ -363,8 +364,14 @@ export async function overview(c, root, refresh) {
     for (const btn of root.querySelectorAll("[data-proof]"))
       btn.onclick = () => c.evidence(index.get(btn.dataset.proof));
   }
-  const el = $("bundle"),
-    st = r.initial || (await c.request("bundle-state"));
-  delete r.initial;
-  if (el.isConnected) state(c, el, st, refresh);
+  const el = $("bundle");
+  try {
+    const st = r.initial || (await c.request("bundle-state"));
+    delete r.initial;
+    if (el.isConnected) state(c, el, st, refresh);
+  } catch {
+    if (el.isConnected)
+      el.textContent =
+        "Saved decisions unavailable. Reopen the source in Data to check for conflicts before approving.";
+  }
 }

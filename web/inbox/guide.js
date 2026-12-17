@@ -46,7 +46,7 @@ export function guide(c, page, refresh) {
     ],
     [
       "Did it work?",
-      "Compare the selected workflows with the whole invoice. Try Lower demand. Would a smaller bill prove the change caused it?",
+      "Compare expected and billed costs for the selected workflows. Check what the rest of the original workspace cost. Try Lower demand. Would a smaller bill prove the change caused it?",
       "follow",
       "Finish",
     ],
