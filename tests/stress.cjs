@@ -129,6 +129,8 @@ const { chromium } = require("playwright"),
     );
     for (const k of Object.keys(cli)) assert.deepEqual(data[k], cli[k], k);
     await view("replay");
+    await p.click("main details summary");
+    await p.click("main details summary");
     await p.click("#end");
     await p.focus("#scrub");
     await p.keyboard.press("ArrowLeft");
@@ -256,7 +258,9 @@ const { chromium } = require("playwright"),
     await p.selectOption("#unit", { index: 1 });
     await p.selectOption("#unit", { index: 0 });
     for (const x of await p.locator("#details summary").all()) await x.click();
-    for (const a of await p.locator(".studyLinks a").all()) {
+    for (const a of await p
+      .locator(".studyLinks a, #details tbody a[href^='#case']")
+      .all()) {
       await a.click();
       await p.waitForSelector("#scrub");
       const c = (await download("#export")).case;
@@ -267,6 +271,11 @@ const { chromium } = require("playwright"),
       assert.equal(c.paths.none.horizon - c.paths.engine.horizon, row.benefit);
       assert.equal(c.paths.engine.horizon - c.alternatives[c.best], row.regret);
       assert.equal(c.timing[3], row.delay["3"]);
+      if (c.seed === 73120 && c.month === 12) {
+        await price(() => p.click('[data-lag="3"]'));
+        await p.waitForTimeout(125);
+        await p.screenshot({ path: out + "/waiting.png", fullPage: true });
+      }
       await p.goBack();
       await p.waitForSelector("#horizon");
     }
