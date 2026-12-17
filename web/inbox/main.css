@@ -370,7 +370,7 @@ blockquote {
   }
 }
 @media print {
-  body > :not(dialog) {
+  body:has(dialog[open]) > :not(dialog) {
     display: none !important;
   }
   dialog[open] {

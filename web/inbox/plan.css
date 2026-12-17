@@ -606,3 +606,30 @@ dialog:has(.alternatives) {
 :is(.alternative, .calculation) .reflow td:not(:first-child) {
   overflow-wrap: normal;
 }
+
+/* A direct print has no hover state. Preserve both priced outcomes on paper. */
+@media print {
+  body:has(.decision) :is(.takeAction, .mastActions, nav, .budgetAxis, .axisLabels span, footer, .closing, .skip, header .inline, #stress) {
+    display: none;
+  }
+  .estimate {
+    break-inside: avoid;
+  }
+  .readout > div {
+    visibility: visible !important;
+    grid-area: auto;
+  }
+  .budgetScale {
+    margin: 10px 0;
+  }
+  .axisLabels {
+    display: block;
+  }
+  .choices button {
+    border: 0;
+  }
+  .picked {
+    max-height: none;
+    overflow: visible;
+  }
+}

@@ -1,6 +1,7 @@
 import { $, esc, tab, modal, save } from "/decisions/ui.js";
 import { action, label, n, period, when } from "./common.js";
 import { strategyLabel, stresses } from "./compare.js";
+import { rollout } from "./rollout.js";
 import { invoiceIssue, variance } from "./bill.js";
 const csvCell = (x) => {
   const s = String(x ?? "");
@@ -53,6 +54,7 @@ function simulation(c, context) {
     <p>${c.result.status === "limited" ? "The search limit prevented a complete comparison. Narrow the list of workflows before planning." : "No estimate is available. Check the statement, dates, currency and contract prices."}</p>${settings}`;
   if (!p.items.length)
     return `<h3>${title}${context} · No changes</h3><p>Spending would stay at ${m(p.bill)}. ${p.headroom < 0 ? "Review the spending target or limits." : "The plan meets the target without changing any workflows."}</p>${settings}`;
+  const slow = rollout(c);
   const risk =
     p.worstHeadroom === 0
       ? "exactly on target"
@@ -74,7 +76,8 @@ function simulation(c, context) {
         ]),
     )}
     ${p.items.length > 4 ? "<small>First four shown. Totals cover all " + n(p.items.length) + " workflows.</small>" : ""}
-    <p><strong>Largest tested risk</strong> · ${esc(stresses[p.worstScenario] || p.worstScenario)}. Spending would be ${risk}.</p>
+    ${slow ? `<p><strong>75% of planned rollout</strong> · ${m(slow.bill)} including ${m(slow.fee)} setup. ${slow.headroom === 0n ? "On target." : m(slow.headroom < 0 ? -slow.headroom : slow.headroom) + (slow.headroom < 0 ? " over target." : " under target.")}</p>` : ""}
+    ${!slow || p.worstScenario !== "Slower adoption" ? `<p><strong>Largest tested risk</strong> · ${esc(stresses[p.worstScenario] || p.worstScenario)}. Spending would be ${risk}.</p>` : ""}
     ${settings}`;
 }
 
