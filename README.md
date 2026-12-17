@@ -8,8 +8,6 @@
 
 Built for admins of credit-based ChatGPT Enterprise workspaces. Give the tool your billing cycle, included credits, overage price, and daily usage. Explore a local dashboard or generate a Markdown or JSON report with an optional exit signal for a private scheduler. Python 3.10+ and its standard library are all you need. GitHub Actions runs the test suite on Python 3.10 through 3.15 for each push and pull request.
 
-![Fictional April example. The cycle-to-date and typical recent pace forecasts start at 5,600 credits on April 14. The typical recent pace crosses the 12,000-credit allowance on April 27.](docs/demo-forecast.png)
-
 ## Open the local dashboard
 
 From the repository root, run the following command with Python 3.10 or later.
@@ -27,8 +25,9 @@ Open [the dashboard on this computer](http://127.0.0.1:8765/). On Windows use `p
 1. **Read the conflict.** On the morning of April 15, the cycle average of 400 credits/day predicts no overage. The latest seven days average 520/day and project $115.20. Select another baseline to compare. The original CLI signal still considers all four scenarios under **Show math & assumptions**.
 2. **Choose a start.** A target of 400/day starting April 15 fits exactly. Select **Try latest start**. If essential work needs at least 360/day, April 19 is the last feasible date. Four days at 520 and twelve at 360 consume the remaining 6,400 credits. The first day above allowance at unchanged pace is April 27.
 3. **Test delay.** Focus the date slider and press Right once. Starting April 20 at 360/day leaves $9.60 in projected overage. Move to April 22 and the safe maximum falls to 306.66/day, below the minimum. The waiting table holds the selected target constant. Its safe column separately computes the maximum affordable pace for each date.
-4. **Check the evidence.** Open **Usage drivers** for the two completed weeks, including team offsets and unallocated usage. Open **Daily values** on Overview for exact cumulative totals. Reset and open **Budget brief** to copy or download a recommendation. The app sends nothing.
-5. **Check the outcome.** With the reset plan, choose **Save plan**, then **Plan tracking** → **Load plan JSON** and replay the loaded plan a week later. You can also try the current plan directly. The second fictional snapshot is 150 credits above plan through April 21. The revised safe pace is 383.33/day. The **Backtest** tab uses a separate completed fictional cycle.
+4. **Check the evidence.** Pin plan A, adjust the target, compare plans and choose one to assign a review date. Open **Usage** for the two completed weeks, including team offsets and unallocated usage. Open **Daily values** on Overview for exact cumulative totals. Reset and open **Weekly brief** to copy or download a recommendation. The app sends nothing.
+5. **Check the outcome.** With the reset plan, choose **Save plan**, then **Plans** → **Load plan JSON** and replay the loaded plan a week later. You can also try the current plan directly. The second fictional snapshot is 150 credits above plan through April 21. The revised safe pace is 383.33/day. The **Backtest** tab uses a separate completed fictional cycle.
+6. **Review the exceptions.** In **Usage**, expand April 14 to see the contribution by department. Open **Owners** to preview the Engineering review and try its local actions. In **Invoices** find an $8 mismatch, an unmatched $3.50 line and a duplicate. The example has insufficient evidence to verify savings.
 
 ### Use your own data privately
 
@@ -47,11 +46,11 @@ python3 dashboard.py --csv examples/daily-credits.csv --plan examples/plan.json 
 - **Follow-up.** The downloaded JSON includes original usage history, dates, assumptions, baseline and dated targets. Reopen it against a refreshed source to compare newly completed days. Terms and historical totals must match. Use only snapshots from the same workspace. The app checks consistency, but cannot authenticate a file or distinguish two workspaces with identical history and terms. The revised finish assumes the original targets for the remaining days. Differences are estimates, never proof of savings.
 - **Data handling.** Use a trusted personal machine. The server binds only to 127.0.0.1 and has no user authentication. Other local processes may access it. Never expose it through a tunnel or public proxy. Files, downloads, copied briefs and screenshots may reveal sensitive billing information. Store them privately. The read-only API is the only mode that contacts a provider. It has been tested with simulated responses only.
 
-### Extension points
+### Scheduled refresh, owners and invoices
 
-The existing CSV and API adapters feed `forecast.read_usage`. Each source supplies a single stream of complete UTC day totals. The CLI and planner share validation, exact arithmetic and forecast scenarios. Browser calculations only lay out the chart and format results.
+Read the [operating and migration guide](docs/operations.md) for local sync, optional foreground scheduling, dated department budgets, anomaly thresholds, weekly Markdown briefs, provider schemas, evidence requirements, failure recovery and rollback. The dashboard writes private SQLite state below `private/forecast/`. Scheduled refresh is opt-in. The outbox only previews messages locally.
 
-Future work should verify provider permissions, units, pagination and correction policies with approved test accounts. Keep native currency, token and credit ledgers separate until contract-specific pricing and invoice reconciliation are tested. Add an explicit owner directory and opt-in routing with alert deduplication before sending notifications. Multi-provider aggregation, automatic routing, billing controls and invoice reconciliation are outside this release.
+ChatGPT workspace API access has been checked against documentation and mocked responses. The four additional provider adapters read local files. They have been tested on synthetic data only.
 
 ## Design choices
 
