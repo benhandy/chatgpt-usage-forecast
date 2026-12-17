@@ -7,7 +7,7 @@
   <link rel="icon" href="/mark.svg">
   <link rel="preload" as="font" href="/inter.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/home/home.css">
-  <script defer src="/home/fold.js"></script>
+  <script type="module" src="/home/vitrine.js"></script>
 </head>
 <body>
   <a href="#intro" class="skip">Skip to content</a>
@@ -29,11 +29,16 @@
           <a href="#example">See an example <span aria-hidden="true">↓</span></a>
         </div>
       </div>
-      <button id="art" type="button" disabled>
-        <img src="/home/fold.svg" alt="An engraved sheet of fine ink lines folds back over itself.">
-        <canvas aria-hidden="true" hidden></canvas>
-        <span class="cue" aria-hidden="true">Unfold</span>
-      </button>
+      <figure id="art">
+        <img class="interior" src="/home/interior.webp" alt="An ink engraving of an empty, three-panel glass case." draggable="false">
+        <img class="emblem" src="/mark.svg" alt="" draggable="false" hidden>
+        <img class="glass" src="/home/glass.webp" alt="" draggable="false">
+        <button id="explore" type="button" aria-pressed="false"
+                aria-describedby="controls" hidden>
+          <span class="cue">Hover over the glass</span>
+        </button>
+        <span id="controls" hidden>Glass case. Press Enter or Space to reveal or hide the three circles. Use the arrow keys to move it. Escape to dismiss.</span>
+      </figure>
     </section>
     <section id="example" tabindex="-1" aria-labelledby="question">
       <div><p class="label">Fictional example</p><h2 id="question">Why pay more<br>to use less?</h2></div>
