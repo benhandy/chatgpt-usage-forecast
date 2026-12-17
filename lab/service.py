@@ -39,7 +39,9 @@ def diagnostics(rows, policy='Incumbent'):
         low=min(comparable,key=lambda r:r['benefit'],default=None)
         totals.append(dict(company=i, n=len(cases), covered=len(comparable),
             losses=sum(r['benefit']<0 for r in comparable),
-            delayHelps=sum(r['delay']['3']<0 for r in comparable),
+            delayHelps=sum(r['delay']['1']<0 for r in comparable),
+            wait=ref(min(comparable,key=lambda r:r['delay']['1'])) if any(
+                r['delay']['1']<0 for r in comparable) else None,
             affected=sum(r['paths'][policy]['restricted']>0 for r in cases),
             benefit=sum(r['paths']['None']['cost']-r['paths'][policy]['cost'] for r in cases),
             reduced=sum(r['reduced'] for r in cases), lowest=ref(low) if low else None))

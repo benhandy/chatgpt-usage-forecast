@@ -116,7 +116,7 @@ export function display(r, request, annual) {
     timeline(r);
     const diff = r.paths.mine.horizon - r.alternatives[r.choice];
     $("delta").innerHTML =
-      `<h2>${money(diff, true)}</h2><p>${show(r.executed)} · ${r.optimize ? "Re-optimized" : "Fixed plan"} · ${scope}</p>`;
+      `<h2>${money(diff, true)}</h2><p>${show(r.executed)} · ${r.optimize ? "Re-optimized" : "Fixed plan"} · ${scope} · ${r.paths.mine.start ? "Starts day " + r.paths.mine.start : r.executed === "hold" ? "No activation" : "Expired without fee"}</p>`;
     $("days").textContent = r.delay;
     $("delay").value = r.delay;
     $("context").textContent = describe(r);

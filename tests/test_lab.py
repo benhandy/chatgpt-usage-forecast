@@ -378,3 +378,13 @@ class Breakdowns(unittest.TestCase):
             p=rows[e['ref'][2]-1]['paths']
             self.assertEqual(e['difference'],p['Incumbent']['cost']-p['Confirmation']['cost'])
         self.assertIsNone(diagnostics([])['amounts']['harm'])
+
+    def test_one_day_link_preserves_signed_delta(self):
+        from lab.experiment import year
+        from lab.service import diagnostics
+        rows=year(3,[0])
+        rows[4]['delay']['1']=-999999
+        rows[4]['covered']=True
+        d=diagnostics(rows)['companies'][0]
+        self.assertEqual(d['wait'], [3,0,5])
+        self.assertGreaterEqual(d['delayHelps'],1)

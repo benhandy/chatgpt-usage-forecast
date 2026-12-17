@@ -68,7 +68,7 @@ export function study(run, annual) {
      "Exposure reduced",
      "Guarded months",
      "Harm / scored",
-     "3d wait helped",
+     "1d wait helped",
      "",
    ],
    d.companies.map((t) => [
@@ -78,11 +78,11 @@ export function study(run, annual) {
      money(t.reduced),
      t.affected,
      t.losses + " / " + t.covered,
-     t.delayHelps,
+     t.wait ? `<a href="${url(t.wait)}">${t.delayHelps} · Best wait ↗</a>` : 0,
      t.lowest ? `<a href="${url(t.lowest)}">Lowest benefit ↗</a>` : "—",
    ]),
  )}
- <p>Dollar columns compare complete policy histories. Guarded months had a restricted action at least once. Harm and wait counts use isolated decisions. A cheaper three-day delay can reflect an expired action.</p>
+ <p>Dollar columns compare complete policy histories. Guarded months had a restricted action at least once. Harm and wait counts use isolated decisions. A one-day wait can change rollout slippage or skip the fee if the window expires. Choose 1d in the replay to see the difference.</p>
  <hr><h2>Is confirmation worth the wait?</h2>
  <p>Confirmation made ${count(c.changes)} decisions to act versus ${count(p.changes)} for the incumbent. It won ${run.paired.filter((x) => x.Confirmation > x.Incumbent).length} of ${run.paired.length} years. These are the largest monthly differences in each direction, excluding pooled contracts with different opening balances.</p>
  <div class="inline studyLinks">${d.examples.map(({ ref, difference: v }) => `<a class="button" href="${url(ref)}">${annual.companies[ref[1]]} · ${months[ref[2] - 1]} · Confirmation cost ${money(Math.abs(v))} ${v > 0 ? "less" : "more"} ↗</a>`).join("")}</div>
