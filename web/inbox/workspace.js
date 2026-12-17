@@ -272,8 +272,8 @@ export function createDesk({ init, hasBill, restore, release }) {
     page(active() ? "Change your source" : "What did you spend?",
       `<input id="file" type="file" hidden accept=".csv,.json,text/csv,application/json">
        <div id="progress" role="status"></div>${hint}
-       <button id="choose" class="pick"><span><span id="pickLabel">Choose a file</span><small>Charges or credits (CSV) · Details (JSON)</small></span><span aria-hidden="true">↑</span></button>
-       <button id="manual" class="pick"><span>Enter a total<small>Check a budget or split costs by provider</small></span><span aria-hidden="true">→</span></button>
+       <button id="choose" class="pick" tabindex="0"><span><span id="pickLabel">Choose a file</span><small>Charges or credits (CSV) · Details (JSON)</small></span><span aria-hidden="true">↑</span></button>
+       <button id="manual" class="pick" tabindex="0"><span>Enter a total<small>Check a budget or split costs by provider</small></span><span aria-hidden="true">→</span></button>
        <div class="formats"><a href="/charges.csv" download>CSV template ↓</a>
        <details><summary>Supported files</summary>
         <p>UTF-8, up to 16 MB. Use completed UTC days.</p>
