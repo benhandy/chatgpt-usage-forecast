@@ -2,7 +2,7 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const root = "http://127.0.0.1:8765/";
+const root = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765) + "/";
 const dir = process.env.SHOTS;
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
