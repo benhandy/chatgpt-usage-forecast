@@ -18,3 +18,4 @@ __pycache__/
 !examples/follow-up.csv
 !examples/budgets.json
 !examples/statement.json
+!examples/prior.csv

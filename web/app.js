@@ -36,14 +36,17 @@ function table(headers, rows) {
   return `<div class="scroll" tabindex="0"><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => "<tr>" + row.map((x) => `<td>${esc(x)}</td>`).join("") + "</tr>").join("")}</tbody></table></div>`;
 }
 const pages = {
-  overview: "Credit outlook",
+  overview: "Credit forecast",
+  owners: "Department review",
+  ledger: "Invoice reconciliation",
   drivers: "Usage drivers",
   tracking: "Plan tracking",
   backtest: "Forecast backtest",
 };
 function navigate() {
   const page = Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : "overview";
-  $("heading").textContent = pages[page];
+  $("banner").hidden = page !== "overview";
+  $("heading").textContent = page === "overview" && model ? decision(model)[0] : pages[page];
   $("meta").hidden = page !== "overview" && page !== "drivers";
   $("brief").parentElement.hidden = page !== "overview";
   for (const id in pages) $(id).hidden = id !== page;
@@ -54,8 +57,6 @@ function navigate() {
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", navigate);
-navigate();
-
 let loadedPlan,
   model,
   seq = 0,
@@ -72,12 +73,17 @@ async function post(route, data = {}) {
   return result;
 }
 function unavailable(message) {
+  $("modal").close();
   $("workspace").hidden = true;
   $("error").hidden = false;
+  $("mode").disabled = true;
   $("error").textContent = "Forecast unavailable. " + message + " Use refresh to retry.";
 }
 function enable(ok) {
   valid = ok;
+  $("pin").disabled = !ok;
+  $("latest").disabled = !ok;
+  $("comparison").inert = !ok;
   if (!ok && $("banner").querySelector("button")) $("banner").querySelector("button").disabled = true;
   for (const key of ["save", "brief", "apply", "table", "later"]) $(key).disabled = !ok;
   if (ok) {
@@ -89,8 +95,10 @@ async function load(refresh = false) {
   const id = ++seq;
   revision++;
   enable(false);
+  $("modal").close();
   $("workspace").hidden = true;
   $("error").hidden = false;
+  $("mode").disabled = true;
   $("error").textContent = "Reading completed days…";
   $("refresh").disabled = true;
   loadedPlan = null;
@@ -100,10 +108,13 @@ async function load(refresh = false) {
     const result = await post(refresh ? "refresh" : "load");
     if (id !== seq) return;
     $("error").hidden = true;
+    $("mode").disabled = false;
     $("workspace").hidden = false;
     model = result;
+    initReview(result);
     renderHistory(result);
     drivers(result);
+    showWeekly(result);
     render(result);
   } catch (err) {
     unavailable(err.message);
@@ -128,6 +139,7 @@ async function update(values = settings()) {
   } catch (err) {
     if (id !== seq) return;
     if (err.message.includes("pace") || err.message.includes("target")) {
+      $("heading").textContent = "Check your inputs.";
       $("result").className = "warn";
       $("result").textContent = err.message + " Chart shows last valid plan.";
       $("banner").innerHTML =
@@ -187,8 +199,10 @@ function decision(m) {
       ];
     default:
       return [
-        `Act by ${dt(m.deadline)} to stay within allowance`,
-        `At ${m.pace} credits/day, you cross the limit on ${dt(m.crossing)}. Switch to your ${m.floor}/day minimum ${m.offset ? `within ${m.offset} ${m.offset === 1 ? "day" : "days"}` : "on the first forecast day"}.`,
+        m.offset
+          ? `You have ${["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][m.offset] || m.offset} ${m.offset === 1 ? "day" : "days"} to act.`
+          : `Act on ${dt(m.cutoff)}.`,
+        `At ${m.pace} credits/day, usage crosses the allowance on ${dt(m.crossing)}. Switch to ${m.floor}/day by ${dt(m.deadline)} to stay within budget.`,
       ];
   }
 }
@@ -196,23 +210,14 @@ function render(m) {
   model = m;
   enable(true);
   $("mode").textContent = m.demo ? "Local demo" : m.replay ? "Local replay" : "Local snapshot";
-  $("meta").innerHTML =
-    icon("calendar") +
-    `<b>${dt(m.cycleStart)} – ${dt(m.end, true)}</b><span>${m.demo ? "Demo CSV" : m.source}</span><span>Through ${dt(m.through)} UTC${m.replay ? " · Replay" : ""}</span>`;
+  $("meta").textContent =
+    `${m.demo ? "Northstar · Demo CSV" : m.source}   /   ${dt(m.cycleStart)} – ${dt(m.end, true)}   /   Through ${dt(m.through)} UTC${m.replay ? " · Replay" : ""}`;
   $("foot").textContent =
-    `${m.source} · Loaded ${new Date(m.loaded).toLocaleString()} · Static snapshot. Refresh to re-read source and reset plan. Estimates exclude taxes.`;
+    `${m.source} · Loaded ${new Date(m.loaded).toLocaleString()} · Estimates exclude taxes`;
   const [title, subtitle] = decision(m);
-  $("banner").innerHTML =
-    `<i>${icon("clock")}</i><div><strong>${title}</strong><p>${subtitle}</p></div>`;
-  if (m.deadline) {
-    const btn = document.createElement("button");
-    btn.textContent =
-      m.wait === m.offset && m.floor === m.target ? "Latest start selected" : "Try latest start →";
-    btn.disabled = !valid || (m.wait === m.offset && m.floor === m.target);
-    btn.onclick = () =>
-      update({ scenario: m.scenario, wait: m.offset, target: m.floor, floor: m.floor });
-    $("banner").append(btn);
-  }
+  if (!$("overview").hidden) $("heading").textContent = title;
+  $("banner").textContent = subtitle;
+  renderPlans(m);
   const avg = m.scenarios[0],
     recent = m.scenarios[2];
   $("pace").innerHTML =
@@ -263,7 +268,7 @@ function render(m) {
         ? `First over on ${dt(m.first)}.`
         : `Finish within ${m.allowance} credits.`;
   $("result").innerHTML = m.days
-    ? `<strong>${penalty || (num(m.difference) ? "$" + m.difference + " " + outcome + " overage" : "No change in overage")}</strong><p>${reduction} ${extra}</p><small>${!m.fits && num(m.difference) ? `$${m.difference} ${outcome} than baseline` : "Estimated vs. unchanged pace"}</small>`
+    ? `<strong>${penalty || (num(m.difference) ? "$" + m.difference + " " + outcome + " overage" : "No change in overage")}</strong><p>${reduction} ${extra}${!m.fits && num(m.difference) ? ` $${m.difference} ${outcome} than baseline.` : ""}</p>`
     : "No days remaining.";
   $("waiting").innerHTML = m.days
     ? `<p>Hold the target at <b>${m.target}/day</b> and move the start date.</p>` +
@@ -313,7 +318,7 @@ function drivers(m) {
       .slice(0, 4)
       .map(
         ([name, , , delta]) =>
-          `<div class="bar"><span>${esc(name)}</span><svg><rect width="100%" height="8" rx="4" fill="#eff0f6"/><rect width="${(100 * Math.abs(num(delta))) / max}%" height="8" rx="4" fill="${num(delta) < 0 ? "#0c9875" : "#7861e7"}"/></svg><b>${signed(delta)}/day</b></div>`,
+          `<div class="bar"><span>${esc(name)}</span><svg><rect width="100%" height="8" rx="4" fill="#e6e5df"/><rect width="${(100 * Math.abs(num(delta))) / max}%" height="8" rx="4" fill="${num(delta) < 0 ? "#767676" : "#161616"}"/></svg><b>${signed(delta)}/day</b></div>`,
       )
       .join("");
   }
@@ -369,23 +374,23 @@ function draw() {
   labels[1].textContent = same ? "Baseline = plan" : "Baseline";
   const small = W < 510,
     left = small ? 34 : 53,
-    right = W - (small ? 18 : 24),
+    right = W - (small ? 24 : 100),
     bottom = H - 27;
   const peak = Math.max(m.ceiling, pts[n - 1].value, pts[n - 1].plan);
   const unit = 10 ** Math.floor(Math.log10(peak / 4));
   const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((i) => i * unit >= peak / 4) * unit;
-  const top = small ? 49 : 39;
+  const top = 58;
   const x = (i) => left + ((right - left) * i) / Math.max(n - 1, 1);
   const y = (v) => bottom - ((bottom - top) * v) / (step * 4);
-  const text = (a, b, t, color = "#636b81", anchor = "middle", weight = 450) =>
+  const text = (a, b, t, color = "#626262", anchor = "middle", weight = 450) =>
     `<text x="${a}" y="${b}" text-anchor="${anchor}" font-weight="${weight}" fill="${color}" font-size="${small ? 10 : 12}">${t}</text>`;
   const line = (a, b, c, d, color, dash = "") =>
     `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${color}" stroke-dasharray="${dash}"/>`;
-  let out = `<defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#684af2" stop-opacity=".19"/><stop offset="1" stop-color="#684af2" stop-opacity=".01"/></linearGradient></defs>`;
+  let out = `<defs><pattern id="area" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 5L5 0" stroke="#cccac3" stroke-width="1.1"/></pattern></defs>`;
   for (let i = 0; i <= 4; i++) {
     const h = y(i * step);
     out +=
-      line(left, h, right, h, "#e8eaf2") +
+      line(left, h, right, h, "#e5e4df") +
       text(
         left - 8,
         h + 4,
@@ -393,7 +398,7 @@ function draw() {
           notation: small ? "compact" : "standard",
           maximumSignificantDigits: 5,
         }),
-        "#606983",
+        "#626262",
         "end",
       );
   }
@@ -403,7 +408,7 @@ function draw() {
     out += text(x(j), bottom + 21, dt(pts[j].day));
   }
   const level = y(m.ceiling);
-  out += line(left, level, right, level, "#7d8092", "5 4");
+  out += line(left, level, right, level, "#747474", "5 4");
   const point = (i, key) => x(i) + "," + y(pts[i][key]);
   const trace = (a, b, key) =>
     pts
@@ -413,23 +418,45 @@ function draw() {
   const actual = trace(0, cut, "value");
   out += `<polygon points="${left},${bottom} ${actual} ${x(cut)},${bottom}" fill="url(#area)"/>`;
   function series(points, end, key, color, dash) {
-    out += `<polyline points="${points}" fill="none" stroke="${color}" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="${dash}"/><circle cx="${x(end)}" cy="${y(pts[end][key])}" r="4.6" fill="${color}" stroke="white" stroke-width="2"/>`;
+    out += `<polyline points="${points}" fill="none" stroke="${color}" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="${dash}"/>`;
+    const u = x(end),
+      v = y(pts[end][key]);
+    if (key === "plan")
+      out += `<path d="M${u} ${v - 5}l5 5-5 5-5-5z" fill="white" stroke="#555" stroke-width="2"/>`;
+    else if (dash) out += `<rect x="${u - 4}" y="${v - 4}" width="8" height="8" fill="#161616"/>`;
+    else out += `<circle cx="${u}" cy="${v}" r="5" fill="#161616" stroke="white" stroke-width="2"/>`;
   }
   if (m.days) {
-    series(trace(cut, n - 1, "value"), n - 1, "value", "#dc6320", "7 6");
+    series(trace(cut, n - 1, "value"), n - 1, "value", "#161616", "7 6");
     if (pts[n - 1].exact !== pts[n - 1].exactPlan)
-      series(trace(cut, n - 1, "plan"), n - 1, "plan", "#069570", "4 4");
+      series(trace(cut, n - 1, "plan"), n - 1, "plan", "#606060", "1 5");
   }
-  series(actual, cut, "value", "#6545df", "");
+  series(actual, cut, "value", "#111111", "");
+  if (!small && m.days) {
+    const hi = y(pts[n - 1].value),
+      lo = y(pts[n - 1].plan);
+    const shift = Math.abs(hi - lo) < 25 ? (hi > lo ? 13 : -13) : 0;
+    out += text(
+      right + 10,
+      hi + 4 + (same ? 0 : shift),
+      same ? "Both paths" : "Baseline",
+      "#161616",
+      "start",
+      630,
+    );
+    if (!same) out += text(right + 10, lo + 4 - shift, "With plan", "#4a4a4a", "start", 630);
+  }
+  if (!small && x(cut) > left + 58 && Math.abs(y(pts[cut].value) - y(m.ceiling)) > 32)
+    out += text(x(cut) - 7, y(pts[cut].value) - 12, "Actual", "#161616", "end", 620);
   const label = `${m.allowance} limit`;
   const ly = level < top + 5 ? level + 15 : level - 7;
   out +=
     `<rect x="${left}" y="${ly - 12}" width="${label.length * (small ? 5.4 : 6.8) + 10}" height="16" rx="4" fill="white" opacity=".94"/>` +
-    text(left + 4, ly, label, "#555e73", "start", 550);
+    text(left + 4, ly, label, "#505050", "start", 550);
   let last = -Infinity;
   for (const [day, tag, ink, bg] of [
-    [m.deadline, "Act by", "#5238c7", "#eee9ff"],
-    [m.crossing, "Over", "#ac430f", "#ffeddf"],
+    [m.deadline, "Act by", "#161616", "#161616"],
+    [m.crossing, "Over", "#161616", "#efeee9"],
   ]) {
     if (!day) continue;
     const pos = x(pts.findIndex((p) => p.day === day)),
@@ -439,10 +466,14 @@ function draw() {
     last = mid + w / 2;
     out +=
       line(pos, h + 22, pos, bottom, ink + "77", "3 4") +
-      `<rect x="${mid - w / 2}" y="${h}" width="${w}" height="22" rx="6" fill="${bg}"/>` +
-      text(mid, h + 15, `${tag} ${dt(day)}`, ink, "middle", 600);
+      `<rect x="${mid - w / 2}" y="${h}" width="${w}" height="22" rx="3" fill="${bg}"/>` +
+      text(mid, h + 15, `${tag} ${dt(day)}`, tag === "Act by" ? "white" : ink, "middle", 600);
   }
   svg.innerHTML = out + '<g id="marker"></g>';
+  let selected = cut;
+  svg.setAttribute("aria-valuemax", n);
+  svg.setAttribute("aria-valuenow", cut + 1);
+  svg.setAttribute("aria-valuetext", dt(pts[cut].day) + " · " + pts[cut].display);
   svg.onpointermove = (ev) => {
     const i = Math.max(
       0,
@@ -451,8 +482,17 @@ function draw() {
         Math.round(((ev.clientX - svg.getBoundingClientRect().left - left) * (n - 1)) / (right - left)),
       ),
     );
+    inspect(i);
+  };
+  function inspect(i) {
+    selected = i;
     const p = pts[i];
-    $("marker").innerHTML = line(x(i), top, x(i), bottom, "#31354a");
+    svg.setAttribute("aria-valuenow", i + 1);
+    svg.setAttribute(
+      "aria-valuetext",
+      dt(p.day) + (i <= cut ? " actual " + p.exact : " baseline " + p.exact + " plan " + p.exactPlan),
+    );
+    $("marker").innerHTML = line(x(i), top, x(i), bottom, "#161616");
     $("tip").innerHTML =
       `<b>${dt(p.day)}</b><br>${i <= cut ? "Actual" : "Baseline"} · ${p.display}` +
       (i > cut ? `<br>Plan · ${p.displayPlan}` : "");
@@ -462,8 +502,23 @@ function draw() {
         0,
         Math.min(W - $("tip").offsetWidth, x(i) + (x(i) > W / 2 ? -$("tip").offsetWidth - 8 : 8)),
       ) + "px";
+  }
+  svg.onfocus = () => inspect(selected);
+  svg.onkeydown = (ev) => {
+    const keys = {
+      ArrowLeft: selected - 1,
+      ArrowRight: selected + 1,
+      ArrowUp: selected + 1,
+      ArrowDown: selected - 1,
+      Home: 0,
+      End: n - 1,
+    };
+    if (Object.hasOwn(keys, ev.key)) {
+      ev.preventDefault();
+      inspect(Math.min(n - 1, Math.max(0, keys[ev.key])));
+    }
   };
-  svg.onpointerleave = () => {
+  svg.onblur = svg.onpointerleave = () => {
     $("tip").hidden = true;
     $("marker").replaceChildren();
   };
@@ -497,63 +552,17 @@ function download(name, data, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-$("save").onclick = () =>
-  download(
-    "credit-plan-" + model.cutoff + ".json",
-    JSON.stringify(model.snapshot, null, 2),
-    "application/json",
-  );
-function brief(m) {
-  const next = new Date(m.cutoff + "T00:00Z");
-  next.setUTCDate(next.getUTCDate() + 1);
-  const lines = [
-    `ChatGPT credit budget · ${m.source} · As of ${m.cutoff} UTC`,
-    `Cycle ${m.cycleStart} to ${m.end}. Through ${m.through}, ${m.used} of ${m.allowance} credits used. Estimated overage so far $${m.incurred}.`,
-    "",
-    ...decision(m),
-    evidence(m),
-    "",
-    `Baseline — ${m.scenarios[m.scenario].name}, ${m.pace} credits/day. Estimated finish ${m.baseline} credits and $${m.projected} total overage.`,
-  ];
-  if (m.days)
-    lines.push(
-      `Proposed — switch on ${m.start} to ${m.target} credits/day. Minimum sustainable pace ${m.floor || "unspecified"}. Finish at ${m.finish} credits and $${m.planned} total overage. ${m.first ? "First above allowance on " + m.first + "." : "Within allowance."}`,
-      `Estimated difference vs. baseline — $${m.difference} ${m.more ? "higher" : "lower"} overage. ${m.feasible ? "Maximum safe pace at switch is " + m.safe + "/day." : "No feasible target for this date under these assumptions."}`,
-      `Review again on ${next.toISOString().slice(0, 10)} UTC after completed data arrives.`,
-    );
-  lines.push(
-    "",
-    `Rate $${m.price} per excess credit, excluding taxes. Constant pace assumptions may change. These estimates do not enforce limits or prove savings.`,
-  );
-  return lines.join("\n");
-}
-$("brief").onclick = () => {
-  const content = brief(model);
-  openDialog(
-    "Budget brief",
-    '<pre id="text"></pre><div class="actions"><button class="primary" id="copy">Copy brief</button><button id="download">Download text</button></div>',
-  );
-  $("text").textContent = content;
-  $("copy").onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(content);
-      $("copy").textContent = "Copied";
-    } catch {
-      $("copy").textContent = "Select the text to copy manually";
-    }
-  };
-  $("download").onclick = () => download("budget-brief-" + model.cutoff + ".txt", content, "text/plain");
-};
 async function compare(file) {
   const id = ++revision;
   $("review").textContent = "Comparing completed days…";
   try {
     if (file?.size > 1800000) throw Error("Plan exceeds the 1.8 MB import limit.");
-    const saved = file ? JSON.parse(await file.text()) : loadedPlan || model.snapshot;
+    const record = file ? JSON.parse(await file.text()) : loadedPlan || planRecord(model);
+    const saved = record?.format === "review-v2" ? record.plan : record;
     const c = await post("compare", { saved, later: !file });
     if (id !== revision) return;
     if (file) {
-      loadedPlan = saved;
+      loadedPlan = record;
       $("later").textContent = "Replay loaded plan a week later →";
     }
     $("review").innerHTML =
@@ -561,6 +570,9 @@ async function compare(file) {
     <p>Original baseline on ${dt(c.cutoff)} · ${c.name} at ${c.pace}/day → ${c.baseline} credits ($${c.baselineCost} overage). Original plan · ${c.target}/day from ${dt(c.start)}, finishing at ${c.original}. Minimum ${c.floor || "unset"}.</p>
     <div class="stats">${metric("Actual vs. plan", signed(c.drift), "credits since cutoff", num(c.drift) > 0 ? "orange" : "green")}${metric("Revised finish", c.finish, "$" + c.cost + " overage")}${metric("Safe daily pace", c.safe || "—", c.below ? "Below original minimum" : "Remaining days")}</div>
     <p>${c.rows.length ? "Revised finish keeps the original path for remaining days." : "No later completed days yet. Load this file again after refreshing the source."} Drift is measured against a plan and does not prove savings.</p>` +
+      (record?.format === "review-v2"
+        ? `<p>Owner · ${esc(record.owner || "Unassigned")} · Review ${esc(record.review || "Unset")}</p>`
+        : "") +
       table(["Date", "Baseline", "Target", "Actual", "Drift"], c.rows) +
       "</section>";
   } catch (e) {
@@ -573,4 +585,7 @@ $("upload").onchange = () => {
   $("upload").value = "";
 };
 $("later").onclick = () => compare();
-load();
+window.addEventListener("DOMContentLoaded", () => {
+  navigate();
+  load();
+});

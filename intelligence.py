@@ -1,4 +1,6 @@
 """Weekly evidence, owner budgets and the private review queue."""
+import html
+import re
 import hashlib
 import json
 from decimal import Decimal
@@ -115,11 +117,30 @@ def queue(work, budgets, db):
                 unallocated=number(sum(row['Unallocated'] for row in work.teams)))
 
 
-def publish(work, db, budgets):
+def review_queue(work, db, budgets):
     result = queue(work, budgets, db)
-    result['week'] = weekly(work.values, work.cutoff)
     put(db, 'outbox', {a['id']: a['preview'] for a in result['alerts']
                        if a['preview'] and a['state'] == 'Open'})
+    return result
+
+
+def publish(work, db, budgets, prior=None):
+    result = review_queue(work, db, budgets)
+    week = weekly((prior or [])+work.values, work.cutoff)
+    week['detail'] = []
+    if work.teams:
+        for stamp in week.get('spikes', []):
+            index = (iso_day(stamp)-work.plan.start).days
+            if index >= 7:
+                old, new = work.teams[index-7], work.teams[index]
+                for team in sorted(set(old) | set(new)):
+                    week['detail'].append([stamp, team, number(old.get(team, 0)), number(new.get(team, 0)),
+                                           number(new.get(team, 0)-old.get(team, 0))])
+    result['week'] = week
+    year, week, _ = (work.cutoff-DAY).isocalendar()
+    key = f"week:{work.plan.start}:{year}-{week:02d}"
+    result['weeklyKey'] = key
+    put(db, key, weekly_report(work, result['week']))
     return result
 
 
@@ -131,4 +152,50 @@ def transition(work, db, budgets, key, state):
     if state == 'Snoozed':
         record['until'] = str(work.cutoff + DAY)
     put(db, 'issue:'+key, record)
-    return publish(work, db, budgets)
+    return review_queue(work, db, budgets)
+
+
+def weekly_report(work, week, settings=None, owner='', review=''):
+    """Finance view, usable without a browser. Never sent or included in an owner preview."""
+    m = work.evaluate(settings or {})
+    today = work.cutoff
+    date = iso_day(review) if review else today+DAY
+    if date < today:
+        raise ValueError("Review date precedes this snapshot.")
+    who = label(owner) if owner else 'Unassigned'
+    # Keep user labels literal in downloaded Markdown.
+    who = re.sub(r'([\\`*_{}\[\]()#+.!|~-])', r'\\\1', html.escape(who))
+    spike = ', '.join(week.get('spikes', []))
+    caveat = 'Some weekday comparisons lack history.' if week.get('limited') else ''
+    lead = next((r for r in (work.change or {}).get('teams',[]) if r[0]!='Unallocated' and
+                 Decimal(r[3].replace(',', ''))>0), None)
+    driver = ''
+    if lead and work.plan.window == 7:
+        team = re.sub(r'[^\w .-]', '', lead[0])
+        driver = f"Largest recorded team increase · {team}, up {lead[3]} credits/day. Check which work will recur."
+    lines = [
+        '# Weekly credit brief', '',
+        f"{'Northstar · Fictional demo' if work.demo else work.label} · {work.plan.start} to {work.plan.end} · Through {today-DAY} UTC",
+        '', '## What changed', '', week['note'],
+        f"Spikes · {spike or 'None confirmed'}. {caveat}", driver,
+        f"{m['used']} of {m['allowance']} credits used. Estimated overage so far ${m['incurred']}.",
+        '', '## Decision', '',
+        f"{m['scenarios'][m['scenario']]['name']} · {m['pace']}/day → {m['baseline']} credits and ${m['projected']} total overage.",
+    ]
+    if m['days']:
+        decision = {
+            'within': 'The unchanged pace fits. No reduction required.',
+            'over': 'Usage is already above the allowance. Only future charges can be reduced.',
+            'impossible': 'Even an immediate change to the minimum exceeds the budget.',
+            'unknown': 'Set a sustainable minimum to calculate the action deadline.',
+            'urgent': f"Switch to {m['floor']}/day by {m['deadline']}. At unchanged pace, first over on {m['crossing']}.",
+        }
+        lines.append(decision[m['status']])
+        lines.append(f"Proposed start {m['start']} at {m['target']}/day → {m['finish']} credits and ${m['planned']} overage. "
+                     f"${m['difference']} {'higher' if m['more'] else 'lower'} than baseline.")
+        lines.append(f"Minimum {m['floor'] or 'unset'}. " +
+                     (f"Maximum safe target {m['safe']}/day." if m['feasible'] else "No feasible target on that date."))
+    lines.extend([f"Owner · {who}   /   Review · {date}", '', '## Limits', '',
+                  f"${m['price']} per excess credit before taxes. Constant pace scenarios give no probabilities. "
+                  "Changes do not establish a cause. No limits are enforced. Forecast differences are estimates."])
+    return '\n'.join(lines)
