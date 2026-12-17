@@ -97,9 +97,9 @@ export function year(data, params) {
     button("download", "Export year ↓", "link");
   $("main").innerHTML =
     `<div class="row"><h1>${!focus ? "No eligible decisions." : loss ? "Acting cost " + money(-focus.benefit) + " extra." : money(focus.regret) + " left on the table."}</h1><a class="button black" href="#blind">Try blind replay →</a></div>
- <p class="lead">${focus ? `<a href="${ref(focus)}">${data.companies[focus.company]} · ${months[focus.month - 1]} ${focus.cutoff}</a> · ${loss ? "The optimizer cost more than doing nothing" : "The optimizer paid more than the best tested alternative"}. Largest ${loss ? "loss" : "regret"} in ${valid.length} eligible decisions.${focus.company === 4 ? " Measured through quarter end." : ""}` : "Check coverage."}</p>
+ <p class="lead">${focus ? `<a href="${ref(focus)}">${data.companies[focus.company]} · ${months[focus.month - 1]} ${focus.cutoff}</a> · ${loss ? "The optimizer cost more than doing nothing" : "The optimizer paid more than the best tested alternative"}. ${filter ? "Filtered company · " : ""}Largest ${loss ? "loss" : "regret"} in ${valid.length} eligible decisions.${focus.company === 4 ? " Measured through quarter end." : ""}` : "Check coverage."}</p>
  ${kpis([
-   ["Net benefit", money(p.benefit), "All six · After fees"],
+   ["Annual net benefit", money(p.benefit), "All six · After fees"],
    ["Residual exposure", money(p.exposure), "Across 72 company-months"],
    [
      "False alarms",
@@ -113,7 +113,7 @@ export function year(data, params) {
    metrics.map((x) => x[0]),
    metric,
  )}</select>
- <select class="mini" id="filter" aria-label="Filter company">${optionsFor(["All companies", ...data.companies], filter)}</select>
+ <select class="mini" id="filter" aria-label="Filter matrix by company">${optionsFor(["All companies", ...data.companies], filter)}</select>
  <select class="mini" id="sort" aria-label="Sort companies">${optionsFor(["Original order", "Largest magnitude", "Company name"], sort)}</select>
  </div></div>
  <div class="wrapx" tabindex="0" role="region" aria-label="Monthly case links"><table class="matrix"><thead><tr><th>${name}</th>${months.map((m) => "<th>" + m + "</th>").join("")}</tr></thead><tbody>

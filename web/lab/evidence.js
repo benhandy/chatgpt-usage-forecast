@@ -120,6 +120,42 @@ export function evidence(r) {
      ];
    }),
  )}
+ <details open><summary>New evidence that changed the recommendation</summary><p>Reassessed each evening assuming no action. Each switch reflects the whole updated record and a shorter time to act.</p>${
+   r.updates.length
+     ? tab(
+         [
+           "Day",
+           "Previous",
+           "Revised",
+           "Forecast",
+           "New evidence",
+           "Constraints",
+         ],
+         r.updates.map((u) => [
+           u.day,
+           show(u.previous),
+           show(u.pick),
+           money(u.forecast),
+           [
+             ...u.published.map(
+               (d) =>
+                 d.date +
+                 " v" +
+                 d.revision +
+                 " · " +
+                 count(d.outcomes) +
+                 " outcomes · " +
+                 d.quality +
+                 "% quality",
+             ),
+             ...u.terms.map((t) => t.rate + "% rate from day " + t.effective),
+             ...u.missing.map((d) => "Missing day " + d),
+           ].join(" / ") || "One day less",
+           u.blocked.join(" / ") || "—",
+         ]),
+       )
+     : "<p>No later change before close.</p>"
+ }</details>
  <details><summary>Final source records</summary>${tab(
    [
      "Day",

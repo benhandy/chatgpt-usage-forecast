@@ -101,6 +101,13 @@ export function display(r, request, annual) {
       x.blockedDays
         ? x.blockedDays + " days of routing paused under the quality guard."
         : "",
+      r.updates.length
+        ? "By day " +
+          r.updates[0].day +
+          ", continuing without action changed the advice to “" +
+          show(r.updates[0].pick) +
+          "”. Inspect evidence for the exact records."
+        : "",
       "First divergence " +
         (r.divergence ? "on day " + r.divergence + "." : "absent."),
       r.events.map((e) => e.kind + " · day " + e.start).join(" / "),
