@@ -147,6 +147,7 @@ export function display(r, request, annual) {
       });
   let timer;
   async function refresh() {
+    clearTimeout(timer);
     const id = ++ticket;
     const params = {
       ...request,
@@ -160,9 +161,19 @@ export function display(r, request, annual) {
     try {
       const updated = await post(blind ? "reopen" : "case", params);
       if (id !== ticket || !container.isConnected) return;
+      const focus = document.activeElement;
+      const key = focus.dataset.lag;
+      const day = $("scrub").value;
       r = updated;
       request = params;
       display(r, request, annual);
+      $("scrub").value = day;
+      $("scrub").dispatchEvent(new Event("input"));
+      const target =
+        key != null
+          ? document.querySelector(`[data-lag="${key}"]`)
+          : $(focus.id);
+      (target || $("delay")).focus({ preventScroll: true });
     } finally {
       if (id === ticket) $("tools").inert = false;
     }
@@ -174,6 +185,8 @@ export function display(r, request, annual) {
       refresh();
     };
   $("delay").oninput = () => {
+    ++ticket;
+    $("tools").inert = true;
     clearTimeout(timer);
     $("days").textContent = $("delay").value;
     timer = setTimeout(() => {
@@ -198,6 +211,9 @@ export async function pins(annual, active) {
     ),
   );
   if (!active()) return;
+  const selected = new URLSearchParams(location.hash.split("?")[1]).get("pin");
+  if (selected != null && rows[+selected])
+    return display(rows[+selected], saved[+selected].request, annual);
   $("main").innerHTML =
     `<h1>Pinned cases.</h1><p class="lead">Up to eight local comparisons. Each uses its own prefix and settlement horizon. Values are not additive.</p>${
       !saved.length
@@ -234,7 +250,10 @@ export async function pins(annual, active) {
           )
     }`;
   rows.forEach((r, i) => {
-    if (r) $("open" + i).onclick = () => display(r, saved[i].request, annual);
+    if (r)
+      $("open" + i).onclick = () => {
+        location.hash = "compare?pin=" + i;
+      };
     $("remove" + i).onclick = () => {
       saved.splice(i, 1);
       localStorage.setItem("stressPins", JSON.stringify(saved));
