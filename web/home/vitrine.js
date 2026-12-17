@@ -65,8 +65,8 @@ function describe() {
       : mode === "tap"
         ? "Drag to move · Tap again to hide"
         : touch.matches && mode !== "hover" && mode !== "mouse"
-          ? "Tap the glass"
-          : "Hover over the glass";
+          ? "Tap to find our logo"
+          : "Hover to find our logo";
 }
 
 function show(next, point = home) {
@@ -132,11 +132,12 @@ function activate(event) {
     return;
   }
   if (keyboard || tapped) pointer = null;
-  dismissed = !!mode && mode !== "hover";
-  if (dismissed) {
+  if (mode) {
+    dismissed = !!pointer;
     show(null);
     return;
   }
+  dismissed = false;
   show(keyboard ? "keys" : tapped ? "tap" : "mouse", travel(u, v - (tapped && !useHome ? 37 : 0), true));
 }
 
@@ -154,6 +155,7 @@ function enterKeys(event) {
 function suspend() {
   stop();
   if (!visible || document.hidden) {
+    dismissed = false;
     contact = null;
     pointer = null;
     opacity = 0;
@@ -167,6 +169,9 @@ function enable() {
   if (!window.IntersectionObserver || !window.PointerEvent) return;
   window.addEventListener("scroll", track, { passive: true });
   window.addEventListener("resize", track);
+  control.addEventListener("pointerenter", () => {
+    dismissed = false;
+  });
   control.addEventListener("pointermove", move);
   control.addEventListener("pointerleave", (event) => {
     if (event.pointerType !== "touch") leave();
@@ -196,7 +201,7 @@ function enable() {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && mode) {
-      dismissed = true;
+      dismissed = !!pointer;
       contact = null;
       show(null);
     }

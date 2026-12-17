@@ -104,6 +104,12 @@ async function crossPosts(page, browser) {
     assert(diff[0] > 12 && diff[1] === 0 && diff[2] > 12, "Bad occlusion at " + l + " with counts " + diff);
   }
   await inspector.close();
+  await move(225);
+  await page.mouse.down();
+  await page.mouse.up();
+  await move(226);
+  assert.equal(await page.getAttribute(reveal, "aria-pressed"), "false");
+  await move(590);
   await move(421);
   const front = await emblem.boundingBox();
   await move(572);
@@ -123,6 +129,15 @@ async function crossPosts(page, browser) {
     { timeout: 3000 },
   );
   await page.evaluate(() => window.scrollTo(0, 0));
+  await page.mouse.move(8, 8);
+  await page.locator(reveal).press("Space");
+  await page.keyboard.press("Escape");
+  await move(223);
+  assert.equal(
+    await page.getAttribute(reveal, "aria-pressed"),
+    "true",
+    "Mouse re-entry after keyboard dismissal",
+  );
   await page.setViewportSize(phone);
   assert((await emblem.boundingBox()).width < front.width);
   console.log("PASS · actual pixels on both sides of each occluding post, side scale, Escape and resize");
