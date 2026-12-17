@@ -24,10 +24,11 @@ export function study(run, annual) {
   const win = run.paired.filter((x) => x.Incumbent > x.Confirmation).length;
   const methods = ["Recent", "Cycle", "Robust", "Weekday", "P25", "P75"];
   const how = s.forecasts.Recent;
+  const d = run.diagnostics;
   const links = Object.entries(s.extremes)
     .map(
       ([k, ref]) =>
-        `<a class="button" href="${url(ref)}">${{ win: "Best outcome", harm: "Worst loss", regret: "Largest regret" }[k]} · ${annual.companies[ref[1]]}, ${months[ref[2] - 1]} ↗</a>`,
+        `<a class="button" href="${url(ref)}">${{ win: "Best outcome", harm: "Worst loss", regret: "Largest regret" }[k]} · ${annual.companies[ref[1]]}, ${months[ref[2] - 1]} · ${money(Math.abs(d.amounts[k]))} ↗</a>`,
     )
     .join("");
   $("tools").innerHTML =
@@ -55,9 +56,37 @@ export function study(run, annual) {
  ])}
  <h2>Which policy worked?</h2>${policyTable(s)}
  <p>USD over all annual runs. Equal-company benefit averages each company's reduction as a share of its own baseline. Quality guards paused routing on ${p.blockedDays} days. The simulation assumes no lost successful outcomes.</p>
- <section><h2>Where to investigate</h2><p>Median decision benefit ${money(s.median)} · 5th to 95th percentile ${money(s.p05)} to ${money(s.p95)}. ${s.missed} holds had a cheaper tested option. Cost-only hindsight can favor more changes than the budget objective.</p><div class="inline studyLinks">${links}</div></section>
+ <section><h2>Where to investigate</h2><p>Exposure fell by ${money(s.policies.None.exposure - p.exposure)}. Median decision benefit ${money(s.median)} · 5th to 95th percentile ${money(s.p05)} to ${money(s.p95)}. ${s.missed} holds had a cheaper tested option. Cost-only hindsight can favor more changes than the budget objective.</p><div class="inline studyLinks">${links}</div></section>
  <p class="mono">Fictional companies / Stress lab · 2025 / Protocol ${run.hash.slice(0, 16)}</p></article>
- <section id="details"><div class="row"><h2>Forecast accuracy</h2>
+ <section id="details">
+ <h2>Where did the money go?</h2>
+ ${tab(
+   [
+     "Company",
+     "Months",
+     "Net benefit",
+     "Exposure reduced",
+     "Guarded months",
+     "Harm / scored",
+     "3d wait helped",
+     "",
+   ],
+   d.companies.map((t) => [
+     annual.companies[t.company],
+     t.n,
+     money(t.benefit),
+     money(t.reduced),
+     t.affected,
+     t.losses + " / " + t.covered,
+     t.delayHelps,
+     t.lowest ? `<a href="${url(t.lowest)}">Lowest benefit ↗</a>` : "—",
+   ]),
+ )}
+ <p>Dollar columns compare complete policy histories. Guarded months had a restricted action at least once. Harm and wait counts use isolated decisions. A cheaper three-day delay can reflect an expired action.</p>
+ <hr><h2>Is confirmation worth the wait?</h2>
+ <p>Confirmation made ${count(c.changes)} decisions to act versus ${count(p.changes)} for the incumbent. It won ${run.paired.filter((x) => x.Confirmation > x.Incumbent).length} of ${run.paired.length} years. These are the largest monthly differences in each direction, excluding pooled contracts with different opening balances.</p>
+ <div class="inline studyLinks">${d.examples.map(({ ref, difference: v }) => `<a class="button" href="${url(ref)}">${annual.companies[ref[1]]} · ${months[ref[2] - 1]} · Confirmation cost ${money(Math.abs(v))} ${v > 0 ? "less" : "more"} ↗</a>`).join("")}</div>
+ <hr><div class="row"><h2>Forecast accuracy</h2>
  <select id="horizon" aria-label="Forecast horizon">${optionsFor(["1 day left", "3 days left", "7 days left", "14 days left"], 2)}</select></div>
  <div id="errTable"></div>
  <p>Untouched closes · Bias = forecast minus actual. WAPE divides total absolute error by total absolute close. Sample counts vary with reporting gaps. P90 is the 90th percentile absolute error.</p>

@@ -81,6 +81,35 @@ export function display(r, request, annual) {
  <small>Fixed plan · Signed difference against acting immediately. Negative means waiting cost less.</small>
  <div>${button("inspect", "Inspect evidence ↗", "link")}</div>
  </div></div></div>
+ ${
+   r.annual
+     ? `<details><summary>Compare the four full policies this month</summary><p>Each policy follows its own history. Quarterly opening balances may differ. The chart above holds the starting balance fixed.</p>${tab(
+         [
+           "Policy",
+           "Request",
+           "Plan",
+           "Activation",
+           "Fee",
+           "All-in",
+           "Exposure",
+           "Abstentions",
+         ],
+         ["None", "Threshold", "Incumbent", "Confirmation"].map((k) => {
+           const p = r.annual.paths[k];
+           return [
+             k,
+             p.day || "—",
+             show(p.key || "hold"),
+             p.start || "—",
+             money(p.fee),
+             money(p.cost),
+             money(p.exposure),
+             p.abstentions ?? "—",
+           ];
+         }),
+       )}<p>Best tested exposure reduction at the original cutoff · ${money(r.annual.avoidable)} through ${months[r.horizon - 1]}, using the combined budget for the remaining horizon.</p></details>`
+     : ""
+ }
  <section><h2>What changed?</h2><p id="context"></p><hr><div class="row"><a href="#compare">Compare pinned cases →</a>${blind ? '<a href="#blind">Draw another case</a>' : `<a href="#year?seed=${r.seed}">Return to year →</a>`}</div></section>`;
   const container = $("timeline");
   function render() {
