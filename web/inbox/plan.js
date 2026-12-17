@@ -299,6 +299,15 @@ function story(c) {
  <div class="row"><div class="kicker">${strategyLabel(c)} · Simulation</div><button class="link" id="stress">Compare plans →</button></div>
  <h2>${title}</h2>
  ${r.status === "infeasible" ? `<p>${strategy === "fewest" ? "Closest achievable at these settings. " : ""}Try a different target, setup limit or protected list.</p>` : ""}
+ </div>
+ <section class="estimate" aria-label="Estimated outcome">
+ <div class="kicker">If this period repeated</div>
+ ${test ? line(p, test, target, m) : `<h2>${m(p.bill)} <span>estimated bill</span></h2>
+ <p><strong>${p.headroom === 0 ? "Matches" : m(Math.abs(p.headroom)) + (p.headroom < 0 ? " over" : " below")} the ${m(target)} target</strong>. Includes ${m(p.fee)} setup.</p>
+ <p>Estimated reduction after setup <b>${m(p.net)}</b>.</p>`}
+ ${risk}${explanation(c)}
+ </section>
+ <div class="workflows">
  ${
    p.items.length
      ? `<div class="picked">${[...p.items]
@@ -312,13 +321,6 @@ function story(c) {
  }
  ${strategy === "fewest" && expanded ? `<p class="suggestion"><b>Another option</b> · ${m(expanded.fee)} setup leaves ${m(expanded.headroom)} to spare with ${expanded.items.length === 1 ? "one change" : n(expanded.items.length) + " changes"}.</p>` : ""}
  </div>
- <section class="estimate" aria-label="Estimated outcome">
- <div class="kicker">If this period repeated</div>
- ${test ? line(p, test, target, m) : `<h2>${m(p.bill)} <span>estimated bill</span></h2>
- <p><strong>${p.headroom === 0 ? "Matches" : m(Math.abs(p.headroom)) + (p.headroom < 0 ? " over" : " below")} the ${m(target)} target</strong>. Includes ${m(p.fee)} setup.</p>
- <p>Estimated reduction after setup <b>${m(p.net)}</b>.</p>`}
- ${risk}${explanation(c)}
- </section>
  <div class="takeAction"><div id="bundle" tabindex="-1" aria-live="polite">Checking local rules…</div>
  ${p.items.length ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}</div></div>`;
 }

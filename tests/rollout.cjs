@@ -150,6 +150,12 @@ const out = process.env.SHOTS;
     const phone = await open({
       viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
     });
+    // Both verdicts must fit before scrolling, including the slower case.
+    for (const [width, height] of [[320, 760], [390, 844]]) {
+      await phone.p.setViewportSize({width, height});
+      const risk = await phone.slow.boundingBox();
+      assert(risk.y + risk.height <= height, "Downside below the viewport");
+    }
     const height = (await phone.estimate.boundingBox()).height;
     await phone.slow.tap();
     await phone.shown("$7,481", phone.slow);

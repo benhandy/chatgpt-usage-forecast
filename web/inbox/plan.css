@@ -47,7 +47,7 @@ header #import {
   gap: 0 clamp(26px, 6vw, 91px);
   align-items: start;
   padding: var(--section) 0;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto 1fr;
 }
 .decision > * {
   min-width: 0;
@@ -62,7 +62,7 @@ header #import {
 }
 .estimate {
   margin: 0;
-  grid-area: 1/2/3/3;
+  grid-area: 1/2/4/3;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--sheet);
@@ -154,6 +154,9 @@ header #import {
   border: 1px solid var(--line);
 }
 .choices button {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: center;
   min-height: 68px;
   border-color: transparent;
   font-size: 13px;
@@ -382,19 +385,42 @@ dialog:has(.alternatives) {
   .decision {
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 14px;
   }
   .decision > * {
     width: 100%;
   }
   .estimate {
-    padding: 20px;
+    padding: 16px;
+  }
+  .budgetScale {
+    margin: 24px 0 12px;
+  }
+  .readout p {
+    font-size: 13px;
+  }
+  .estimate h2 {
+    margin-top: 6px;
+  }
+  .choices button {
+    min-height: 59px;
+    padding-block: 6px;
+  }
+  .calculation {
+    margin: 8px 0 0;
+    padding: 0;
+  }
+  .proposalLine {
+    padding-block: 11px;
+  }
+  .suggestion {
+    margin-top: 12px;
   }
   .takeAction {
     padding: 0;
   }
   .mast {
-    padding-bottom: 18px;
+    padding-bottom: 10px;
   }
   .mast .kicker {
     font-size: 10px;
@@ -412,8 +438,16 @@ dialog:has(.alternatives) {
   .closing details {
     max-width: 100%;
   }
+  main:has(.decision) {
+    margin-top: 16px;
+  }
+  .proposed .row {
+    gap: 0 8px;
+  }
   .proposed h2 {
-    margin: 5px 0 15px;
+    text-wrap: balance;
+    margin: 5px 0 0;
+    font-size: 22px;
   }
   .goalInputs {
     grid-template-columns: 1fr;
@@ -450,9 +484,7 @@ dialog:has(.alternatives) {
   .compareStats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .proposalLine {
-    padding: 14px 0;
-  }
+
   .proposalLine b,
   .proposalLine strong {
     font-size: 16px;
@@ -460,13 +492,22 @@ dialog:has(.alternatives) {
 }
 @media (max-width: 480px) {
   .mast p {
-    margin-top: 6px;
+    margin-top: 2px;
   }
   .proposalLine strong {
     max-width: 37%;
   }
 }
 @media (max-width: 370px) {
+  .mast h1 {
+    margin: 9px 0 1px;
+  }
+  .decision {
+    padding-top: 10px;
+  }
+  .estimate {
+    padding: 12px;
+  }
   header .brand {
     font-size: 17px;
   }
