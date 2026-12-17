@@ -196,3 +196,29 @@ def example(scenario='matched', ids=('triage',)):
         lines.append(dict(id='line-' + row['id'], row=row['id'], kind='service', amount=amount))
     evidence['statement'] = display(sum(money(r['amount']) for r in evidence['rows']))
     return dict(schema='follow-1', simulated=True, evidence=evidence, lines=lines, implemented=[])
+
+
+def pair():
+    """Generate two new three-day fictional input files on the real UTC clock."""
+    from opportunities.fixtures import demo
+
+    end = utc().date()
+    boundary = end - timedelta(days=3)
+    start = boundary - timedelta(days=3)
+    base, later = demo(), example()
+    for file, left, right in ((base, start, boundary), (later, boundary, end)):
+        file['evidence'].update(workspace='Fictional', source='synthetic-import',
+                                start=str(left), end=str(right), recorded=f'{right}T00:00:00Z')
+    for terms in base['terms'].values():
+        terms['evaluation']['tested'] = str(start)
+    return base, later
+
+
+if __name__ == '__main__':
+    import argparse
+
+    parser = argparse.ArgumentParser(description='Print synthetic evidence only.')
+    parser.add_argument('sample', choices=('demo', 'baseline', 'later'), default='demo', nargs='?')
+    name = parser.parse_args().sample
+    output = example() if name == 'demo' else pair()[int(name == 'later')]
+    print(json.dumps(output, indent=2))

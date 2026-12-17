@@ -120,3 +120,34 @@ class Follow(unittest.TestCase):
         self.assertNotIn('p-173', json.dumps(report))
         r['outcomes'] -= 1
         self.assertIsNone(self.upload(data)['variance'])
+
+    def test_adjacent_fictional_short_windows_use_import_rules(self):
+        from evidence.follow import pair
+        today = datetime(2026, 1, 2, 0, 0, tzinfo=timezone.utc)
+        with patch('evidence.follow.utc', return_value=today):
+            base, later = pair()
+            view = dict(book(base, '2026-01-02'), simulated=False)
+            self.assertEqual(view['benefit'], 861_000_000)
+            self.assertEqual(view['start'], '2025-12-27')
+            result = compare(view, self.plan, 'upload', json.dumps(later))
+            self.assertTrue(result['simulated'])
+            self.assertEqual(result['variance'], 652_000_000)
+            later['evidence']['recorded'] = '2026-01-02T00:00:01Z'
+            with self.assertRaises(ValueError):
+                compare(view, self.plan, 'upload', json.dumps(later))
+
+    def test_partial_missing_and_removed_owner(self):
+        for edit in (dict(owner=None), dict(end='2025-07-31'), dict(account='other')):
+            data = example()
+            data['evidence']['rows'][0].update(edit)
+            report = self.upload(data)
+            self.assertEqual(report['status'], 'partial')
+            self.assertIsNone(report['variance'])
+
+    def test_implementation_evidence_must_match_selected_action(self):
+        data = example()
+        data['implemented'] = [dict(row='extract',action='both',reference='ops-7')]
+        self.assertEqual(self.upload(data)['rows'][1]['implementation'], 'unknown')
+        data['simulated'] = False
+        with self.assertRaises(ValueError):
+            self.upload(data)
