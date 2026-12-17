@@ -125,3 +125,28 @@ class Revisions(unittest.TestCase):
                     return False
             with ThreadPoolExecutor(max_workers=2) as pool:
                 self.assertEqual(sum(pool.map(save, [1, 2])), 1)
+
+
+class Commands(unittest.TestCase):
+    def test_templates_and_private_export(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import subprocess
+        import sys
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/'input.json'
+            cli = [sys.executable, '-m', 'evidence']
+            for kind in ('workflow', 'openai', 'claude'):
+                example = subprocess.check_output(cli+['--template', kind])
+                path.write_bytes(example)
+                dest = Path(folder)/(kind+'.json')
+                args = cli+[str(path), '--export', str(dest), '--database', str(dest)+'.sqlite']
+                info = subprocess.check_output(args)
+                view = normalize(loads(dest.read_text()))
+                self.assertEqual(loads(info)['totals'], view['totals'])
+                self.assertNotIn(b'actor', info)
+                self.assertNotEqual(subprocess.run(args, capture_output=True).returncode, 0)
+            path.write_text('{"api_key": "mustNeverPrintThis"}')
+            result = subprocess.run(cli+[str(path)], capture_output=True)
+            self.assertNotIn(b'mustNeverPrintThis', result.stderr + result.stdout)
+            self.assertEqual(result.returncode, 2)
