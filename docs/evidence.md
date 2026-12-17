@@ -74,3 +74,25 @@ Use the two templates to prepare a restricted metadata projection locally. Both 
 Replaying the same latest snapshot is idempotent. Corrections replace the complete input at a higher revision with a non-decreasing recording time. Transactional validation leaves prior records readable. Same-revision conflicts and stale publications fail. Read older versions using `evidence.store.latest(path, workspace, source, revision=N)`. A checksum detects accidental corruption. It cannot authenticate the source or prevent a local writer changing the database.
 
 Files remain on disk until the operator removes them. Use owner-only storage and encrypted backups. Before an upgrade, stop all writers and back up the entire private directory consistently. To roll back, use the previous revision with its matching copy. To purge, stop readers and writers, remove only the intended source files, exports, database and associated SQLite sidecars, then handle backups according to local policy. The optional evidence store is separate from dashboard state.
+
+## Example validation report
+
+Running the workflow template through the reader yields the following source totals. These describe coverage and matching only.
+
+```json
+{
+  "rows": 1,
+  "revision": 1,
+  "currency": "USD",
+  "totals": {
+    "amount": "0.48",
+    "unallocated": "0",
+    "assigned": "0.48",
+    "statement_delta": "0"
+  },
+  "coverage": {
+    "days": 1,
+    "represented": 1
+  }
+}
+```
