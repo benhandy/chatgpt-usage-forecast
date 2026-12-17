@@ -67,3 +67,26 @@ class World(unittest.TestCase):
         def total(month):
             return sum(r['outcomes'] for r in generate(5,2,month,[])['truth'])
         self.assertGreater(total(11), total(9))
+
+from lab.evidence import snapshot, rate_at
+
+
+class Cutoff(unittest.TestCase):
+    def test_revision(self):
+        world = generate(1,0,1,[dict(kind='Correction', start=9, days=1, strength=200)])
+        old = snapshot(world,10)
+        self.assertEqual(snapshot(world,12)['days'][8]['revision'],2)
+        self.assertEqual(old['days'][8]['revision'],1)
+
+    def test_no_lookahead(self):
+        a = generate(1,0,1,[])
+        b = generate(1,0,1,[dict(kind=k,start=15,days=3,strength=210)
+                            for k in EVENTS if k!='Discount ends'])
+        self.assertEqual(snapshot(a,14),snapshot(b,14))
+        self.assertTrue(snapshot(b,16)['missing'])
+        self.assertNotIn('adoption',snapshot(a,14)['days'][-1])
+
+    def test_announced_change(self):
+        w=generate(3,0,4,[dict(kind='Discount ends',start=20,days=6,strength=200)])
+        self.assertEqual(rate_at(snapshot(w,13),20),100)
+        self.assertEqual(rate_at(snapshot(w,14),20),125)
