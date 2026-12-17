@@ -8,6 +8,8 @@ In the fictional Harbor case, routing Support triage was projected to cost $608 
 
 Use the built-in fictional replay or supply a local follow-up file. Each comparison reads the current selection. Changing the strategy changes the comparison basis. Preserve the original [approval receipt](shadow.md) for a historical decision. Follow-up analysis never modifies it.
 
+Use **Data** to preflight the baseline, then **Open validated source**. Choose **Check the next bill**, select the later file and check the preview before choosing **Use comparison**. Incorrect files leave the prior comparison in place. To revisit an approved plan, load the exact baseline and choose **Reviews → Compare a past approval**. The [read-only archive](archived.md) can recover the original estimate after its authorization expires. Select the later file again. The comparison itself stays in page memory.
+
 Generate optional fixtures from the repository root. Write only to new paths in a private directory.
 
 ```sh

@@ -2,26 +2,28 @@
 
 **AI Spend Intelligence** · [![Tests](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml) · [MIT](LICENSE) · Python 3.10+
 
-**Which AI workflow should change first?** Trace spend to a workflow, check whether a cheaper model preserves quality and replay a reversible rule before asking anyone to change production. Forecast budget overruns and see how much a delay could cost.
+**What is the smallest change that closes our AI budget gap?** Compare whole-contract costs, protect critical work and check a decision against the next bill. Built for finance teams, engineers and administrators who need to explain a recommendation down to the workflow.
 
-Run locally with the Python standard library. The demo needs no credentials and makes no provider requests.
+Run the local demo from a checkout with one command. Python’s standard library is enough. No keys, sample downloads or provider requests.
 
 ```sh
-git clone https://github.com/benhandy/chatgpt-usage-forecast.git
-cd chatgpt-usage-forecast
 python3 dashboard.py --demo
 ```
 
-Open **[Opportunities](http://127.0.0.1:8765/inbox)**. On Windows use `py -3` in place of `python3`. Change ports with `--port 8766`. Stop with Ctrl+C.
+Open **[Overview](http://127.0.0.1:8765/inbox)**. [Get the source](https://github.com/benhandy/chatgpt-usage-forecast) with `git clone https://github.com/benhandy/chatgpt-usage-forecast.git` and `cd chatgpt-usage-forecast`. On Windows use `py -3` in place of `python3`. Change ports with `--port 8766`. Stop with Ctrl+C.
 
-![The opportunity inbox shows a fictional budget gap of $640 and three supported changes with an estimated combined benefit of $861.](docs/opportunities.png)
+![The fictional Harbor bill is $640 over budget. Two proposed changes leave $12 headroom, with a $181 shortfall at slower rollout.](docs/opportunities.png)
 
-### Try the 90-second investigation
+### A 90-second budget review
 
-1. **Start with Support triage.** A $1,200 bill could fall to $608 before $100 setup. Select **View evidence** to inspect the distinct outcomes, 100 paired cases, protected traffic and prior-period comparison.
-2. **Choose Preview impact → Approve shadow rule.** Replay 8,000 routes and 400 fallbacks. Export the receipt, pause the rule or roll it back. The $492 net benefit is a model result. No call or spending limit changes.
-3. **Try to disprove the advice.** [Highest usage](http://127.0.0.1:8765/inbox#usage) shows why Research deserves attention. Inspect its record. Routing would leave the bill unchanged and add $140. Contract review fails a critical quality check.
-4. **Close the loop.** Start a [local review](http://127.0.0.1:8765/inbox#owners), open **Finance brief** and compare the $7,079 modeled total with the $7,300 budget. Statements can reconcile while realized savings remain unknown.
+1. **Read the gap.** Harbor closed at $7,940 against $7,300. Under **Fewest changes**, route eligible Support triage calls and remove duplicate Invoice extraction calls. The $652 reduction includes $120 of setup. Only $12 remains.
+2. **Challenge it.** Open **Compare plans & risks**. If only 75% of eligible work changes, even the largest reduction misses by $54.28. Set a $119 setup limit in **Plan settings** to see an impossible target. Reset defaults.
+3. **Rehearse the decision.** Choose **Preview impact → Approve shadow plan**. Verify the extraction rule would suppress 1,500 duplicates without switching models. Export the receipt or roll back. Real traffic and spending limits stay untouched.
+4. **Check the next bill.** The selected workflows alone cost $1,920 against $1,268 planned. Try **Lower demand** to see why a cheaper invoice may prove nothing about the intervention. **Brief & export** keeps the selected plan with the comparison.
+
+**A good reason to leave the largest consumer alone.** In [Explore](http://127.0.0.1:8765/inbox#usage), open Research synthesis. Both models fit in its allowance. Switching would leave $3,200 in service charges and cost $140 in setup.
+
+[Reproduce all 16 choices](docs/portfolio.md) · [Check atomic approval](docs/approval.md) · [Try two local files](docs/follow.md) · [Compare a past approval](docs/archived.md) · [Trace each screen and CLI](docs/workspace.md)
 
 ### Where the forecast broke
 
@@ -33,7 +35,7 @@ In the original simulation, **279 of 847** requests projected to fit the budget 
 | [Shadow gateway](docs/shadow.md) · [Owner reviews](docs/review.md) | Inspect local decisions, budget reservations, race handling and comparable follow-up periods |
 | [Engineering guide](CONTRIBUTING.md) · [Offline CI](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/offline.yml) | Follow the data flow, run independent pricing checks and reproduce the browser tests |
 
-Use `python3 -m opportunities` to print the same analysis as the inbox. Use `python3 -m unittest discover -s tests` for the standard-library suite. With the [verification tools installed](CONTRIBUTING.md#reproduce-the-release-checks), run `bash scripts/verify.sh` to test a clean archive.
+Use `python3 -m opportunities` to print the standalone workflow analysis. Use `python3 -m unittest discover -s tests` for the standard-library suite. With the [verification tools installed](CONTRIBUTING.md#reproduce-the-release-checks), run `bash scripts/verify.sh` to test a clean archive.
 
 ### What would waiting three days cost?
 

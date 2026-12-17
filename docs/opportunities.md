@@ -1,6 +1,6 @@
 # Which workflow should change first?
 
-Start with **Support triage**. Research spends more, but the included pool keeps its bill flat. Triage has paired quality evidence and a lower invoice after setup. The inbox ranks the best positive change for each independent contract by modeled net benefit, then spend and stable row ID. It keeps blocked and uneconomic cases visible.
+Use **All workflow decisions** from [Overview](workspace.md) to investigate individual rules. Start with **Support triage**. Research spends more, but the included pool keeps its bill flat. Triage has paired quality evidence and a lower invoice after setup. The standalone list ranks the best positive change for each independent contract by modeled net benefit, then spend and stable row ID. It keeps blocked and uneconomic cases visible.
 
 ## Run a local replay
 
