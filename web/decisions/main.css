@@ -626,3 +626,28 @@ td strong {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+.briefNumbers {
+  gap: 28px;
+  margin-bottom: 24px;
+}
+.briefNumbers strong {
+  display: block;
+  font-size: 28px;
+  letter-spacing: -0.06em;
+}
+@media print {
+  #paper h2 {
+    margin-top: 24px;
+  }
+  #paper p {
+    font-size: 14px;
+  }
+  #paper .mono {
+    font-size: 11px;
+  }
+  #paper .briefNumbers {
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 20px;
+  }
+}

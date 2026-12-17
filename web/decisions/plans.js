@@ -10,6 +10,11 @@ import {
   blocked,
 } from "./ui.js";
 import { names } from "./portfolio.js";
+function driver(p) {
+  return p.driver.amount
+    ? `Largest variance · ${p.driver.workload} (${p.driver.id}) ${money(p.driver.amount, true)} versus plan.`
+    : "No observed cohort variance.";
+}
 export function plans(d, api) {
   const m = d.metrics;
   $("main").innerHTML =
@@ -22,8 +27,9 @@ export function plans(d, api) {
  <div class="row"><span class="eyebrow">Decision ${i + 1} / June ${p.through} / ${p.history.at(-1).status}</span>${button("brief" + i, "Open brief ↗")}</div>
  <h2>${names(p.pick)}</h2><p>${p.owner} · Due Jun ${p.due} · Review Jun ${p.review} · ${p.context}</p>
  <div class="numbers"><div>Planned to date<strong>${money(p.planned)}</strong></div><div>Observed<strong>${money(m.spend)}</strong></div><div>Variance<strong>${money(p.drift, true)}</strong></div></div>
+ ${m.through > p.through ? `<h3>${driver(p)}</h3>` : ""}
  <p>Baseline ${money(p.baseline)} → planned close ${money(p.pick.cost)} · ${money(p.baseline - p.pick.cost)} estimated avoidance.</p>
- ${m.through === 30 ? `<p>Finished ${money(m.spend - p.cfg.goal, true)} versus target · ${money(-p.toBaseline, true)} versus baseline. Causal savings unverified. <a href="#invoices">Review invoices →</a></p>` : `<p>Current forecast ${money(d.model?.normal)} · ${money(d.model?.safe)}/day affordable at the current goal. <a href="#overview">Consider a new plan →</a></p>`}
+ ${m.through === 30 ? `<p>Finished ${money(m.spend - p.cfg.goal, true)} versus target · ${money(-p.toBaseline, true)} versus baseline. Causal savings unverified. <a href="#invoices">Review invoices →</a></p>` : `<p>Current forecast ${money(d.model?.normal)} · ${money(p.safe)}/day affordable at the saved goal. <a href="#overview">Consider a new plan →</a></p>`}
  <details ${m.through > p.through ? "open" : ""}><summary>Spending since decision · June ${p.through}</summary>
  ${tab(
    ["Source cohort", "Expected", "Observed", "Drift"],
@@ -74,8 +80,14 @@ function brief(d, p) {
     "Roll back on any critical regression, quality below 95%, p95 above 450 ms or lost unique deliveries.";
   const finance = [
     `${money(m.spend)} recorded · ${money(p.drift, true)} versus plan to date.`,
+    driver(p),
     `Original June projection ${money(p.baseline)}. Target ${money(p.cfg.goal)}. With action ${money(p.pick.cost)}. Modeled avoidance ${money(p.baseline - p.pick.cost)}.`,
     `${d.model ? "Latest unchanged forecast " + money(d.model.normal) : "Closed at " + money(m.spend)}. ${money((d.model?.normal ?? m.spend) - p.cfg.goal, true)} versus target. Savings unverified.`,
+    ...(p.safe == null
+      ? []
+      : [
+          `${money(p.safe)}/day affordable through June 30. ${d.model?.best.gap && d.model.cfg.goal === p.cfg.goal ? "Available actions cannot close this gap. Review the budget with Finance." : "Review remaining options against the saved goal."}`,
+        ]),
     `${p.cfg.demand}% demand · seven-day pace · fixed replay, no causal attribution.`,
   ];
   const views = {
@@ -102,7 +114,12 @@ function brief(d, p) {
     );
     const lines = [stamp(d), line, ...views[k]];
     $("paper").innerHTML =
-      `<div class="brand"><img src="/mark.svg" width="28" alt="">Credit forecast</div><p class="mono">${stamp(d)}</p><h2>${k} · ${names(p.pick)}</h2><p>${p.owner} · ${p.history.at(-1).status}</p><hr>${views[k].map((x) => "<p>" + x + "</p>").join("")}<hr><b>yawn.</b>`;
+      `<div class="brand"><img src="/mark.svg" width="28" alt="">Credit forecast</div><p class="mono">${stamp(d)}</p><h2>${k} · ${names(p.pick)}</h2><p>${p.owner} · ${p.history.at(-1).status}</p><hr>${k === "Finance" ? `<div class="inline briefNumbers"><div>Plan to date<strong>${money(p.planned)}</strong></div><div>Recorded<strong>${money(m.spend)}</strong></div><div>Variance<strong>${money(p.drift, true)}</strong></div></div>` : ""}${views[
+        k
+      ]
+        .slice(k === "Finance" ? 1 : 0)
+        .map((x) => "<p>" + x + "</p>")
+        .join("")}<hr><b>yawn.</b>`;
     $("md").onclick = () =>
       save(
         k + "-brief.md",
