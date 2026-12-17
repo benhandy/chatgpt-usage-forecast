@@ -244,6 +244,63 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await p.unroute("**/opportunities");
     await nav("reload the inbox");
     await p.waitForSelector("#preview");
+    // Inject a hostile display value after input validation to check export defense
+    // in depth, plus a known model named exactly like an unidentified row ID.
+    const sample = {
+      ...cli,
+      simulated: false,
+      rows: Array.from({ length: 105 }, (_, i) => ({
+        ...cli.rows[0],
+        id: i === 0 ? "Atlas" : "r" + i,
+        model: i === 0 ? null : "Atlas",
+        workflow: i === 0 ? "=SUM(1,1)" : "Example " + i,
+        team: "Support",
+        unit: "Tokens",
+      })),
+    };
+    await p.route("**/opportunities", (route) => {
+      const op = route.request().postDataJSON().op;
+      if (op === "list") return route.fulfill({ json: sample });
+      if (op === "state")
+        return route.fulfill({
+          json: { receipt: null, status: "none", history: [], version: 0 },
+        });
+      if (op === "show")
+        return route.fulfill({
+          json: {
+            status: "quiet",
+            owner: "Test",
+            signals: [],
+            message: "Local",
+            metrics: {},
+          },
+        });
+      return route.abort();
+    });
+    await p.reload();
+    await click("Finance brief ↗");
+    assert.ok((await snap("Save CSV")).includes("'=SUM(1,1)"));
+    await p.keyboard.press("Escape");
+    await p.getByRole("link", { name: "Next", exact: true }).click();
+    await p.getByRole("link", { name: "Previous", exact: true }).click();
+    await nav("Highest usage");
+    await click("Next");
+    await click("Previous");
+    await p.selectOption("#group", { label: "Team" });
+    await p.selectOption("#ranking", { label: "Native usage" });
+    assert.equal(await p.locator("#results tbody tr").count(), 2);
+    await click("104 records");
+    await click("Next");
+    await click("Previous");
+    await p.keyboard.press("Escape");
+    await click("1 record");
+    await nav("Inspect decision →");
+    await p.waitForURL("**/inbox#opportunities?row=Atlas");
+    await nav("Owner reviews");
+    await p.fill("#lookup", "r104");
+    await p.selectOption("#ownerRow", "104");
+    await p.waitForURL("**/inbox#owners?row=r104");
+    await p.unroute("**/opportunities");
     console.log("WCAG issues", JSON.stringify(checks).slice(0, 1200));
     assert.deepEqual(errors, []);
     assert.equal(checks.length, 0);

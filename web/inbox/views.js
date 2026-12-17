@@ -149,10 +149,12 @@ export function usage(v, root) {
               r.provider,
               r.product,
               r.unit,
-              r.unit === "tokens" ? r.model || r.id : r.account,
+              r.unit.toLowerCase() === "tokens"
+                ? r.model || "Unknown model / row " + r.id
+                : r.account,
             ].join(" · ")
           : "Unknown",
-        key = JSON.stringify([native ? unit : null, name]);
+        key = JSON.stringify([native ? unit : null, r[group] ?? null]);
       if (!groups.has(key))
         groups.set(key, { unit, name, amount: 0, units: 0n, rows: [] });
       const g = groups.get(key);
