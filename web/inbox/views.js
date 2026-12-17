@@ -114,7 +114,7 @@ export function usage(v, root, memory = {}, selected) {
     const page = grouped.slice(offset, offset + 25);
     const total = grouped.reduce((sum, g) => sum + g.amount, 0);
     $("results").innerHTML = page.length
-      ? `<p><strong>${m(total)}</strong> across ${n(grouped.length)} ${grouped.length === 1 ? "group" : "groups"}. ${native ? "Ranks restart for each comparable unit." : `Largest · <b>${esc(grouped[0].name)}</b> at ${m(grouped[0].amount)}.`}</p>` +
+      ? `<p id="rankSummary" tabindex="-1">${grouped.length > 25 ? `Showing ${n(offset + 1)}–${n(offset + page.length)} of ${n(grouped.length)} groups. ` : ""}<strong>${m(total)}</strong> across ${n(grouped.length)} ${grouped.length === 1 ? "group" : "groups"}. ${native ? "Ranks restart for each comparable unit." : `Largest · <b>${esc(grouped[0].name)}</b> at ${m(grouped[0].amount)}.`}</p>` +
         tab(
           ["Rank", esc($("group").value), "Spend", "Usage", "Unit"],
           page.map((g, i) => [
@@ -127,16 +127,14 @@ export function usage(v, root, memory = {}, selected) {
         ) +
         `<div class="inline">${offset ? '<button id="prev">Previous</button>' : ""}${offset + 25 < grouped.length ? '<button id="next">Next</button>' : ""}</div>`
       : "<p>No complete records match these filters. Check the dates or reset filters.</p>";
-    if ($("next"))
-      $("next").onclick = () => {
-        offset += 25;
-        render();
-      };
-    if ($("prev"))
-      $("prev").onclick = () => {
-        offset -= 25;
-        render();
-      };
+    const pageBy = (count) => {
+      offset += count;
+      render();
+      $("rankSummary").focus({ preventScroll: true });
+      $("rankSummary").scrollIntoView({ block: "start" });
+    };
+    if ($("next")) $("next").onclick = () => pageBy(25);
+    if ($("prev")) $("prev").onclick = () => pageBy(-25);
     for (const btn of root.querySelectorAll("[data-drill]"))
       btn.onclick = () => {
         memory.position = { idx: btn.dataset.drill, scroll: window.scrollY };

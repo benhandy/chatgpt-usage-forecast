@@ -302,7 +302,14 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await p.getByRole("link", { name: "Previous", exact: true }).click();
     await nav("Explore");
     await click("Next");
+    await see("Showing 26–50 of 105 groups");
+    assert.equal(
+      await p.evaluate(() => document.activeElement.id),
+      "rankSummary",
+    );
+    assert((await p.locator("#rankSummary").boundingBox()).y < 100);
     await click("Previous");
+    await see("Showing 1–25 of 105 groups");
     await p.selectOption("#group", { label: "Team" });
     await p.selectOption("#ranking", { label: "Native usage" });
     assert.equal(await p.locator("#results tbody tr").count(), 2);
