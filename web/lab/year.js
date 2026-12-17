@@ -17,7 +17,7 @@ const metrics = [
   [
     "Net benefit",
     (r) => (r.covered ? r.benefit : null),
-    "No action less incumbent, including fees. Isolated forks settle through quarter end for pooled credits.",
+    "Each cell compares the default policy with doing nothing, after fees. Pooled credits settle at quarter end. Annual totals follow separate running balances.",
   ],
   [
     "Budget exposure",
@@ -99,8 +99,8 @@ export function year(data, params) {
     `<div class="row"><h1>${!focus ? "No eligible decisions." : loss ? "Acting cost " + money(-focus.benefit) + " extra." : money(focus.regret) + " left on the table."}</h1><a class="button black" href="#blind">Try blind replay →</a></div>
  <p class="lead">${focus ? `<a href="${ref(focus)}">${data.companies[focus.company]} · ${months[focus.month - 1]} ${focus.cutoff}</a> · ${loss ? "The optimizer cost more than doing nothing" : "The optimizer paid more than the best tested alternative"}. ${filter ? "Filtered company · " : ""}Largest ${loss ? "loss" : "regret"} in ${valid.length} eligible decisions.${focus.company === 4 ? " Measured through quarter end." : ""}` : "Check coverage."}</p>
  ${kpis([
-   ["Annual net benefit", money(p.benefit), "All six · After fees"],
-   ["Residual exposure", money(p.exposure), "Across 72 company-months"],
+   ["Modeled annual reduction", money(p.benefit), "All six companies · After fees"],
+   ["Still over budget", money(p.exposure), "Total of monthly overruns"],
    [
      "False alarms",
      s.forecasts.Recent.cycles.fp,
@@ -116,6 +116,7 @@ export function year(data, params) {
  <select class="mini" id="filter" aria-label="Filter matrix by company">${optionsFor(["All companies", ...data.companies], filter)}</select>
  <select class="mini" id="sort" aria-label="Sort companies">${optionsFor(["Original order", "Largest magnitude", "Company name"], sort)}</select>
  </div></div>
+ ${filter ? "<p>The filter selects the headline case and monthly rows. Annual totals above still cover all six companies.</p>" : ""}
  <div class="wrapx" tabindex="0" role="region" aria-label="Monthly case links"><table class="matrix"><thead><tr><th>${name}</th>${months.map((m) => "<th>" + m + "</th>").join("")}</tr></thead><tbody>
  ${rows
    .map(
@@ -137,7 +138,7 @@ export function year(data, params) {
    .join("")}</tbody></table></div>
  <div class="row"><small>${records.filter((r) => value(r) != null).length}/${records.length} available · Darker = larger magnitude · ▲ negative · — unavailable</small>${button("exact", "Exact values ↗", "link")}</div><p>${note}</p></section>
  <section class="row"><div class="inline">${open(best, "Largest benefit")}${open(worst, "Lowest benefit")}${open(regret, "Highest regret")}</div><a href="#study">Explore the held-out study →</a></section>
- <details><summary>Compare the annual policies</summary>${policyTable(s)}<p>One ${level.toLowerCase()} seed · Whole-year cash comparisons use each policy’s own balances. Do not sum individual forks.</p></details>`;
+ <details><summary>Compare the annual policies</summary>${policyTable(s)}<p>One ${level.toLowerCase()} seed · Whole-year cash comparisons use each policy’s own balances. The monthly examples hold the opening balance fixed, so their sum can differ from the annual result.</p></details>`;
   for (const k of ["seed", "metric", "sort", "filter"])
     $(k).onchange = (e) => {
       params.set(k, e.target.value);

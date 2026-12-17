@@ -48,7 +48,7 @@ function navigate() {
   $("banner").hidden = page !== "overview";
   $("heading").textContent =
     page === "overview" && model ? (valid ? decision(model)[0] : "Check your inputs.") : pages[page];
-  $("meta").hidden = page !== "overview" && page !== "drivers";
+  $("meta").hidden = page === "ledger" || page === "backtest";
   $("brief").parentElement.hidden = page !== "overview";
   for (const id in pages) $(id).hidden = id !== page;
   document.querySelectorAll("nav a").forEach((a) => {
@@ -210,12 +210,10 @@ function decision(m) {
 function render(m) {
   model = m;
   enable(true);
-  $("inbox").hidden = !m.demo;
-  $("lab").hidden = !m.demo;
-  $("june").hidden = !m.demo;
+  $("inbox").hidden = $("examples").hidden = !m.demo;
   $("mode").textContent = m.demo ? "Local demo" : m.replay ? "Local replay" : "Local snapshot";
   $("meta").textContent =
-    `${m.demo ? "Northstar · Demo CSV" : m.source}   /   ${dt(m.cycleStart)} – ${dt(m.end, true)}   /   Through ${dt(m.through)} UTC${m.replay ? " · Replay" : ""}`;
+    `${m.demo ? "Northstar · Fictional CSV" : m.source} · Credits and USD overage   /   ${dt(m.cycleStart)} – ${dt(m.end, true)}   /   Through ${dt(m.through)} UTC${m.replay ? " · Replay" : ""}`;
   $("foot").textContent =
     `${m.source} · Loaded ${new Date(m.loaded).toLocaleString()} · Estimates exclude taxes`;
   const [title, subtitle] = decision(m);
