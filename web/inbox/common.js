@@ -68,7 +68,7 @@ export const rows = (o) =>
 export function quality(r) {
   const q = r.quality;
   return q
-    ? `<p><strong>${q.passed}/${q.count} quality checks passed</strong> on the proposed model vs ${q.base}/${q.count} on the current model. Response time at the 95th percentile ${q.before} → ${q.latency} ms including retries on the original model. ${esc(q.reasons.join(" · "))}</p>`
+    ? `<p><strong>${q.passed}/${q.count} quality checks passed</strong> on the proposed model vs ${q.base}/${q.count} on the current model. ${q.count && !q.reasons.length ? "No critical failures flagged in these pairs. " : ""}Response time at the 95th percentile ${q.before} → ${q.latency} ms including retries on the original model. ${esc(q.reasons.join(" · "))}</p>`
     : "<p>A model switch needs comparable quality checks.</p>";
 }
 export function plans(r, m) {

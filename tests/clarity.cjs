@@ -89,6 +89,7 @@ const out = process.env.SHOTS;
     await see(".riskNote", "$181");
     await p.click('[data-proof="triage"]');
     await see("dialog", "99/100 quality checks passed");
+    await see("dialog", "No critical failures flagged in these pairs.");
     await p.keyboard.press("Escape");
     await p.click('[data-proof="extract"]');
     await see("dialog", "Check 1,500 duplicates");
