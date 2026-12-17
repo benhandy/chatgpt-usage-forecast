@@ -40,7 +40,7 @@
     ink.resetTransform();
     ink.clearRect(0, 0, canvas.width, canvas.height);
     ink.setTransform(s * 2, 0, 0, s * 2, w - 610 * s, h - 520 * s);
-    const count = Math.max(8, Math.min(32, Math.round(s * Math.min(devicePixelRatio, 1.6) * 17.5)));
+    const count = Math.max(8, Math.min(16, Math.round(s * Math.min(devicePixelRatio, 1.6) * 17.5)));
     ink.lineWidth = 18.6 / count;
     ink.lineCap = "round";
     ink.strokeStyle = "#161616";
