@@ -52,3 +52,15 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
   .desk .formats { flex-direction: column }
 }
 @media(forced-colors:active) { .desk button { border: 1px solid } }
+.desk .manage { flex-direction: row; align-items: center; gap: 4px 22px; margin: 22px 0 }
+.desk .manage button { font-size: 14px }
+.desk .manage .primary { padding-inline: 15px }
+@media(max-width: 530px) {
+  .simple main:has(#totals) { margin-top: 22px }
+  .desk #totals .fields { gap: 7px; margin: 14px 0 6px }
+  #totals input { min-height: 42px; margin-top: 2px }
+  .desk #totals .tools { margin-top: 10px }
+  .desk .manage { gap: 0 14px }
+  .desk .manage .primary { padding-inline: 11px }
+  .desk .manage button { font-size: 13px }
+}

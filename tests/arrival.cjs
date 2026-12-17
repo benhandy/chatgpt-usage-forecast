@@ -324,6 +324,10 @@ async function fallback(browser) {
     assert.match(credits, /credits/i);
     assert.doesNotMatch(credits, /\$|USD|EUR|OakTree/);
     await click("clear");
+    await click("keep");
+    assert.match(await main.innerText(), /5,685/);
+    await click("clear");
+    await click("confirmClear");
     requests.length = 0;
     await empty();
     console.log("PASS · template round trip, rejected files, header matching, credits and clear");
@@ -354,6 +358,7 @@ async function fallback(browser) {
     assert.match(await open(), /1,999,999,999,999,999\.999999999998/);
     await layout(p, "large");
     await click("clear");
+    await click("confirmClear");
     console.log("PASS · out-of-order response, zero budget, allocations and exact decimals");
 
     // Keep only one independent contract and give it distinct inputs. Neither

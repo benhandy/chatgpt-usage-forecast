@@ -1,6 +1,6 @@
 // A selection is speculative until the visitor explicitly opens it. The DOM
 // node that initiated a request owns its response, even across rapid retries.
-import { $, esc, close } from "/decisions/ui.js";
+import { $, esc, close, modal } from "/decisions/ui.js";
 import { api, rows } from "./common.js";
 import { check, preview } from "./importer.js";
 
@@ -41,7 +41,7 @@ function answer(v) {
   }
   const [first, second] = v.providers;
   if (v.kind === "charges" && second && first.amount !== second.amount)
-    return `${esc(first.name)} was the largest provider charge at ${money(v, first.amount)}.`;
+    return `${esc(first.name)} had the highest total at ${money(v, first.amount)}.`;
   return v.kind === "manual" ? `You spent ${money(v, v.total)}.` : `Recorded charges total ${money(v, v.total)}.`;
 }
 
@@ -116,6 +116,14 @@ export function createDesk({ init, hasBill, restore, release }) {
     history.replaceState(null, "", "/workspace");
     setup(typeof message === "string" ? message : "Session cleared. Saved local reviews are unchanged.");
   }
+  function confirmClear() {
+    close();
+    modal("Clear this session?", `<p>This closes your analysis. You’ll need to reopen the file or enter the figures again. Saved local reviews stay on disk.</p>
+      ${actions(button("keep", "Keep analysis") + button("confirmClear", "Clear session", true))}`);
+    $("keep").onclick = close;
+    $("confirmClear").onclick = clear;
+    $("keep").focus();
+  }
   function startTimer() {
     clearTimeout(timer);
     expiry = Date.now() + lifetime;
@@ -175,11 +183,12 @@ export function createDesk({ init, hasBill, restore, release }) {
     $("here").onclick = event => {
       event.preventDefault();
       if (active()) resume();
-      else setup();
+      else { setup(); $("main").focus(); }
     };
     if ($("resume")) $("resume").onclick = resume;
     if ($("cancel")) $("cancel").onclick = () => setup();
     window.scrollTo(0, 0);
+    if ($("clear")) $("clear").parentElement.classList.add("manage");
     if (focus) {
       $("main").focus({ preventScroll: true });
     }
@@ -213,7 +222,7 @@ export function createDesk({ init, hasBill, restore, release }) {
         <p><strong>Credits CSV</strong> · date, credits. One total per day.</p>
         <p><strong>JSON</strong> · spend-1 or an opportunity scenario for contract and workflow analysis.</p>
       </details></div>
-      <p class="privacy">Use aliases. Remove names, prompts and keys. Files are checked on this computer by the local Python server. Reloading closes this session. Saved reviews stay on disk.</p>
+      <p class="privacy">Use aliases. Remove names, prompts and keys. A local Python server checks your input on this computer. Sessions end on reload or after an hour. Saved reviews stay on disk.</p>
       <div class="sample">${sample()}</div>`, "", !!active() || !!message);
     const file = $("file");
     $("choose").onclick = () => file.click();
@@ -330,7 +339,9 @@ export function createDesk({ init, hasBill, restore, release }) {
       return;
     }
     const edit = v.kind === "manual" ? button("edit", "Edit figures") : "";
-    page("Does this look right?", facts(v) + breakdown(v) + replace +
+    const providers = v.providers?.length
+      ? `<details><summary>Check provider totals (${v.providers.length})</summary>${breakdown(v)}</details>` : "";
+    page("Does this look right?", facts(v) + providers + replace +
       actions(button("openAnalysis", "Open analysis →", true) + edit + back()), source[v.kind]);
     if (edit) $("edit").onclick = () => manual(draft);
     $("openAnalysis").onclick = () => {
@@ -349,17 +360,17 @@ export function createDesk({ init, hasBill, restore, release }) {
     if (v.kind === "credits")
       next = "A service contract and its prices are needed to turn credits into a cost.";
     else if (v.kind === "charges")
-      next = "Check the provider totals against your statement. To test a model change, add detailed JSON with prices, eligible usage and quality evidence.";
+      next = "Check these totals against your statement. Testing a model change requires a JSON file with usage, pricing and quality evidence.";
     else if (v.budget == null)
       next = "Add a budget to compare your spend with a target.";
     else next = "This compares your total with your budget. A difference alone can’t establish why it happened or prove savings.";
-    page(answer(v), facts(v) + breakdown(v) + `<p>${next}</p>` +
+    page(answer(v),
       actions((v.kind === "manual" ? button("edit", "Edit figures", true) : "") +
         button("change", "Change source", v.kind !== "manual") + button("clear", "Clear session")) +
-      `<div class="sample">${sample()}</div>`, source[v.kind]);
+      facts(v) + breakdown(v) + `<p>${next}</p><div class="sample">${sample()}</div>`, source[v.kind]);
     if ($("edit")) $("edit").onclick = () => manual(v);
     $("change").onclick = () => setup();
-    $("clear").onclick = clear;
+    $("clear").onclick = confirmClear;
   }
-  return { setup, clear, openBill };
+  return { setup, clear: confirmClear, openBill };
 }

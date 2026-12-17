@@ -102,6 +102,7 @@ export function importer(c, init, change, clear, originalSource) {
     <p><button id="replaceSource">Use a CSV or enter totals</button>
     ${c?.upload ? '<button id="clearSource">Clear session</button>' : '<a href="/workspace">Empty Workspace</a>'}</p>
     ${c?.upload && originalSource ? '<button id="original">Close file and return to original source</button>' : ""}
+    ${v && !v.simulated ? '<p><a href="/demo" target="_blank" rel="noopener">Try the fictional example in a new tab ↗</a></p>' : ""}
     <p class="muted">Reopen your file after an hour or a page reload. Local approvals and reviews persist. For an invoice, use Check the next bill.</p>`,
   );
   const file = $("baseFile"),
