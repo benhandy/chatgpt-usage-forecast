@@ -266,6 +266,10 @@ async function fallback(browser) {
     const total = await open();
     assert.match(total, /\$840/);
     assert.doesNotMatch(total, /\$60|\$900|less than|more than|on budget/i);
+    await click("edit");
+    assert.equal(await p.inputValue("#totals [name=budget]"), "");
+    await click("check");
+    assert.equal(await open(), total);
     for (const [second, sum] of [[400, 840], [410, 850]]) {
       await click("change");
       await choose(charges(second));

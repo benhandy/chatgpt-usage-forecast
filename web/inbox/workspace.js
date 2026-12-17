@@ -306,7 +306,7 @@ export function createDesk({ init, hasBill, restore, release }) {
           ${input("end", "End date", required, data.end)}
           ${input("currency", "Currency code", 'required maxlength="3" placeholder="e.g. USD"', data.currency)}
           ${input("total", "Amount spent", decimal + " required", data.total)}
-          ${budget(data.budget)}
+          ${budget(data.budget ?? "")}
         </div>
         <div id="providers"></div>
         ${button("addProvider", "+ Add a provider breakdown")}
