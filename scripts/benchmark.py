@@ -73,7 +73,7 @@ def worker(path, expected, n, mode):
     # Only pin the local evidence clock. Gateway expiration still uses its own clock.
     service.utc = lambda: datetime(2025,7,1,12,tzinfo=timezone.utc)
     start = process_time_ns()
-    db = path.parent/'temporary.db'
+    db = path.parent/('uncached.db' if mode=='uncached' else 'cached.db')
     def query(op):
         if mode=="uncached":
             service.snapshot.cache_clear()
