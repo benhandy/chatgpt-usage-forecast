@@ -27,3 +27,31 @@ def enrich(result, providers, seen):
                          if len(first) > 1 else None)
     for row in first:
         row.update(daily(by_day[row['name']]))
+
+
+def explain(current, earlier, start, prior_start):
+    """Match exact aliases and observed calendar offsets only.
+
+    An absent alias contributes its signed amount to the ledger bridge. Its
+    missing side stays null. A missing observation is never a measured zero.
+    """
+    shift = start.weekday() != prior_start.weekday()
+    rows = []
+    for name in sorted(current.keys() | earlier.keys()):
+        now, right = current.get(name, (None, {}))
+        prior, left = earlier.get(name, (None, {}))
+        change = (now or 0) - (prior or 0)
+        pairs = []
+        if not shift:
+            for offset in sorted(left.keys() & right.keys()):
+                prev_date, old = left[offset]
+                new_date, new = right[offset]
+                pairs.append(dict(date=new_date, earlier=prev_date, prior=display(old),
+                                  now=display(new), delta=display(new - old)))
+        rows.append((change, dict(name=name, prior=None if prior is None else display(prior),
+                                  now=None if now is None else display(now),
+                                  delta=display(change), pairs=pairs)))
+    up = sum(d for d, _ in rows if d > 0)
+    down = -sum(d for d, _ in rows if d < 0)
+    return dict(delta=display(up - down), increases=display(up), decreases=display(down),
+                weekdayShift=shift, rows=[row for _, row in sorted(rows, key=lambda r: -r[0])])

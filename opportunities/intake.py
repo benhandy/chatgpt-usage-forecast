@@ -229,11 +229,75 @@ def charges(columns, rows, today, budget, details):
     return result
 
 
+EVIDENCE = 'Reopen the original charge CSV to check the dates and provider totals.'
+
+
+def aggregate(value):
+    try:
+        return money(value, aggregate=True)
+    except ValueError:
+        raise Invalid(EVIDENCE) from None
+
+
+def window(data, today):
+    """Check a bounded summary, never an approval, source attestation or bill."""
+    require(isinstance(data, dict) and data.keys() ==
+            {'start', 'end', 'days', 'currency', 'total', 'providers'}, EVIDENCE)
+    start, end = closed(data['start'], today), closed(data['end'], today)
+    days = data['days']
+    require(type(days) is int and 0 < days <= MAX_ROWS and (end - start).days + 1 == days,
+            'Check missing dates. Each period needs charges recorded on every day.')
+    rows = data['providers']
+    require(isinstance(rows, list) and 1 <= len(rows) <= MAX_PROVIDERS, EVIDENCE)
+    ledger, aliases, represented = {}, set(), set()
+    count = omitted = 0
+    for row in rows:
+        require(isinstance(row, dict) and row.keys() ==
+                {'name', 'amount', 'entries', 'omitted', 'rest'}, EVIDENCE)
+        name = provider(row['name'])
+        require(name.casefold() not in aliases, EVIDENCE)
+        aliases.add(name.casefold())
+        amount, rest = aggregate(row['amount']), aggregate(row['rest'])
+        entries, tail = row['entries'], row['omitted']
+        require(isinstance(entries, list) and 1 <= len(entries) <= drivers.DAY_LIMIT
+                and type(tail) is int and 0 <= tail <= days - len(entries)
+                and (tail == 0 or len(entries) == drivers.DAY_LIMIT), EVIDENCE)
+        offsets = {}
+        for item in entries:
+            require(isinstance(item, dict) and item.keys() == {'date', 'amount', 'count'}, EVIDENCE)
+            offset = (closed(item['date'], today) - start).days
+            require(0 <= offset < days and offset not in offsets
+                    and type(item['count']) is int and 1 <= item['count'] <= MAX_ROWS, EVIDENCE)
+            count += item['count']
+            offsets[offset] = (item['date'], aggregate(item['amount']))
+        represented.update(offsets)
+        omitted += tail
+        values = [value for _, value in offsets.values()]
+        require(rest <= min(values) * tail and sum(values) + rest == amount, EVIDENCE)
+        ledger[name] = (amount, offsets)
+    require(count + omitted <= MAX_ROWS and len(represented) + omitted >= days and
+            sum(value for value, _ in ledger.values()) == aggregate(data['total']), EVIDENCE)
+    return start, end, currency(data['currency']), ledger
+
+
+def period(data, today):
+    require(set(data) == {'kind', 'current', 'earlier', 'sameScope'} and data['sameScope'] is True,
+            'Check that both files cover the same billing scope and use consistent aliases.')
+    start, end, unit, current = window(data['current'], today)
+    before, stop, other, earlier = window(data['earlier'], today)
+    require(unit == other, 'Choose an earlier file in the same currency. No exchange rates are applied.')
+    require(stop < start, 'Choose an earlier period ending before the current one. Dates cannot overlap.')
+    require(end - start == stop - before, 'Choose an earlier file with the same number of calendar days.')
+    return drivers.explain(current, earlier, start, before)
+
+
 def analyze(data):
     """Return one summary, safe column choices, or a fixed correction hint. Retain nothing."""
     try:
         require(isinstance(data, dict), FORMAT)
         today = utc().date()
+        if data.get('kind') == 'period':
+            return period(data, today)
         budget = None if data.get('budget', '') == '' else decimal(data['budget'], 'Budget')
         if data.get('kind') == 'compare':
             # Stateless arithmetic only. A comparison cannot open or amend evidence.

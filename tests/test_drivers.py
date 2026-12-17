@@ -37,3 +37,60 @@ class DetailTests(TestCase):
                                   '0.000000000001,2024-02-28\n0,2024-02-29'))
         self.assertEqual(result['peak'], dict(amount='0.000000000001', date='2024-02-28', count=2))
         self.assertNotIn('currency', result)
+
+
+def ledger(body):
+    result = inspect(body)
+    return {k: result[k] for k in ('start', 'end', 'currency', 'total', 'providers', 'days')}
+
+
+def compare(current, earlier, scope=True):
+    return analyze(dict(kind='period', current=current, earlier=earlier, sameScope=scope))
+
+
+class PeriodTests(TestCase):
+    def test_distinguish_size_change_offset_and_absent_days(self):
+        earlier = ledger('2024-03-01,North,20,GBP\n2024-03-02,South,2,GBP')
+        current = ledger('2024-03-08,North,19,GBP\n2024-03-09,South,4,GBP')
+        result = compare(current, earlier)
+        self.assertEqual([result[k] for k in ('delta', 'increases', 'decreases')], ['1', '2', '1'])
+        self.assertEqual(result['rows'][0], dict(name='South', prior='2', now='4', delta='2',
+                         pairs=[dict(date='2024-03-09', earlier='2024-03-02', prior='2', now='4', delta='2')]))
+        current = ledger('2024-03-08,South,4,GBP\n2024-03-09,North,19,GBP')
+        self.assertFalse(compare(current, earlier)['rows'][0]['pairs'])
+
+    def test_alias_changes_are_not_matched_or_imputed(self):
+        earlier = ledger('2024-02-29,Birch,7,EUR\n2024-02-29,Pine,0,EUR')
+        current = ledger('2024-03-01,BIRCH,7,EUR\n2024-03-01,Pine,0,EUR')
+        result = compare(current, earlier)
+        self.assertTrue(result['weekdayShift'])
+        self.assertEqual(result['delta'], '0')
+        self.assertEqual([(r['name'], r['prior'], r['now'], r['delta']) for r in result['rows']],
+                         [('BIRCH', None, '7', '7'), ('Pine', '0', '0', '0'), ('Birch', '7', None, '-7')])
+        self.assertFalse(any(r['pairs'] for r in result['rows']))
+
+    def test_one_trillionth_and_zero_base(self):
+        earlier = ledger('2024-01-01,A,0,USD')
+        current = ledger('2024-02-01,A,0.000000000001,USD')
+        self.assertEqual(compare(current, earlier)['delta'], '0.000000000001')
+        self.assertEqual(compare(ledger('2024-03-01,A,0,USD'), current)['delta'], '-0.000000000001')
+
+    def test_malformed_context_and_unequal_windows_cannot_produce_a_result(self):
+        earlier = ledger('2024-03-01,A,0,USD')
+        current = ledger('2024-03-08,A,5,USD')
+        for bad in (current, {**earlier, 'total': '1'}, {**earlier, 'days': True},
+                    {**earlier, 'currency': 'EUR'}, {**earlier, 'start': '2024-02-29'},
+                    {**earlier, 'budget': '0'}, {**earlier, 'providers': [None]},
+                    {**earlier, 'providers': earlier['providers'] * 2},
+                    ledger('2024-01-01,A,1,USD\n2024-01-03,A,4,USD'),
+                    ledger('2024-01-01,A,1,USD\n2024-01-02,A,4,USD')):
+            self.assertEqual(set(compare(current, bad)), {'hint'})
+        for scope in (None, 1, False, 'true'):
+            self.assertIn('hint', compare(current, earlier, scope))
+        for change in ({'rest': '5'}, {'entries': []}, {'amount': '0'}, {'omitted': 4}):
+            self.assertIn('hint', compare({**current, 'providers': [current['providers'][0] | change]}, earlier))
+
+    def test_irregular_coverage_never_fills_missing_dates(self):
+        earlier = ledger('2024-01-01,A,1,USD\n2024-01-03,A,4,USD')
+        current = ledger('2024-02-01,A,1,USD\n2024-02-03,A,4,USD')
+        self.assertIn('missing dates', compare(current, earlier)['hint'])
