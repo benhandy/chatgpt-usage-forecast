@@ -1,5 +1,12 @@
+:root {
+  --quiet: #555550;
+  --inner: 16px;
+  --section: 32px;
+  --radius: 6px;
+  --sheet: #fff;
+}
 header {
-  min-height: 78px;
+  min-height: 76px;
 }
 header .inline {
   gap: 8px;
@@ -7,84 +14,225 @@ header .inline {
 header #import {
   border-color: transparent;
 }
-.headline h1 {
-  margin: 9px 0 0;
+.mast {
+  padding: 6px 0 var(--section);
+  border-bottom: 1px solid var(--line);
 }
-.strategy {
-  display: flex;
-  gap: 8px;
-  margin: 28px 0;
+.mast h1 {
+  font-size: clamp(32px, 3.95vw, 56px);
+  margin: 14px 0 5px;
+  font-weight: 565;
 }
-.strategy button {
-  border-color: transparent;
-  color: #53534e;
-  font-weight: 500;
+.mast p {
+  font-size: 17px;
+  margin: 3px 0 0;
+  color: var(--quiet);
+  max-width: none;
 }
-.strategy button[aria-pressed="true"] {
-  background: #e5e4de;
-  color: var(--ink);
-  font-weight: 650;
-}
-.planGrid {
+.decision {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6%;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 0 clamp(26px, 6vw, 91px);
   align-items: start;
+  padding: var(--section) 0;
+  grid-template-rows: auto 1fr;
 }
-.planGrid > div:first-child {
-  border-top: 1px solid #bdbdb5;
-  padding: 28px 0 16px;
-}
-.planGrid > * {
+.decision > * {
   min-width: 0;
 }
-.planGrid h2 {
-  font-size: clamp(26px, 2.55vw, 38px);
-  margin: 10px 0 8px;
-  font-weight: 560;
+.proposed {
+  padding-top: 4px;
+}
+.proposed h2 {
+  margin: 10px 0 20px;
+  font-size: clamp(24px, 2.25vw, 34px);
+  font-weight: 570;
+}
+.estimate {
+  grid-area: 1/2/3/3;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sheet);
+  padding: clamp(22px, 2.25vw, 34px);
+}
+.estimate h2 {
+  font-size: clamp(32px, 3vw, 45px);
   letter-spacing: -0.055em;
+  margin: 12px 0 4px;
+  font-weight: 575;
+  line-height: 1.12;
 }
-.plot {
-  margin: 23px 0 16px;
+.estimate h2 span {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  color: var(--quiet);
+  font-weight: 480;
+  white-space: nowrap;
 }
-.plot > div {
+.estimate p {
+  margin-top: 6px;
+}
+.forecast {
+  margin: 20px 0;
+  border-block: 1px solid var(--line);
+  padding: 4px 0 14px;
+}
+.forecastLine {
   margin: 12px 0;
 }
-.plot svg {
+.forecastLine svg {
   display: block;
+  margin-top: 4px;
+}
+.forecastLine + .forecastLine svg {
+  color: #85847e;
+}
+.forecast small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.forecast small i {
+  background: var(--ink);
+  height: 14px;
+  width: 3px;
+}
+.riskNote {
+  font-size: 15px;
+}
+.riskNote b {
+  display: block;
+  margin-bottom: 2px;
+}
+.calculation {
+  padding: 12px 0 0;
+}
+.calculation summary,
+.alternative summary {
+  font-weight: 510;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.proposalLine {
+  display: flex;
+  text-align: left;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
+  width: 100%;
+}
+.proposalLine:focus-visible {
+  outline-offset: -2px;
+}
+.proposalLine span span,
+.proposalLine small {
+  display: block;
+  font-weight: 430;
+}
+.proposalLine b,
+.proposalLine strong {
+  font-size: 17px;
+  letter-spacing: -0.035em;
+  font-weight: 610;
+}
+.proposalLine strong {
+  text-align: right;
+}
+.proposalLine strong span {
+  font-size: 14px;
+}
+.proposalLine small {
   margin-top: 3px;
+  letter-spacing: normal;
+  color: var(--quiet);
+  font-size: 13px;
 }
-.plot strong {
-  font-weight: 590;
+.proposalLine:hover {
+  background: transparent;
 }
-.proposal .choice {
-  padding: 13px 0;
+.proposalLine:hover b {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .picked {
-  max-height: 290px;
+  max-height: 330px;
   overflow: auto;
-  margin: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.suggestion {
+  color: var(--quiet);
+  margin: 18px 0 0;
+}
+.takeAction {
+  padding: 22px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 12px 22px;
+  flex-wrap: wrap;
 }
 #bundle:focus {
-  outline: 0;
+  outline-offset: 6px;
 }
 #bundle .primary {
-  min-width: 170px;
   min-height: 46px;
+  padding-inline: 20px;
 }
-.billLink {
-  display: inline-block;
-  margin-top: 18px;
+#bundle .inline {
+  margin: 0;
 }
-.closing,
-.why {
+#bundle small + .inline {
+  margin-top: 12px;
+}
+.closing {
   border-top: 1px solid var(--line);
-  padding: 20px 0 0;
-  margin: 26px 0;
+  padding: 8px 0;
+  align-items: baseline;
 }
-.why {
-  max-width: none;
-  color: #51514a;
+.closing details {
+  max-width: 65%;
+}
+footer {
+  margin-top: 20px;
+}
+.alternative {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.alternative h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.alternative p,
+.warning {
+  margin: 6px 0 12px;
+}
+.alternative details {
+  padding-bottom: 0;
+}
+.compareStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.compareStats b {
+  display: block;
+  font-size: 17px;
+  font-weight: 590;
+  letter-spacing: -0.025em;
+}
+.warning {
+  background: var(--paper);
+  padding: 14px;
+  border-radius: var(--radius);
+}
+.alternative .delta {
+  margin: 10px 0 0;
+  color: var(--quiet);
+  font-size: 13px;
 }
 .goalInputs {
   display: grid;
@@ -118,72 +266,100 @@ header #import {
 #preflight {
   margin: 18px 0;
 }
-@media (max-width: 840px) {
-  .planGrid {
-    gap: 3%;
-  }
-  .strategy {
-    gap: 4px;
-    flex-wrap: wrap;
-  }
-  .strategy button {
-    font-size: 13px;
-    padding: 7px 10px;
-  }
-}
-@media (max-width: 740px) {
-  nav {
-    display: flex;
-    gap: 20px;
-  }
-  header {
-    gap: 8px;
-  }
-  header button {
-    padding: 6px 8px;
-  }
-  .planGrid {
+
+@media (max-width: 820px) {
+  .decision {
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: 24px;
   }
-  .planGrid > * {
+  .decision > * {
     width: 100%;
   }
-  .planGrid > div:first-child {
-    padding: 18px 0 0;
+  .estimate {
+    padding: 20px;
   }
-  .plot {
-    margin: 12px 0;
+  .takeAction {
+    padding: 0;
   }
-  .plot > div {
-    margin: 7px 0;
+  .mast {
+    padding-bottom: 18px;
   }
-  .plot svg {
-    height: 14px;
+  .mast h1 {
+    font-size: clamp(28px, 6vw, 40px);
   }
-  .strategy {
-    margin: 16px 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .mast p {
+    font-size: 15px;
   }
-  .strategy button {
-    padding: 6px 3px;
+  .decision {
+    padding: 20px 0;
+  }
+  .closing details {
+    max-width: 100%;
+  }
+  .proposed h2 {
+    margin: 5px 0 15px;
   }
   .goalInputs {
     grid-template-columns: 1fr;
   }
-  .headline {
+  nav {
+    display: flex;
+    gap: 22px;
+  }
+  header {
     gap: 8px;
-  }
-  .headline h1 {
-    font-size: 32px;
-  }
-  .headline button {
-    padding: 6px 8px;
   }
   header .inline {
     gap: 0;
+  }
+  .mast .row {
+    gap: 6px;
+  }
+  .mast button {
+    order: 1;
+    min-height: 32px;
+    border: 0;
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .mast .row {
+    display: contents;
+  }
+  .mast .row button {
+    float: right;
+    margin-left: 8px;
+  }
+  .mast:after {
+    display: block;
+    content: "";
+    clear: both;
+  }
+  .compareStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .proposalLine {
+    padding: 14px 0;
+  }
+  .proposalLine b,
+  .proposalLine strong {
+    font-size: 16px;
+  }
+}
+@media (max-width: 480px) {
+  .mast .row button {
+    float: none;
+    margin: 0;
+  }
+  .mast .row {
+    display: flex;
+  }
+  .mast p {
+    margin-top: 6px;
+  }
+  .proposalLine strong {
+    max-width: 37%;
   }
 }
 @media (max-width: 370px) {
@@ -260,15 +436,4 @@ header #import {
   text-align: left;
   padding: 0;
   overflow-wrap: anywhere;
-}
-@media (max-width: 460px) {
-  .headline {
-    flex-wrap: wrap;
-  }
-  .headline h1 {
-    font-size: clamp(25px, 7.3vw, 32px);
-  }
-  .headline button {
-    font-size: 13px;
-  }
 }

@@ -76,6 +76,7 @@ const { chromium } = require("playwright"),
       return fs.readFileSync(await file.path(), "utf8");
     };
     await p.goto(url);
+    await p.click("#stress");
     await p.click("#largest");
     await p.click('a[href*="row=triage"]');
     await see("Support triage");

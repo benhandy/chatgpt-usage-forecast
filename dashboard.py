@@ -37,7 +37,7 @@ LAB = {"/lab": ("lab/index.html", "text/html"), "/lab/main.css": ("lab/main.css"
 for module in ("app", "common", "year", "study", "timeline", "case", "blind", "evidence"):
     LAB[f"/lab/{module}.js"] = (f"lab/{module}.js", "text/javascript")
 LAB["/inbox"] = ("inbox/index.html", "text/html")
-for module in ("app", "common", "views", "policy", "risk", "plan", "bill", "report", "importer"):
+for module in ("app", "common", "views", "policy", "risk", "plan", "compare", "bill", "report", "importer"):
     LAB[f"/inbox/{module}.js"] = (f"inbox/{module}.js", "text/javascript")
 for style in ("main", "risk", "plan"):
     LAB[f"/inbox/{style}.css"] = (f"inbox/{style}.css", "text/css")

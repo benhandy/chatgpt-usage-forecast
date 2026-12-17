@@ -1,0 +1,124 @@
+import { $, esc, modal, close, tab } from "/decisions/ui.js";
+import { n, label, action } from "./common.js";
+
+export const names = {
+  fewest: "Fewest changes",
+  step: "Lowest setup for more savings",
+  alternative: "Next fit by effort",
+  largest: "Largest reduction",
+  downside: "Lowest tested risk",
+};
+export const strategyLabel = (c, k = c.strategy) =>
+  c.result.status === "infeasible" && k === "fewest"
+    ? "Closest achievable"
+    : names[k];
+export const balance = (x, m) =>
+  x === 0 ? "Exactly on target" : m(Math.abs(x)) + (x < 0 ? " short" : " left");
+export const why = (c, k = c.strategy) =>
+  ({
+    fewest:
+      c.result.status === "infeasible"
+        ? "No eligible plan reaches the target. This one gets closest."
+        : "Meets the target with the fewest workflows, then the lowest setup cost.",
+    alternative:
+      "Next distinct fit by number of changes, setup cost and net reduction.",
+    step: "Lowest setup cost among plans that improve on the minimum-change estimate.",
+    largest: "Cuts the bill the most after setup, within your limits.",
+    downside:
+      "Keeps the biggest shortfall across the tested cases as small as possible.",
+  })[k];
+export const stresses = {
+  "Slower adoption": "Only 75% of the planned rollout",
+  "Two extra days": "Start two days later",
+  "More fallbacks":
+    "Return to the original model 10 percentage points more often, capped at 100%",
+  "Double setup": "Setup costs twice as much",
+};
+export function difference(p, q, m) {
+  const fee = p.fee - q.fee,
+    gain = p.net - q.net,
+    count = p.items.length - q.items.length;
+  return [
+    fee
+      ? m(Math.abs(fee)) + (fee > 0 ? " more setup" : " less setup")
+      : "Same setup",
+    count
+      ? n(Math.abs(count)) +
+        (count > 0 ? " more" : " fewer") +
+        " workflow" +
+        (Math.abs(count) === 1 ? "" : "s")
+      : "same workflow count",
+    gain
+      ? m(Math.abs(gain)) + (gain > 0 ? " more reduction" : " less reduction")
+      : "same reduction",
+  ].join(" · ");
+}
+function key(p) {
+  return JSON.stringify(p.items.map((a) => [a.id, a.action]));
+}
+export function options(c) {
+  const unique = new Map();
+  for (const k of Object.keys(names)) {
+    const p = c.result.plans[k];
+    if (!p) continue;
+    const id = key(p);
+    if (!unique.has(id)) unique.set(id, { plan: p, goals: [] });
+    unique.get(id).goals.push(k);
+  }
+  return Array.from(unique.values());
+}
+export function compare(c, refresh) {
+  const { result: r, settings: s, m, v, plan: p } = c,
+    all = options(c),
+    goal = s.budget - s.reserve;
+  const slow = r.bestSlowHeadroom;
+  modal(
+    "Compare plans",
+    `<p>Target <strong>${m(goal)}</strong> after reserve. ${n(r.fits)} of ${n(r.feasible)} allowed combinations fit at the expected volume. Costs include setup.</p>
+ <p class="warning">${slow == null ? "Check risk for each plan." : slow < 0 ? `<b>No plan stays within target at 75% of planned rollout.</b> Even the best case is ${m(-slow)} short.` : `At 75% of planned rollout, the best available plan leaves ${m(slow)}. This is a scenario, not a probability.`}</p>
+ <div class="alternatives">${all
+   .map(({ plan: a, goals }) => {
+     const selected = goals.includes(c.strategy),
+       k = selected ? c.strategy : goals[0];
+     const others = goals.filter((x) => x !== k);
+     return `<article class="alternative">
+ <div class="row"><h3>${strategyLabel(c, k)}</h3>${selected ? "<strong>Selected</strong>" : `<button data-select="${k}" id="${k}" aria-label="Choose ${strategyLabel(c, k)}">Choose plan</button>`}</div>
+ <p>${why(c, k)}${others.length ? ` Same actions as <b>${others.map((x) => strategyLabel(c, x)).join(" and ")}</b>.` : ""}</p>
+ <div class="compareStats">${[
+   ["Setup", m(a.fee)],
+   ["Estimated bill", m(a.bill)],
+   ["Against target", balance(a.headroom, m)],
+   ["Worst test", balance(a.worstHeadroom, m)],
+ ]
+   .map(([title, val]) => `<div><small>${title}</small><b>${val}</b></div>`)
+   .join("")}</div>
+ <small>${n(a.items.length)} changes · ${n(a.protected)} protected calls · ${m(a.net)} net reduction</small>
+ ${selected ? "" : `<p class="delta">Compared with your selection<br>${difference(a, p, m)}</p>`}
+ <details><summary>Actions and risks</summary>
+ ${a.items.map((x) => `<p><b>${label(c.index.get(x.id))}</b> · ${action[x.action]} · ${m(x.net)} net</p>`).join("") || "Keep current usage."}
+ ${others.map((x) => `<p>${names[x]} · ${why(c, x)}</p><button data-select="${x}" id="${x}">Use ${names[x]} as goal</button>`).join("")}
+ ${tab(
+   ["If this changes", "Reduction", "Against target"],
+   Object.entries(a.stress).map(([k, b]) => [
+     stresses[k],
+     m(b),
+     balance(goal - v.amount + b, m),
+   ]),
+ )}
+ </details></article>`;
+   })
+   .join("")}</div>
+ <p>Each test changes one assumption across all affected workflows. Tests have no assigned probabilities. A different selection clears the later bill comparison.</p>
+ <p>${n(r.combinations)} combinations before the setup cap. Work without reliable evidence stays at its original cost.</p>`,
+  );
+  for (const btn of $("body").querySelectorAll("[data-select]")) {
+    btn.onclick = () => {
+      c.sequence++;
+      c.strategy = btn.dataset.select;
+      c.plan = r.plans[c.strategy];
+      c.follow = null;
+      close();
+      refresh("stress");
+    };
+  }
+}

@@ -67,16 +67,26 @@ const { execFileSync } = require("node:child_process");
       const [file] = await Promise.all([p.waitForEvent("download"), click(id)]);
       return fs.readFileSync(await file.path(), "utf8");
     };
+    const choose = async (id) => {
+      await click("stress");
+      if (!(await p.isVisible("#" + id)))
+        await p
+          .locator("details")
+          .filter({ has: p.locator("#" + id) })
+          .locator("summary")
+          .click();
+      await click(id);
+    };
     await p.goto(url);
     await see("$7,288");
     await shot("overview");
-    await click("largest");
+    await choose("largest");
     await see("$7,079");
-    await click("downside");
+    await choose("downside");
     await see("$54.28");
-    await click("alternative");
+    await choose("alternative");
     await see("$7,203");
-    await click("fewest");
+    await choose("fewest");
     await see("$7,288");
     await click("editGoal");
     await p.fill("#ceiling", "119");
@@ -89,7 +99,7 @@ const { execFileSync } = require("node:child_process");
     await see("1,500");
     await shot("preview");
     await click("planApprove");
-    await see("Shadow active");
+    await see("Simulation approved");
     await shot("receipt");
     const receipt = JSON.parse(await download("exportPlan"));
     assert.equal(
@@ -98,7 +108,7 @@ const { execFileSync } = require("node:child_process");
     );
     assert.equal(receipt.spec.plan.net, 652000000);
     await click("planPause");
-    await see("Shadow paused");
+    await see("Simulation paused");
     await click("planRollback");
     await p.waitForSelector("#planPreview");
     await see("Plan rolled back");
@@ -158,11 +168,11 @@ const { execFileSync } = require("node:child_process");
     await click("discard");
     await p.focus("#planPreview");
     await p.keyboard.press("Enter");
-    await see("Approve shadow plan");
+    await see("Approve simulation");
     await p.focus("#planApprove");
     await p.keyboard.press("Enter");
-    await see("Shadow active");
-    await click("largest");
+    await see("Simulation approved");
+    await choose("largest");
     await click("restorePlan");
     await see("$7,288");
     await click("planRollback");
