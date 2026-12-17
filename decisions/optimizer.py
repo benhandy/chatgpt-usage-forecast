@@ -36,6 +36,26 @@ def settings(source, through, options):
     return cfg
 
 
+def rank(p):
+    """Compare any settlement menu with the June objective and deterministic ties."""
+    return p['gap'], len(p['actions']), p['burden'], p['cost'], p['actions']
+
+
+def calendar_cost(normal, reduction, fee, start, last):
+    return normal if start > last else normal - reduction*(last+1-start) + fee
+
+
+def allocation(rows, adoption, actions, route, rates, limits):
+    """Price suppression first, then route only surviving eligible calls."""
+    redundant = sum(q for _, q, _, dup, _ in rows if dup)
+    skip = min(adoption, F(limits['skip'], redundant)) if redundant and 'skip' in actions else 0
+    survivors = [(key, q*(1-skip if dup else 1), price, ok)
+                 for key, q, price, dup, ok in rows]
+    eligible = sum(q for _, q, price, ok in survivors if ok and route and price > rates[route])
+    share = min(adoption, F(limits[route], eligible)) if eligible else 0
+    return survivors, skip, share, redundant, eligible
+
+
 def reprice(days, cfg, actions, rates):
     """Use last seven observed days as a basket. Apply capacity pro rata across that basket."""
     demand = F(cfg['demand'], 100*len(days))
@@ -48,12 +68,8 @@ def reprice(days, cfg, actions, rates):
             rows.append((group[0], calls*demand, price,
                          eligible and group[0] in DUPLICATES,
                          eligible and group[0] in QUALIFIED))
-    redundant = sum(q for _, q, _, dup, _ in rows if dup)
-    skip = min(adoption, F(POLICY['skip']['capacity'], redundant)) if redundant and 'skip' in actions else 0
-    survivors = [(key, q*(1-skip if dup else 1), price, ok)
-                 for key, q, price, dup, ok in rows]
-    eligible = sum(q for _, q, price, ok in survivors if ok and route and price > rates[route])
-    share = min(adoption, F(POLICY[route]['capacity'], eligible)) if eligible else 0
+    limits = {name: action['capacity'] for name, action in POLICY.items()}
+    survivors, skip, share, redundant, eligible = allocation(rows, adoption, actions, route, rates, limits)
     amounts = {g[0]: 0 for g in COHORTS}
     for key, q, price, ok in survivors:
         reduction = max(0, price-rates[route])*share if ok and route else 0
@@ -99,15 +115,13 @@ def search(source, metrics, case, options):
             burden = sum(POLICY[a]['burden'] for a in actions)
             reduction = base['pace']-profile['pace']
             def total(d):
-                return normal - reduction*(31-d) + fee
+                return calendar_cost(normal, reduction, fee, d, 30)
             cost = total(start)
             latest = max((d for d in range(through+1, 31) if total(d) <= goal and
                           all(POLICY[a]['earliest'] <= d for a in actions)), default=None)
             choices.append(dict(profile, actions=list(actions), cost=cost, fee=fee, burden=burden,
                                 gap=max(0, cost-goal), reduction=reduction, latest=latest,
                                 delay=total(start+1)-cost if start < 30 else normal-cost))
-    def rank(p):
-        return p['gap'], len(p['actions']), p['burden'], p['cost'], p['actions']
     choices.sort(key=rank)
     best = choices[0]
     selected = next((p for p in choices if cfg['actions'] is not None and
@@ -121,7 +135,7 @@ def search(source, metrics, case, options):
     calendar = []
     earliest = max([through+1] + [POLICY[a]['earliest'] for a in selected['actions']])
     for day in range(earliest, 31):
-        cost = normal - (31-day)*selected['reduction'] + selected['fee']
+        cost = calendar_cost(normal, selected['reduction'], selected['fee'], day, 30)
         calendar.append(dict(day=day, cost=cost, gap=max(0, cost-goal), delta=cost-selected['cost']))
     return dict(calendar=calendar, cfg=cfg, normal=normal, base=base, best=best, current=selected, choices=choices,
                 rejected=rejected, unchanged=unchanged, path=plan, tests=tests, policies=POLICY,
