@@ -46,3 +46,53 @@ def score(world, carry, cfg):
                             scheduled=len(origins), unavailable=sum(name not in x for x in origins.values()),
                             horizons={str(h):origins[n-h].get(name) for h in HORIZONS})
     return actual, result, origins
+
+
+def summary(rows):
+    from statistics import median
+    from .policy import POLICIES
+    forecasts_by_method = {}
+    for method in METHODS:
+        stats = [r['forecasts'][method] for r in rows]
+        episodes = [s['episode'] for s in stats]
+        names = ('tp','fp','tn','fn')
+        lead = [s['lead'] for s in stats if s['lead'] is not None]
+        horizons = {}
+        for h in HORIZONS:
+            pairs = [(s['horizons'][str(h)],r['paths']['None']['cost']) for s,r in zip(stats,rows)
+                     if s['horizons'][str(h)] is not None]
+            horizons[str(h)] = errors(pairs)
+        forecasts_by_method[method] = dict(
+            horizons=horizons,
+            daily=confusion(*(sum(s[k] for s in stats) for k in names)),
+            cycles=confusion(*(episodes.count(k) for k in names)),
+            uncovered=episodes.count('uncovered'), abstain=sum(s['abstain'] for s in stats),
+            unavailable=sum(s['unavailable'] for s in stats),
+            lead=median(lead) if lead else None, actionable=sum(
+                s['actionable'] is not None and s['actionable']>=0 for s in stats))
+    policies = {}
+    for policy in ('None',*POLICIES):
+        paths = [r['paths'][policy] for r in rows]
+        sums = {k:sum(p[k] for p in paths) for k in
+                ('cost','fee','billed','exposure','outcomes','lost','routed','skipped','blockedDays')}
+        benefit = sum(r['paths']['None']['cost']-p['cost'] for r,p in zip(rows,paths))
+        by_company = []
+        for c in sorted({r['company'] for r in rows}):
+            cohort=[r['paths'] for r in rows if r['company']==c]
+            base=sum(p['None']['cost'] for p in cohort)
+            if base:
+                by_company.append(1-sum(p[policy]['cost'] for p in cohort)/base)
+        policies[policy] = dict(sums, benefit=benefit, equalCompany=sum(by_company)/len(by_company),
+            changes=sum(bool(p.get('day')) for p in paths), abstain=sum(p.get('abstentions',0) for p in paths),
+            cpu=sums['cost']/sums['outcomes'] if sums['outcomes'] else None)
+    def ref(r):
+        return [r[k] for k in ('seed','company','month')]
+    valid = [r for r in rows if r['covered']]
+    benefits = sorted(r['benefit'] for r in valid)
+    extremes = {label:ref(max(valid,key=lambda r:sign*r[k])) for label,k,sign in (
+        ('win','benefit',1), ('harm','benefit',-1), ('regret','regret',1))}
+    return dict(n=len(rows), covered=len(valid), policies=policies, forecasts=forecasts_by_method,
+                extremes=extremes, losses=sum(b<0 for b in benefits),
+                missed=sum(r['regret']>0 and r['paths']['Incumbent']['key']=='hold' for r in valid),
+                median=median(benefits), p05=benefits[(len(valid)-1)//20],
+                p95=benefits[(len(valid)-1)*19//20])

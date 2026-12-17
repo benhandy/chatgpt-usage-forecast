@@ -215,3 +215,15 @@ class SeasonalHistory(unittest.TestCase):
         v=snapshot(generate(42,5,1,[]),7)
         v['history']=[r for r in v['history'] if r['day']!=-14]
         self.assertNotIn('Weekday',forecasts(v))
+
+from lab.scoring import summary
+
+
+class Reports(unittest.TestCase):
+    def test_summary(self):
+        w=generate(4,0,6,[])
+        row=cycle(w,dict.fromkeys(('None',*POLICIES),0),DEFAULT)
+        report=summary([dict(row,company=0,seed=5)])
+        self.assertEqual(report['n'],1)
+        self.assertEqual(report['policies']['None']['benefit'],0)
+        self.assertEqual(report['forecasts']['Cycle']['horizons']['1']['n'],1)

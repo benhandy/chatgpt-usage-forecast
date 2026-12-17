@@ -64,6 +64,8 @@ def cycle(world, incoming, cfg, future=(), strategies=POLICIES):
     return dict(month=world['month'], goal=goal, paths=paths, forecasts=stats,
                 cutoff=day, balance=balance, covered=bool(eligible), alternative=best,
                 benefit=base-chosen, regret=chosen-prices[best],
+                avoidable=max(0,base-goal-sum(w['terms'].budget for w in future))
+                          - max(0,prices[best]-goal-sum(w['terms'].budget for w in future)),
                 delay={str(i):outcome(key,i)-chosen for i in (0,1,3,7)},
                 reduced=actual['exposure']-incumbent['exposure'])
 
