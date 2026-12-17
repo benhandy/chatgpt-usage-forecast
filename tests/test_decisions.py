@@ -162,3 +162,28 @@ class Ownership(unittest.TestCase):
         a, b, key = limits(fixture(), rules)
         self.assertFalse(a['crossed'])
         self.assertEqual(key['crossed'], '2025-06-01')
+
+from decisions.plans import freeze, update, review
+
+ASSIGN = dict(owner='Alex Kim', due=21, review=27, context='Incident')
+
+
+class Review(unittest.TestCase):
+    def test_frozen_path(self):
+        src = fixture()
+        m = summarize(src)
+        plan = freeze(ASSIGN, search(src, m, 'June', {}), m, 0)
+        update(plan, 0, 20, 'Accepted', 'Confirmed')
+        update(plan, 1, 27, 'In review', 'Checking')
+        self.assertEqual(len(review(plan, src, m, 0)['history']), 2)
+        with self.assertRaises(ValueError):
+            update(plan, 0, 20, 'Closed', 'Backdate')
+        src = fixture(stage=1)
+        m = summarize(src)
+        r = review(plan, src, m, 1)
+        self.assertEqual((m['spend'], r['planned'], r['drift']), (1138500, 1128000, 10500))
+        self.assertEqual(r['observed']['answer']-r['expected']['answer'], 10500)
+        model = search(src, m, 'June', {})
+        self.assertEqual((model['safe'], model['normal'], model['best']['gap']), (20500, 1215000, 15000))
+        src = fixture(stage=2)
+        self.assertEqual(review(plan, src, summarize(src), 2)['toBaseline'], 225000)
