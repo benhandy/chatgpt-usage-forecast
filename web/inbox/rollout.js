@@ -50,7 +50,7 @@ export function bindLine(panel, c) {
   const point = panel.querySelector(".budgetPoint");
   const buttons = panel.querySelectorAll("[data-rollout]");
   const notes = panel.querySelector(".readout").children;
-  let held = 0;
+  let held = 0, keyboard = null, mouse = null;
   function show(i) {
     // Only the geometry uses floating point. The shared target is always central.
     point.style.left = 50 - (45 * values[i]) / extent + "%";
@@ -59,22 +59,35 @@ export function bindLine(panel, c) {
       buttons[k].classList.toggle("showing", k === i);
     }
   }
-  panel.addEventListener("restore", () => show(held));
+  function restore() {
+    mouse = keyboard = null;
+    show(held);
+  }
+  panel.addEventListener("restore", restore);
   buttons.forEach((button, i) => {
     button.onpointerenter = (e) => {
-      if (e.pointerType === "mouse" && !e.buttons) show(i);
+      if (e.pointerType !== "mouse" || e.buttons) return;
+      mouse = i;
+      show(i);
     };
     button.onpointerleave = (e) => {
-      if (e.pointerType === "mouse") show(held);
+      if (e.pointerType !== "mouse") return;
+      mouse = null;
+      show(keyboard ?? held);
     };
     button.onfocus = () => {
-      if (button.matches(":focus-visible")) show(i);
+      if (!button.matches(":focus-visible")) return;
+      keyboard = i;
+      show(i);
     };
-    button.onblur = () => show(held);
+    button.onblur = () => {
+      keyboard = null;
+      show(mouse ?? held);
+    };
     button.onclick = () => {
       held = i;
       buttons.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
-      show(i);
+      restore();
     };
   });
   show(held);

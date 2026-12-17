@@ -674,3 +674,17 @@ dialog:has(.alternatives) {
     overflow: visible;
   }
 }
+
+@media (forced-colors: active) {
+  .budgetAxis, .budgetAxis::before, .budgetPoint {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .budgetPoint {
+    background: Highlight;
+    border: 2px solid CanvasText;
+  }
+  .choices .showing strong {
+    text-decoration: underline;
+  }
+}
