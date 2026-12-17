@@ -172,8 +172,10 @@ export function bindLine(panel, c) {
   }
   panel.addEventListener("restore", restore);
   buttons.forEach((button, i) => {
-    button.onpointerenter = (e) => {
-      if (e.pointerType !== "mouse" || e.buttons) return;
+    // Closing a dialog or collapsing evidence can put a stationary cursor
+    // over a button. Only actual pointer movement starts a new preview.
+    button.onpointermove = (e) => {
+      if (e.pointerType !== "mouse" || e.buttons || mouse === i) return;
       stop();
       mouse = i;
       show(i);

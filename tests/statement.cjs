@@ -65,6 +65,9 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     });
     await stopped();
     await shown(plan);
+    // A layout change can fire pointerenter without the mouse moving.
+    await slow.dispatchEvent("pointerenter", { pointerType: "mouse" });
+    await shown(plan);
     await slow.hover();
     await shown(slow, plan);
     await p.mouse.move(0, 0);
