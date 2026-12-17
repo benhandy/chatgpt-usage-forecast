@@ -1,32 +1,57 @@
-# ChatGPT Usage Forecast
+# yawn.spend
 
-[![Tests](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml)
+**AI Spend Intelligence** · [![Tests](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml) · [MIT](LICENSE) · Python 3.10+
 
-**See when your team is on pace to exceed its ChatGPT credit allowance, what the overage could cost, and what daily pace would keep you within budget.**
+**What would waiting three days cost?** Forecast a credit overage, compare ways to avoid it, then check what actually happened. Built for workspace admins, engineering leads and finance teams.
 
-**Why I built it:** Our organization lacked proactive visibility into rising ChatGPT credit usage, and the delay in spotting potential overages proved costly. That experience motivated me to build a forecast that shows when the current pace could exceed the allowance while there is still time to adjust.
-
-Built for admins of credit-based ChatGPT Enterprise workspaces. Give the tool your billing cycle, included credits, overage price, and daily usage. Explore a local dashboard or generate a Markdown or JSON report with an optional exit signal for a private scheduler. Python 3.10+ and its standard library are all you need. GitHub Actions runs the test suite on Python 3.10 through 3.15 for each push and pull request.
-
-## Open the local dashboard
-
-From the repository root, run the following command with Python 3.10 or later.
+Run locally with the Python standard library. The demo needs no credentials and makes no provider requests.
 
 ```sh
+git clone https://github.com/benhandy/chatgpt-usage-forecast.git
+cd chatgpt-usage-forecast
 python3 dashboard.py --demo
 ```
 
-Open [the dashboard on this computer](http://127.0.0.1:8765/). On Windows use `py -3` in place of `python3`. The demo uses fictional data, local assets and the Python standard library. No credentials or external network access are needed. Use `--port 8766` if the default port is busy. Press Ctrl+C in the terminal to stop the server.
+Open [the dashboard](http://127.0.0.1:8765/) or [try a blind decision](http://127.0.0.1:8765/lab#blind). On Windows use `py -3` in place of `python3`. Change the port with `--port 8766` if needed. Stop with Ctrl+C.
 
-### Try a complete month of AI spending decisions
+![A simulated Orchard Commerce month. The two-action plan costs $48,074.64. Waiting three days adds $2,003.28.](docs/waiting.png)
 
-Open [June spending](http://127.0.0.1:8765/june) from the demo. Explore a fictional metered USD budget, compare quality-qualified changes and save a decision. Advance one week to inspect drift and then reconcile the independent invoice. April credits and June metered spending use different units and remain separate.
+In this fictional December, acting immediately reduced the simulated all-in cost by $13,300.42. The final bill plus setup still exceeded budget by **$16,574.64**. [Replay the decision](http://127.0.0.1:8765/lab#case?seed=73120&company=2&month=12) and choose **3d** to reproduce the comparison above.
 
-See [the walkthrough and import contract](docs/decisions.md) for an offline demonstration and replay controls.
+## Choose a starting point
+
+| I want to… | Open in the local demo | Data I can use |
+|---|---|---|
+| Forecast a ChatGPT credit overage and find the latest day to intervene | [April planner](http://127.0.0.1:8765/) | Fictional example or [your own credit totals](#use-your-own-data-privately) in a separate run |
+| Compare lower-cost models, review quality limits, assign an owner and reconcile a bill | [June spending](http://127.0.0.1:8765/june) | Fictional replay or [a constrained June scenario](docs/decisions.md) |
+| Test a decision before seeing the outcome | [Stress lab](http://127.0.0.1:8765/lab) | Six simulated companies and 12 months per seed |
+
+Use on a trusted, single-user machine. The server has no sign-in. It cannot enforce provider limits or change a user's model. The optional ChatGPT adapter reads workspace totals and has been tested against fixtures only. The [operating guide](docs/operations.md) explains supported billing files, local storage and evidence requirements.
 
 ## Stress lab
 
-Open [Stress lab](http://127.0.0.1:8765/lab) from either local demo. Explore a fictional year, make a blind decision and inspect the cost of waiting. Run `python3 stress.py full` once to populate the 20-seed study. See [the experiment guide](docs/stress.md) for reproduction, commercial assumptions and limitations.
+Run the following from the repository root to populate [Study](http://127.0.0.1:8765/lab#study), check the recorded bills against a separate pricing implementation, and reproduce a decision where reducing usage **increased** cost.
+
+```sh
+python3 stress.py full
+python3 verify_stress.py
+python3 stress.py case 73106 1 2
+```
+
+In February, Fieldwork Studio already had enough included credits. Switching models reduced usage by 25,210 units. The invoice stayed at $3,200 and the switch added $140. [Inspect this case](http://127.0.0.1:8765/lab#case?seed=73106&company=1&month=2).
+
+The frozen benchmark spans 1,440 synthetic company-months. The optimizer cost more than doing nothing in 17 of 1,415 comparable decisions. Another 25 lacked eligible evidence. These results describe this simulator only. Read the [methodology and limits](docs/stress.md) or inspect the [year matrix](docs/year.png).
+
+### How the experiment works
+
+1. [Generate demand and incidents](lab/world.py) independently of each policy.
+2. [Freeze the evidence](lab/evidence.py) at the decision date. Later corrections and unannounced changes stay hidden.
+3. [Rank eligible actions](lab/policy.py) using expected exposure, implementation burden and price.
+4. [Settle realized usage](lab/settlement.py) against the contract, then [score forecasts and decisions](lab/scoring.py) separately.
+
+## Open the local dashboard
+
+Use the April example to compare forecasts that disagree about the risk of an overage.
 
 ![April demo showing an April 19 action deadline, an April 27 projected overage and two possible daily targets](docs/dashboard.png)
 
@@ -63,6 +88,8 @@ Read the [operating and migration guide](docs/operations.md) for local sync, opt
 ChatGPT workspace API access has been checked against documentation and mocked responses. The four additional provider adapters read local files. They have been tested on synthetic data only.
 
 ## Design choices
+
+**Why I built it.** Our organization lacked proactive visibility into rising ChatGPT credit usage, and the delay in spotting potential overages proved costly. That experience motivated me to build a forecast that shows when the current pace could exceed the allowance while there is still time to adjust.
 
 - Uses Python's standard library so the forecast runs without a service or third-party packages; `Decimal` and exact fractions keep calculations stable until display formatting.
 - Keeps CSV and read-only API ingestion separate from the shared forecast logic, with complete-day validation so missing data cannot quietly become zero usage.

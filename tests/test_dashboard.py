@@ -27,6 +27,15 @@ class EndpointTests(unittest.TestCase):
         result = b''.join(c.args[0] for c in request.sendall.call_args_list)
         return int(result.split()[1]), result.split(b'\r\n\r\n')[1]
 
+    def test_demo_screens_identify_the_product_and_keep_the_mark(self):
+        for route in ('/', '/june', '/lab'):
+            with self.subTest(route=route):
+                code, body = self.request(route, method='GET')
+                self.assertEqual(code, 200)
+                self.assertIn(b'<title>yawn.spend', body)
+                self.assertIn(b'src="/mark.svg"', body)
+                self.assertIn(b'yawn.spend</a', body)
+
     def test_post_requires_expected_host_and_origin(self):
         self.assertEqual(self.request('/load', host='wrong')[0], 403)
         self.assertEqual(self.request('/load', origin='https://example.org')[0], 403)
