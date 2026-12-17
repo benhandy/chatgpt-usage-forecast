@@ -18,6 +18,18 @@ header #import {
   padding: 6px 0 var(--section);
   border-bottom: 1px solid var(--line);
 }
+.mastActions {
+  display: flex;
+  gap: 8px 20px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#rankSummary {
+  scroll-margin-top: 10px;
+}
+#walkthrough .guideActions details {
+  margin: 0;
+}
 .mast h1 {
   font-size: clamp(32px, 3.95vw, 56px);
   margin: 14px 0 5px;
@@ -357,6 +369,9 @@ dialog:has(.alternatives) {
   }
   .mast .row {
     display: contents;
+  }
+  .mastActions {
+    order: 1;
   }
   .mast .row button {
     order: 1;
