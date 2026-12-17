@@ -5,7 +5,7 @@ import json
 from operations import transaction, get, put
 from .analysis import check, integer, summarize, validate, spikes
 from .fixtures import CASES, fixture
-from .optimizer import search
+from .optimizer import search, sensitivity
 from .plans import freeze, review, update
 from .ownership import DEFAULT_LIMITS, limits, allocate
 from .closing import invoice
@@ -52,7 +52,7 @@ def handle(path, req):
         if op == 'restart':
             put(db, 'run:'+key, run+1)
             return dict(restarted=True)
-        check(op in ('read', 'model', 'save', 'transition', 'allocate', 'undo', 'limits', 'inspect'))
+        check(op in ('read', 'model', 'save', 'transition', 'allocate', 'undo', 'limits', 'inspect', 'sensitivity'))
         m = summarize(src)
         valid = m['complete'] and case != 'Stale'
         rewind = stage < state['last']
@@ -60,6 +60,8 @@ def handle(path, req):
         if op not in ('read', 'model', 'inspect'):
             check(editable, 'Return to the current complete stage to make changes.')
         m.update(valid=valid, rewind=rewind, spikes=spikes(src) if valid else [])
+        if op == 'sensitivity':
+            return sensitivity(src, m, case, req['options'], req['low'], req['high'])
         model = None
         if valid and stage < 2:
             model = search(src, m, case, req.get('options', {}))

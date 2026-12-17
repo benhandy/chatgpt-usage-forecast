@@ -121,3 +121,17 @@ def search(source, metrics, case, options):
                 safe=max(0, (goal-spent)//(30-through)),
                 crossing=next((i for i, v in enumerate(unchanged, 1) if v > goal), None),
                 changed=cfg['actions'] is not None and set(cfg['actions']) != set(selected['actions']))
+
+
+def sensitivity(source, metrics, case, options, low, high):
+    """Re-solve each demand case from scratch at the same activation and rollout."""
+    central = settings(source, metrics['through'], options)['demand']
+    check(integer(low, 50, central) and integer(high, central, 150) and low < high,
+          'Choose a lower and higher demand around the current assumption (50–150%).')
+    results = []
+    for demand in [low, central, high]:
+        model = search(source, metrics, case, dict(options, demand=demand, actions=None))
+        plan = model['best']
+        results.append(dict(demand=demand, baseline=model['normal'], actions=plan['actions'],
+                            cost=plan['cost'], gap=plan['gap'], latest=plan['latest']))
+    return results

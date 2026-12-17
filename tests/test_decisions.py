@@ -268,3 +268,16 @@ class RateVersion(unittest.TestCase):
         later = [r for r in records(fixture(stage=1)) if r['id']=='batch']
         self.assertEqual(later[-1]['rateId'], 'Swift-3c')
         self.assertEqual(later[-8]['rateId'], 'Atlas-8c')
+
+from decisions.optimizer import sensitivity
+
+
+class Sensitivity(unittest.TestCase):
+    def test_reprice_demand(self):
+        src = fixture()
+        low, mid, high = sensitivity(src, summarize(src), 'June', {}, 80, 120)
+        self.assertEqual((low['latest'], mid['latest'], high['latest']), (23, 21, None))
+        self.assertEqual(high['gap'], 48000)
+        self.assertEqual(high['baseline'], 1536000)
+        with self.assertRaises(ValueError):
+            sensitivity(src, summarize(src), 'June', {}, 120, 80)
