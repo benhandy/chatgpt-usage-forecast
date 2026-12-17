@@ -426,3 +426,43 @@ dialog:has(.alternatives) {
   padding: 0;
   overflow-wrap: anywhere;
 }
+
+#walkthrough:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--inner);
+  padding: var(--inner) 0;
+  border-bottom: 1px solid var(--line);
+}
+#walkthrough p {
+  margin: 5px 0 0;
+  max-width: 65ch;
+}
+.guideActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.guideActions details {
+  padding: 0;
+  max-width: 24em;
+}
+.guideActions details[open] button {
+  margin: 10px 2px 0;
+}
+.scopeNote {
+  background: var(--paper);
+  padding: 14px;
+  border-radius: var(--radius);
+}
+@media (max-width: 820px) {
+  #walkthrough:not([hidden]) {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  #walkthrough:not([hidden]) {
+    display: none;
+  }
+}

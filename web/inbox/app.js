@@ -2,6 +2,7 @@ import { $, esc, close } from "/decisions/ui.js";
 import { api, when, n, label, currency } from "./common.js";
 import { detail, evidence } from "./policy.js";
 import { owners, usage } from "./views.js";
+import { guide } from "./guide.js";
 import { study } from "./risk.js";
 function fail() {
   const el = document.querySelector("dialog[open]") ? $("problem") : $("error");
@@ -41,12 +42,21 @@ async function inbox(v, root, r) {
     };
   await detail(v, r, $("detail"), ctx.plan);
   if (root.isConnected && location.hash.includes("?row=")) {
-    if (matchMedia("(max-width:740px)").matches) $("detail").scrollIntoView();
+    if (ctx.guide == null && matchMedia("(max-width:740px)").matches)
+      $("detail").scrollIntoView();
     $("detail").focus({ preventScroll: true });
   }
 }
 let ctx;
 const nav = async (focus) => {
+  const source = ctx;
+  const revision = ++navigation;
+  await render(focus);
+  if (source && source === ctx && revision === navigation)
+    guide(source, location.hash.slice(1).split("?")[0], nav);
+};
+let navigation = 0;
+const render = async (focus) => {
   if (ctx) $("brief").onclick = () => finance(ctx);
   const [page, params] = location.hash.slice(1).split("?");
   const key = !page || page === "main" ? "opportunities" : page;
@@ -150,6 +160,9 @@ window.addEventListener("unhandledrejection", (e) => {
   fail();
 });
 $("close").onclick = close;
+document.querySelector("dialog").addEventListener("close", (e) => {
+  if (!e.target.open) $("body").replaceChildren();
+});
 $("brief").disabled = true;
 $("import").onclick = () => importer(ctx, init);
 document.querySelector(".skip").onclick = (e) => {
