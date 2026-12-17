@@ -402,3 +402,114 @@ td strong {
 #plot {
   margin: 25px 0 12px;
 }
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.95fr) minmax(365px, 1fr);
+  gap: 21px;
+  margin-top: 28px;
+}
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 27px 0;
+  row-gap: 14px;
+}
+.numbers > div {
+  flex: 1;
+  padding: 0 6px 0 5%;
+  border-left: 1px solid var(--line);
+}
+.numbers > div:first-child {
+  padding-left: 0;
+  border: none;
+}
+.numbers strong {
+  display: block;
+  font-size: clamp(28px, 2.85vw, 43px);
+  font-weight: 590;
+  letter-spacing: -0.067em;
+  line-height: 1.2;
+  margin-top: 4px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 18px 0;
+}
+#start {
+  width: 100%;
+  padding: 0;
+  accent-color: #161616;
+  cursor: pointer;
+  margin: 0;
+}
+.check {
+  min-height: 35px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.check span + span {
+  font-size: 13px;
+  color: var(--soft);
+}
+#result {
+  border-top: 1px solid var(--line);
+  margin: 15px 0;
+  padding-top: 14px;
+}
+#result strong {
+  font-size: 22px;
+  letter-spacing: -0.055em;
+  font-weight: 630;
+}
+#result p {
+  margin-top: 0;
+}
+#actions {
+  gap: 7px;
+}
+#actions button {
+  flex-grow: 1;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+#below {
+  border-top: 1px solid var(--line);
+  padding-top: 25px;
+}
+@media (max-width: 990px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  .numbers strong {
+    font-size: clamp(23px, 5vw, 39px);
+  }
+}
+@media (max-width: 540px) {
+  .numbers > div {
+    padding-left: 3%;
+  }
+  .numbers {
+    font-size: 12px;
+    margin: 18px 0;
+  }
+  .numbers strong {
+    font-size: clamp(19px, 5.7vw, 27px);
+  }
+  .check {
+    font-size: 13px;
+  }
+  #result {
+    position: sticky;
+    bottom: 0;
+    background: white;
+    padding: 8px 0;
+  }
+  #editor :is(input, select, summary) {
+    scroll-margin-bottom: 100px;
+  }
+  #plot {
+    margin-top: 15px;
+  }
+}
