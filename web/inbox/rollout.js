@@ -50,6 +50,24 @@ document.addEventListener("keydown", (event) => {
     document.querySelector(".rollout")?.dispatchEvent(new Event("restore"));
 });
 
+// Draw the path in the outside margin, so it never strikes through a figure.
+// Long, scrolling selections use the inline rules instead.
+function trace(sheet, row, beat) {
+  const items = row.parentElement;
+  if (items.scrollHeight > items.clientHeight || sheet.querySelector(".wideRow")) return;
+  const total = sheet.querySelector(".readout b").getBoundingClientRect();
+  const line = row.getBoundingClientRect(), box = sheet.getBoundingClientRect();
+  const start = line.top + line.height / 2 - box.top;
+  const end = total.top + total.height / 2 - box.top;
+  const room = Math.min(34, (document.documentElement.clientWidth - box.width) / 2 - 3);
+  if (room < 9 || end <= start) return;
+  const x = beat ? room * .58 : room, r = Math.min(x, 12);
+  const path = `M 0 ${start} H ${x-r} q ${r} 0 ${r} ${r} V ${end-r} q 0 ${r} -${r} ${r} H 0`;
+  sheet.insertAdjacentHTML("beforeend", `<svg class="trace" aria-hidden="true" width="${room}" height="${end+3}">
+    <path d="${path}" pathLength="1"/><circle cx="2" cy="${start}" r="2"/>
+  </svg>`);
+}
+
 // A replay only changes the inspection. There are exactly two priced frames.
 // The animation links the two real cost changes to the difference in the bill.
 function playback(sheet, show, hold, cancel) {
@@ -67,6 +85,7 @@ function playback(sheet, show, hold, cancel) {
     control.setAttribute("aria-label", "Play comparison");
     sheet.removeAttribute("data-beat");
     for (const row of lines) row.classList.remove("tracing");
+    sheet.querySelectorAll(".trace").forEach(el => el.remove());
   }
   function finish() {
     stop();
@@ -76,12 +95,20 @@ function playback(sheet, show, hold, cancel) {
     if (!sheet.isConnected) return stop();
     if (i === 3) return finish();
     sheet.dataset.beat = i;
-    if (i === 2) show(1);
+    if (i === 2) {
+      show(1);
+      control.setAttribute("aria-label", "Finish comparison");
+      control.lastElementChild.textContent = "Finish comparison";
+    }
     else lines.forEach((row, j) => {
       // Two beats, even when a larger portfolio has many rows.
-      if (Math.floor(2 * j / lines.length) === i) row.classList.add("tracing");
+      if (Math.floor(2 * j / lines.length) === i) {
+        row.classList.add("tracing");
+        if (lines.length <= 3) trace(sheet, row, i);
+      }
     });
-    timer = setTimeout(() => step(i + 1), i === 2 ? 1240 : 1130);
+    const next = i === 0 && lines.length === 1 ? 2 : i + 1;
+    timer = setTimeout(() => step(next), i === 2 ? 1120 : lines.length === 1 ? 1650 : 1190);
   }
   control.onclick = () => {
     if (session || reduce.matches) return finish();
@@ -94,6 +121,7 @@ function playback(sheet, show, hold, cancel) {
     document.addEventListener("click", (e) => {
       if (!control.contains(e.target)) cancel();
     }, { ...options, capture: true });
+    control.lastElementChild.textContent = "Skip to 75% rollout";
     control.setAttribute("data-playing", "");
     control.setAttribute("aria-label", "Skip to 75% rollout");
     show(0);

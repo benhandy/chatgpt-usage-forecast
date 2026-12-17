@@ -557,7 +557,8 @@ dialog:has(.alternatives) {
 }
 
 @media print {
-  .play { display: none }
+  .play, .trace, #includedCost, .calculation:not([open]) { display: none }
+  .readout p { padding-bottom: 0 }
   body:has(.decision) :is(.takeAction,.mastActions,nav,.budgetAxis,footer,.closing,.skip,header .inline,#stress) { display: none }
   .statement .layers > * { visibility: visible !important; grid-area: auto }
   .estimate .picked { max-height: none; overflow: visible }
@@ -664,8 +665,8 @@ dialog:has(.alternatives) {
 
 /* The price and all contributing rows switch atomically. Only ink moves. */
 @keyframes impression {
-  from { clip-path: inset(0 0 100%); transform: translateY(-.12em) }
-  to { clip-path: inset(-.2em); transform: translateY(0) }
+  from { opacity: .55; transform: translateY(-.12em) }
+  to { opacity: 1; transform: translateY(0) }
 }
 @keyframes rule {
   from { transform: scaleX(0) }
@@ -676,6 +677,23 @@ dialog:has(.alternatives) {
   .reprint[data-scenario="plan"] .layers > :first-child {
     animation: impression 270ms cubic-bezier(.18,.75,.25,1);
   }
+  .trace {
+    pointer-events: none;
+    position: absolute;
+    top: 0;
+    left: 100%;
+    color: var(--ink);
+    fill: currentColor;
+  }
+  .trace path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.2;
+    stroke-dasharray: 1;
+    animation: connect 920ms 180ms cubic-bezier(.5,0,.2,1) both;
+  }
+  @keyframes connect { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+  .estimate[data-beat="2"] .trace { transition: opacity .5s .45s; opacity: 0 }
   .proposalLine.tracing::after {
     position: absolute;
     content: "";
@@ -692,6 +710,11 @@ dialog:has(.alternatives) {
   }
   .estimate:is([data-beat="0"],[data-beat="1"]) .tracing .effect small .layers > :last-child {
     visibility: visible;
-    animation: impression 340ms 400ms both;
+    animation: impression 340ms both;
   }
+}
+.deltaAt { display: none }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .estimate:is([data-beat="0"],[data-beat="1"]) .tracing .deltaAt { display: inline }
+  .estimate:is([data-beat="0"],[data-beat="1"]) .tracing .deltaVs { display: none }
 }

@@ -267,7 +267,7 @@ function changeRows(c, test) {
     const slower = e && BigInt(test.reductions[a.id]);
     const delta = e && BigInt(e.billDelta);
     const note = !delta ? "Same cost" : (delta > 0n ? "+" : "−") +
-      m(delta < 0n ? -delta : delta) + " vs. plan";
+      m(delta < 0n ? -delta : delta);
     const pair = (planned, slow) => e
       ? `<span class="layers"><span>${planned}</span><span>${slow}</span></span>`
       : planned;
@@ -279,7 +279,7 @@ function changeRows(c, test) {
       </span>
       <span class="effect">
         <strong>${pair(amount(a.net), e && amount(slower))}</strong>
-        <small>${pair(m(a.fee) + " setup included", note)}</small>
+        <small>${pair(m(a.fee) + " setup included", `<span class="deltaAt">At 75% </span>${note}<span class="deltaVs"> vs. plan</span>`)}</small>
       </span>
     </button>`;
   }).join("");
