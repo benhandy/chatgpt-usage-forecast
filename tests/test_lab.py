@@ -90,3 +90,20 @@ class Cutoff(unittest.TestCase):
         w=generate(3,0,4,[dict(kind='Discount ends',start=20,days=6,strength=200)])
         self.assertEqual(rate_at(snapshot(w,13),20),100)
         self.assertEqual(rate_at(snapshot(w,14),20),125)
+
+from lab.forecasting import forecasts, METHODS
+
+
+class Forecasts(unittest.TestCase):
+    def test_flat_history(self):
+        w = generate(4,0,2,[])
+        for r in w['stream']:
+            r.update(batch=100, batchRate=8, overlap=0, duplicate=0, protected=0, retries=0)
+        self.assertEqual(forecasts(snapshot(w,7)), {k:22400 for k in METHODS})
+        self.assertEqual(forecasts(snapshot(w,6)), {})
+        self.assertFalse(forecasts(snapshot(w,15,controls={'lag':1})))
+
+    def test_surprise(self):
+        a = generate(2,3,7,[])
+        b = generate(2,3,7,[dict(kind='Rate hike',start=18,days=8,strength=250)])
+        self.assertEqual(forecasts(snapshot(a,17)),forecasts(snapshot(b,17)))
