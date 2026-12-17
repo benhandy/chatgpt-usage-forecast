@@ -210,6 +210,7 @@ function decision(m) {
 function render(m) {
   model = m;
   enable(true);
+  $("june").hidden = !m.demo;
   $("mode").textContent = m.demo ? "Local demo" : m.replay ? "Local replay" : "Local snapshot";
   $("meta").textContent =
     `${m.demo ? "Northstar · Demo CSV" : m.source}   /   ${dt(m.cycleStart)} – ${dt(m.end, true)}   /   Through ${dt(m.through)} UTC${m.replay ? " · Replay" : ""}`;

@@ -23,6 +23,11 @@ WEB = Path(__file__).resolve().parent / "web"
 ASSETS = {"/mark.svg": ("mark.svg", "image/svg+xml"), "/inter.woff2": ("inter.woff2", "font/woff2"),
           "/review.js": ("review.js", "text/javascript"),"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/app.js": ("app.js", "text/javascript")}
+ASSETS["/june"] = ("decisions/index.html", "text/html")
+ASSETS["/decisions/main.css"] = ("decisions/main.css", "text/css")
+for module in ("app", "ui", "chart", "portfolio", "overview", "owners", "plans", "closing", "usage"):
+    ASSETS[f"/decisions/{module}.js"] = (f"decisions/{module}.js", "text/javascript")
+
 ERRORS = (sqlite3.Error, ValueError, KeyError, OSError, csv.Error, OverflowError, RecursionError)
 
 
