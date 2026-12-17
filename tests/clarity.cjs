@@ -178,6 +178,12 @@ const out = process.env.SHOTS;
           await cell.evaluate((el) => {
             el.scrollIntoView({ block: "center" });
             const r = el.getBoundingClientRect();
+            // A visible cell can still strand the last digit on another line.
+            const amount = el.firstChild;
+            const range = document.createRange();
+            range.setStart(amount, 0);
+            range.setEnd(amount, amount.textContent.split(" ")[0].length);
+            if (range.getClientRects().length !== 1) return false;
             const front = document.elementFromPoint(
               r.right - 6,
               r.top + r.height / 2,
@@ -193,7 +199,7 @@ const out = process.env.SHOTS;
         );
       }
     };
-    for (const width of [320, 390, 768]) {
+    for (const width of [320, 390, 768, 1024, 1440]) {
       await p.setViewportSize({ width, height: 844 });
       await p.tap(".calculation summary");
       await readable(".calculation");

@@ -539,3 +539,8 @@ dialog:has(.alternatives) {
     border-bottom: 1px solid var(--line);
   }
 }
+
+/* Allocate space for complete amounts before wrapping test descriptions. */
+:is(.alternative, .calculation) .reflow td:not(:first-child) {
+  overflow-wrap: normal;
+}
