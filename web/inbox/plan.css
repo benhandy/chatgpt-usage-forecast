@@ -425,7 +425,7 @@ dialog:has(.alternatives) {
   header button { font-size: 12px; padding: 6px }
   .takeAction { gap: 6px 12px; font-size: 13px }
   .recorded span span { font-size: 12px }
-  .effect small { max-width: 110px }
+  .proposalLine:not(.wideRow) .effect small { max-width: 110px }
 }
 .searchBar {
   display: grid;
@@ -574,6 +574,8 @@ dialog:has(.alternatives) {
     background: CanvasText;
   }
   .choices .showing strong { text-decoration: underline }
+  .play span::before, .play span::after { forced-color-adjust: none; background: CanvasText }
+  .play span::after { background: Canvas }
 }
 .longAmounts .choices { grid-template-columns: 1fr }
 .longAmounts .axisLabels { position: static }

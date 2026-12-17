@@ -139,12 +139,22 @@ export function bindLine(panel, c) {
   const sheet = panel.closest(".estimate");
   let held = 0, keyboard = null, mouse = null;
   const stop = playback(sheet, show, hold, restore);
+  const live = panel.querySelector(".readout");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let announcement;
   function show(i) {
     // Only the geometry uses floating point. The shared target is always central.
     point.style.transform = `translate(calc(-50% + ${(-45 * values[i]) / extent}cqw), -50%)`;
     const next = i ? "slow" : "plan";
     if (sheet.dataset.scenario && sheet.dataset.scenario !== next)
       sheet.classList.add("reprint");
+    // Only announce a settled result, never the film's temporary opening frame.
+    clearTimeout(announcement);
+    const playing = sheet.hasAttribute("data-beat") || sheet.querySelector("[data-playing]");
+    if (playing || !reduced.matches) {
+      live.setAttribute("aria-busy", "true");
+      if (!playing) announcement = setTimeout(() => live.removeAttribute("aria-busy"), 290);
+    } else live.removeAttribute("aria-busy");
     sheet.dataset.scenario = next;
     for (let k = 0; k < buttons.length; k++) {
       buttons[k].classList.toggle("showing", k === i);
