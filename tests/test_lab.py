@@ -11,3 +11,33 @@ class Parity(unittest.TestCase):
     def test_fewer_actions_win_on_equal_exposure(self):
         self.assertLess(rank(dict(gap=0, actions=[], burden=0, cost=200)),
                         rank(dict(gap=0, actions=['skip'], burden=1, cost=100)))
+
+from lab.contracts import Terms, terms
+
+
+class Contracts(unittest.TestCase):
+    def test_minimum_and_tiers(self):
+        t = Terms('a', 'fixed', 0, minimum=100000)
+        self.assertEqual(t.bill(95000), t.bill(80000))
+        self.assertEqual(t.bill(120000)-t.bill(90000), 20000)
+        t = Terms('a', 'tier', 0, rate=10, tier=1000, tail=6)
+        self.assertEqual([t.bill(q) for q in (900, 1000, 1001, 1500)], [9000,10000,10006,13000])
+
+    def test_credit_contract(self):
+        t = Terms('a', 'credit', 0, rate=6, pool=1000)
+        self.assertEqual([t.bill(q) for q in (950, 1000, 1100)], [0,0,600])
+        self.assertEqual(terms(5, 4).seats, 45)
+        self.assertEqual(terms(3, 6).bill(0), 402500)
+
+    def test_quarterly_expiry(self):
+        t = Terms('a', 'Quarterly pool', 0, rate=5, pool=3000)
+        def total(seq):
+            paid = carry = 0
+            for i,q in enumerate(seq, 1):
+                paid += t.bill(q, carry)
+                carry = t.advance(carry, q, i)
+            self.assertEqual(carry, 0)
+            return paid
+        self.assertEqual(total([1200,1000,1100])-total([1000,1000,1100]), 1000)
+        self.assertEqual(total([900]*3), total([800]*3))
+        self.assertEqual(total([3500,100,100]), 3500)
