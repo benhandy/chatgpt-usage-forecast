@@ -1,11 +1,44 @@
 # Find your way around yawn.spend
 
-Start with `python3 dashboard.py --demo`. The printed URL opens the decision workspace. Each fixture has its own clock, billing units and database context. Follow the same workspace from a recorded statement to a modeled change and then to the next invoice.
+Start with `python3 dashboard.py --demo`. The printed address opens [Home](http://127.0.0.1:8765/home). The name of the flag comes from the local sandbox. You can start with your own de-identified file. Home requests only static assets. An empty [Workspace](http://127.0.0.1:8765/workspace) waits for your input.
+
+## Choose the evidence you have
+
+| What you have | What you can learn |
+|---|---|
+| One completed period | Enter inclusive dates, a currency code and actual spend. A budget adds an exact over/under comparison. Optional provider amounts can leave a visible remainder. |
+| [Charge spreadsheet](../web/inbox/charges.csv) | Replace the example rows and choose the saved CSV. Check dates, rows, currency and total. Open the analysis to see which providers account for the most spend. Gaps are unknown. |
+| [Daily credits](../examples/daily-credits.csv) | One total per UTC day with no gaps or duplicate dates. The forecast validator checks coverage. Pricing requires a compatible [plan](../README.md#1-set-the-billing-assumptions). |
+| [Spend JSON](evidence.md) | Check the statement, ownership and supporting records. A missing agreement, stale evidence or disputed amount can limit the analysis. |
+| [Opportunity scenario](opportunities.md) | Reprice supported independent contracts, inspect quality, protect calls and rehearse changes. A [second comparable invoice](follow.md) supports a follow-up comparison. |
+| No data | [Try the fictional example](http://127.0.0.1:8765/demo#allowance). Each fixture has its own clock, units and database context. |
+
+**How to prepare a CSV.** Choose UTF-8 with comma separators. Save one header and one record per line, at most 100,000 records, 512 characters per line and 16,000,000 bytes per file. Remove extra columns, blank rows, formulas and private fields first.
+
+- For charges use only `date,provider,amount,currency` in any order. Also recognized are `charge date`, `service date`, `vendor`, `provider name`, `cost`, `charge` and `currency code`. Match unfamiliar headings by column letter. A recognized heading stays fixed. Ambiguous or unsafe fields can require editing the spreadsheet. For credits use only `date,credits`.
+- Use completed UTC days in YYYY-MM-DD format. Charge coverage runs from the first to the last supplied date inclusive. Never fill a missing day with zero unless verified. Detailed JSON instead uses an exclusive end.
+- Use major currency units, a decimal point, at most 15 whole and 12 fractional digits, no signs, grouping, exponents or currency symbols. Use one three-letter uppercase code per file. Syntax is checked without a currency registry or exchange rates. Zero is a value. Omit an unknown manual budget. This format cannot represent rebates or refunds.
+- Give each provider a short nonpersonal alias. Keep capitalization consistent. Use up to 100 providers. Check identical charges on the same date for the same provider before combining confirmed amounts. The app rejects duplicates instead of silently deleting them.
+- A ranking describes recorded spend. It cannot identify waste or prove a saving. Add workflow attribution, contract prices, eligible and protected volumes and paired evaluations for a supported simulation.
+
+**Local data boundary.** Files are decoded in the page and checked by a Python server on loopback. Use this only on a trusted single-user machine. No accounts, telemetry, provider access or background sync are required. Remove names, messages, prompts, filenames embedded in data, secrets and keys yourself. Validation cannot reliably recognize sensitive data disguised as an alias.
+
+Manual and CSV checks are stateless on the server. They use exact decimal strings and integer arithmetic. The open summary lives in the tab. Selecting a replacement does not approve it. Confirm only after checking the preview. **Return to analysis** recovers the prior result after a failed replacement. **Clear session** requires confirmation. The example opens separately when you have a result.
+
+Reload closes browser imports. Reopen the source to resume. Sessions expire after an hour, including JSON preview time. The server can retain validated JSON in process memory until forgotten, evicted, expired or stopped. The preview, opening and active pools each have three slots, so opening other tabs can require earlier reentry. A configured operator file remains on its original path. Local approvals, quotes, owner reviews and audit history can persist under `private/`. Clearing the page leaves them and any downloaded exports intact. Protect that directory and your downloads.
+
+## Addresses and detailed decisions
+
+- `/home` explains the tool. `/workspace` and a plain `/inbox` bookmark start empty. Explicit historical demo links such as `/inbox#usage` remain available. Uploaded evidence is never put in a URL. Reopen a matching file before using private links.
+- `--demo --opportunities PATH` still opens the configured source at `/inbox`. An explicit `/demo` loads the isolated fictional book. Private credit mode keeps the original root and blocks the sandbox routes.
+- For a combined simulation, choose **Review … alone** on a specific record. Check its action, source ID, full bill and setup fee against the combined plan. The best independent alternative can be different. The separate confirmation binds the action and review context. It records one local rule. Pause or roll back from the receipt. Previously paused rules remain paused when rolling back this type of review.
+- Use **Data** inside the full analysis for replacement, recovery or a return to empty Workspace. All these simulations leave provider settings and traffic untouched.
+
 
 | Need | Route or control | What to check |
 |---|---|---|
 | Learn by doing | Start walkthrough beside Plan settings in the built-in demo | Exit at any time. Restart keeps the selected plan. Reset demo choices restores defaults and clears filters and the in-memory comparison. Neither erases reviews or approvals. |
-| Read the gap and compare portfolios | `/inbox` or `/inbox#opportunities` | The service period has closed. Each strategy asks what would happen if it repeated. Edit budget, reserve, setup limit and protected workflows under Plan settings. |
+| Read the gap and compare portfolios | `/demo` or `/inbox#opportunities` | The service period has closed. Each strategy asks what would happen if it repeated. Edit budget, reserve, setup limit and protected workflows under Plan settings. |
 | Inspect one action | Select the workflow in the proposal | The evidence table includes other available choices. Approval uses only the exact selected action. |
 | Rank and investigate | `/inbox#usage` · Explore | Search, group, choose spend or compatible native units. Filters contains the previous dimensions and dates. Select a name to open evidence or matching rows. Back restores the non-actor investigation in the current page. Show account aliases is explicit and temporary. |
 | Manage a standalone rule | All workflow decisions · `/inbox#opportunities?row=triage` in the demo | The individual offer can differ from the portfolio selection. View evidence, inspect the history, preview, approve, export, pause or roll back. Member edits invalidate a grouped rollback. Private links omit raw row IDs and need the matching loaded file. |

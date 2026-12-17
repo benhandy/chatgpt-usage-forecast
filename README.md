@@ -2,9 +2,11 @@
 
 **AI Spend Intelligence** · [![Tests](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml) · [MIT](LICENSE) · Python 3.10+
 
-**Find which AI costs are worth cutting.** Try a model switch or remove duplicate work on a closed bill. See what the same work could cost after setup, what stays protected and how much the plan can slip before it misses budget. Check the next invoice for evidence that the changes actually happened.
+**What’s driving your AI bill?** Compare provider totals from a spreadsheet or check one invoice against a budget. With contract and quality evidence, test what would change the bill after setup and see where a slower rollout would leave you.
 
-Run the complete fictional workspace with Python 3.10+ and its standard library.
+![yawn.spend Home with an interactive folded ink sheet and a link to start an analysis.](docs/home.png)
+
+Run locally with Python 3.10+ and the standard library.
 
 ```sh
 git clone https://github.com/benhandy/chatgpt-usage-forecast.git
@@ -12,7 +14,14 @@ cd chatgpt-usage-forecast
 python3 dashboard.py --demo
 ```
 
-Open [Overview](http://127.0.0.1:8765/inbox) and choose **Play comparison**. Or hover, focus or tap **75% of planned rollout**. Harbor’s estimate moves from $12 under target to $181 over. The recorded bill stays fixed. Choose **As planned** to return or **Start walkthrough** for a guided tour. All decisions stay on this machine. No provider keys or paid calls. Stop with Ctrl+C. On Windows, use `py -3`. To change ports, add `--port 8766` and use the printed address.
+Open [Home](http://127.0.0.1:8765/home) and choose **Start an analysis**. [Workspace](http://127.0.0.1:8765/workspace) opens empty. Upload the [editable CSV template](web/inbox/charges.csv) unchanged to try it. Check the preview and choose **Open analysis**. Or enter figures manually. The local Python server checks your input. Use de-identified data. [Formats, limits, retention and recovery](docs/workspace.md).
+
+**Why might a switch cost more?** In the [fictional example](http://127.0.0.1:8765/demo#allowance), both models fit the allowance. The service bill stays flat and setup costs extra. A total or ordinary spreadsheet alone cannot establish this.
+
+<details>
+<summary>Investigate the full fictional bill and review one change</summary>
+
+Open [Overview](http://127.0.0.1:8765/demo) and choose **Play comparison**. Or hover, focus or tap **75% of planned rollout**. Harbor’s estimate moves from $12 under target to $181 over. The recorded bill stays fixed. Choose **As planned** to return or **Start walkthrough** for a guided tour. All decisions stay on this machine. No provider keys or paid calls. Stop with Ctrl+C. On Windows, use `py -3`. To change ports, add `--port 8766` and use the printed address.
 
 ![Harbor’s closed bill is $640 over budget. Two proposed changes leave $12 in the budget and miss by $181 with slower rollout.](docs/opportunities.png)
 
@@ -43,6 +52,10 @@ Open [Overview](http://127.0.0.1:8765/inbox) and choose **Play comparison**. Or 
 **A good reason to leave the largest consumer alone.** Choose **Why leave the $3,200 expense alone?** or open Research synthesis in [Explore](http://127.0.0.1:8765/inbox#usage). Both models fit in its allowance. Switching would leave $3,200 in service charges and cost $140 in setup.
 
 [Design and accessibility](docs/clarity.md) · [Recover a rejected file](docs/import-feedback.md) · [Reproduce all 16 choices](docs/portfolio.md) · [Check atomic approval](docs/approval.md) · [Try two local files](docs/follow.md) · [Compare a past approval](docs/archived.md) · [Trace each screen and CLI](docs/workspace.md)
+
+Select **Review both changes** and review the extraction change alone. Compare it with the separately priced alternative. Approving a single change requires its own confirmation. Find the receipt on that workflow to pause or roll it back.
+
+</details>
 
 ### Where the forecast broke
 

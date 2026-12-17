@@ -1,6 +1,6 @@
 # Engineering guide
 
-Start with a fictional decision. Run `python3 -m opportunities` to inspect the ranked output or `python3 dashboard.py --demo` and open [/inbox](http://127.0.0.1:8765/inbox). A supported version of Python 3.10 or later is the only runtime requirement. Keep local state outside version control.
+Start with a fictional decision. Run `python3 -m opportunities` to inspect the ranked output or `python3 dashboard.py --demo` and open [Home](http://127.0.0.1:8765/home) and try the [example](http://127.0.0.1:8765/demo). A supported version of Python 3.10 or later is the only runtime requirement. Keep local state outside version control.
 
 ## Follow one decision
 
