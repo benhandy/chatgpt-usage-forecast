@@ -250,3 +250,31 @@ input[type="range"] {
     grid-column: 1/-1;
   }
 }
+.casegrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(348px, 1fr);
+  gap: 20px;
+}
+.timing {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.timing button {
+  text-align: left;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  padding: 8px;
+}
+.timing b {
+  float: right;
+}
+#delta {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+@media (max-width: 940px) {
+  .casegrid {
+    grid-template-columns: 1fr;
+  }
+}
