@@ -77,6 +77,9 @@ def book(data, current, actors=False):
             r.pop('actor')
         r.update(analyze(r,terms.get(r['id']),meta,current,counts[account(r)]==1))
         r['scope']=digest([meta['workspace'],meta['source'],account(r),r['project'],r['workflow'],r['model']])
+        for group in [*r['plans'],r.get('bridge',{}),r.get('sensitivity',{})]:
+            check(all(abs(n)<=MAX for n in group.values() if type(n) is int),
+                  'Derived value exceeds exact display precision.')
     meta['rows'].sort(key=lambda r: (-(r['pick'] or {}).get('net',0),-r['amount'],r['id']))
     benefit=sum(r['pick']['net'] for r in meta['rows'] if r['pick'])
     return dict(meta, fingerprint=fingerprint, current=current, amount=amount, budget=budget,
@@ -97,6 +100,7 @@ def handle(path, request, data, simulated):
     v=book(data, data['evidence']['end'] if simulated else utc().date().isoformat(),op=='actors')
     v['simulated']=simulated
     if op in ('list','actors'):
+        check(set(request)=={'op'})
         return v
     r=next((r for r in v['rows'] if r['id']==request.get('id')), None)
     check(r is not None)

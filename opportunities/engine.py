@@ -59,7 +59,9 @@ def evaluate(row,t,as_of):
     if route:
         plans.append(price(row,t,'route'))
         if clean and row['eligible']>row['overlap']:
-            plans.append(price(row,t,'both'))
+            combined = price(row,t,'both')
+            if combined['routed'] and combined['skipped']:
+                plans.append(combined)
     best = max(plans,key=lambda p:p['net'])
     if best['net']<=0:
         reasons.append('No positive invoice benefit after fees' if len(plans)>1 else 'No eligible change')

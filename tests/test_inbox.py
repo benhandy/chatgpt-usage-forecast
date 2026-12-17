@@ -45,3 +45,14 @@ class Inbox(unittest.TestCase):
         self.assertEqual(receipt['receipt']['replay']['net'],492000000)
         self.assertEqual(call('approve',token=q['token']),receipt)
         self.assertEqual(call('rollback',version=1)['status'],'none')
+
+    def test_fractional_rollout_does_not_offer_an_empty_action(self):
+        self.data['evidence']['rows'][0].update(duplicates=1,overlap=1,eligible=42,outcomes=9999)
+        self.data['terms']['triage'].update(rollout=50,routeFee=0)
+        q=handle(self.db,dict(op='preview',id='triage'),self.data,True)
+        self.assertEqual(q['spec']['action'],'route')
+
+    def test_excessive_reference_does_not_round_in_browser(self):
+        self.data['terms']['triage']['priorCalls']=10**12
+        with self.assertRaises(ValueError):
+            book(self.data,'2025-07-01')
