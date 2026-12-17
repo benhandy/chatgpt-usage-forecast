@@ -7,6 +7,7 @@ import sys
 import sqlite3
 import time
 
+from decisions.service import handle as replay
 from ledger import read_ledger
 from intelligence import directory, publish as report, transition, weekly_report
 from operations import get, state_path, sync, transaction, utc
@@ -164,6 +165,13 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("Invalid request.")
+            if self.path == "/replay":
+                if not server.args.demo or not server.db_path:
+                    return self.reply({}, 404)
+                try:
+                    return self.reply(replay(server.db_path.with_name('northstar.sqlite3'), data))
+                except (KeyError, TypeError, AttributeError, IndexError, ArithmeticError):
+                    return self.reply({"error": "Check the scenario fields and try again."}, 400)
             if self.path == "/refresh":
                 server.refresh()
             work = server.work

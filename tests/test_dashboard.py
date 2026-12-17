@@ -49,3 +49,16 @@ class EndpointTests(unittest.TestCase):
             self.assertEqual(self.request('/refresh')[0], 400)
         self.assertEqual(self.request('/load')[0], 503)
         self.assertEqual(self.request('/refresh')[0], 200)
+
+    def test_replay_is_demo_only_and_validates_origin(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            self.server.db_path = Path(tmp)/'demo.sqlite3'
+            self.assertEqual(self.request('/replay', origin='https://example.org')[0], 403)
+            self.assertEqual(self.request('/replay', body={'op': 'import'})[0], 400)
+            code, body = self.request('/replay')
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(body)['metrics']['spend'], 960000)
+            self.server.args.demo = False
+            self.assertEqual(self.request('/replay')[0], 404)
