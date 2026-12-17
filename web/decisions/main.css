@@ -501,8 +501,7 @@ td strong {
     font-size: 13px;
   }
   #result {
-    position: sticky;
-    bottom: 0;
+    position: relative;
     background: white;
     padding: 8px 0;
   }
@@ -565,5 +564,35 @@ td strong {
   }
   #paper {
     font-size: 16px;
+  }
+}
+#mobile {
+  display: none;
+}
+@media (max-width: 540px) {
+  #mobile {
+    display: block;
+    position: sticky;
+    top: 0;
+    background: var(--ink);
+    color: white;
+    font-weight: 550;
+    padding: 10px 8px;
+    margin: 12px -5px 0;
+    border-radius: 5px;
+    z-index: 2;
+    font-size: 12px;
+  }
+  #editor :is(input, select, summary, button) {
+    scroll-margin-top: 72px;
+  }
+  .numbers strong {
+    overflow-wrap: anywhere;
+  }
+  .numbers > div {
+    min-width: 0;
+  }
+  .check {
+    gap: 4px;
   }
 }

@@ -37,7 +37,7 @@ export function overview(d, api) {
   const cfg = f.cfg;
   $("editor").innerHTML =
     `<div class="row"><h2>Intervention plan</h2>${button("reset", "Reset", "link")}</div>
- <div class="pair"><label>Budget · USD<input id="goal" type="number" min=".01" max="1000000" step=".01" value="${cfg.goal / 100}" required></label>
+ <div id="mobile" aria-live="polite"></div><div class="pair"><label>Budget · USD<input id="goal" type="number" min=".01" max="1000000" step=".01" value="${cfg.goal / 100}" required></label>
  <label>Demand · %<input type="number" id="demand" min="50" max="150" value="${cfg.demand}" required></label></div>
  <label class="row" for="start">Start date <strong id="when"></strong></label>
  <input id="start" type="range" min="${m.through + 1}" max="30" value="${cfg.start}">
@@ -85,6 +85,8 @@ export function overview(d, api) {
       `<small>${p.overlap ? money(p.overlap) + "/day overlap removed · " + p.routed.toLocaleString("en") + " calls rerouted" : "Only eligible calls count. Review exclusions below."}</small>`;
     $("result").innerHTML =
       `<strong>${money(f.normal - p.cost)} avoided</strong><p>${gap(p)} · Wait one day ${money(p.delay, true)}</p>${f.changed ? "<p>Prior choice unavailable. Showing best fit.</p>" : ""}`;
+    $("mobile").textContent =
+      money(p.cost) + " · " + gap(p) + " · Delay " + money(p.delay, true);
     $("pin").textContent = pin ? "Compare" : "Pin A";
     $("save").disabled = blocked(d);
     $("below").innerHTML =

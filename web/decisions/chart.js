@@ -41,7 +41,7 @@ function draw() {
     line(x(0), y(goal), x(30), y(goal), "#737373", "3 3") +
     label(x(0), y(goal) - 8, "Budget " + money(goal), "start", "#555");
   if (f) {
-    let ly = f.current.latest;
+    const ly = f.current.latest;
     if (ly && f.normal > goal) {
       parts +=
         line(x(ly), 23, x(ly), y(0), "#777", "2 4") +
@@ -57,17 +57,20 @@ function draw() {
       label(x(30) + 9, by - 4, w < 450 ? "Pace" : "Unchanged") +
       label(x(30) + 9, by + 11, short(f.normal), "start", "#161616", 1);
     if (!same) {
-      const yy = Math.max(by + 34, py);
+      const yy = Math.min(h - 14, Math.max(by + 34, py));
       parts +=
         label(x(30) + 9, yy - 4, "Plan") +
         label(x(30) + 9, yy + 11, short(f.current.cost), "start", "#161616", 1);
     }
   }
   function short(c) {
-    return money(c).length > 9 ? "$" + (c / 100000).toFixed(1) + "k" : money(c);
+    return money(c).length > (w < 450 ? 7 : 10)
+      ? "$" + (c / 100000).toFixed(1) + "k"
+      : money(c);
   }
   parts += `<polyline points="${x(0)},${y(0)} ${points(actual, 1)}" fill="none" stroke="#161616" stroke-width="3"/><circle cx="${x(end)}" cy="${ay}" r="5" fill="#161616" stroke="white" stroke-width="1.5"/>`;
-  const tagY = Math.abs(ay - y(goal)) < 32 ? ay + 20 : ay - 13;
+  const tagY =
+    Math.abs(ay - y(goal)) < 32 ? Math.min(ay, y(goal)) - 12 : ay - 13;
   parts += label(
     x(end) - 7,
     Math.min(h - 34, tagY),
