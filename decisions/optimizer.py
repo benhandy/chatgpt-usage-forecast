@@ -110,7 +110,13 @@ def search(source, metrics, case, options):
         p['overlap'] = sum(single[a] for a in p['actions'])-p['reduction']
     plan = [v if i < start else v-selected['reduction']*(i-start+1)+selected['fee']
             for i, v in enumerate(unchanged, 1)]
-    return dict(cfg=cfg, normal=normal, base=base, best=best, current=selected, choices=choices,
+    # Keep the selected actions fixed to isolate the marginal effect of waiting.
+    calendar = []
+    earliest = max([through+1] + [POLICY[a]['earliest'] for a in selected['actions']])
+    for day in range(earliest, 31):
+        cost = normal - (31-day)*selected['reduction'] + selected['fee']
+        calendar.append(dict(day=day, cost=cost, gap=max(0, cost-goal), delta=cost-selected['cost']))
+    return dict(calendar=calendar, cfg=cfg, normal=normal, base=base, best=best, current=selected, choices=choices,
                 rejected=rejected, unchanged=unchanged, path=plan, tests=tests, policies=POLICY,
                 safe=max(0, (goal-spent)//(30-through)),
                 crossing=next((i for i, v in enumerate(unchanged, 1) if v > goal), None),

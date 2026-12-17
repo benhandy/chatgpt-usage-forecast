@@ -237,3 +237,12 @@ class Session(unittest.TestCase):
         self.assertEqual(self.call(case='Imported')['budget'], 1200000)
         with self.assertRaises(ValueError):
             self.call(case='Imported', stage=1)
+
+
+class Timing(unittest.TestCase):
+    def test_calendar(self):
+        src = fixture()
+        result = search(src, summarize(src), 'June', {'start': 25})
+        for point in result['calendar']:
+            self.assertEqual(point['delta'], (point['day']-25)*24000)
+            self.assertEqual(point['gap'], (point['day']-21)*24000)
