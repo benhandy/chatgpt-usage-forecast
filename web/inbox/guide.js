@@ -54,6 +54,7 @@ export function guide(c, page, refresh) {
   const move = (index) => {
     close();
     c.guide = index;
+    c.compareOnEntry = index === 2;
     const hash = "#" + steps[index][2];
     if (location.hash === hash) refresh();
     else location.hash = hash;
@@ -103,5 +104,6 @@ export function guide(c, page, refresh) {
   };
   target.focus({ preventScroll: true });
   window.scrollTo(0, 0);
-  if (here && i === 2) $("stress")?.click();
+  if (here && i === 2 && c.compareOnEntry) $("stress")?.click();
+  c.compareOnEntry = false;
 }

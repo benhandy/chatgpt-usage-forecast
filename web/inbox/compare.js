@@ -3,8 +3,8 @@ import { n, label, action } from "./common.js";
 
 export const names = {
   fewest: "Fewest changes",
-  step: "Lowest setup to improve",
-  alternative: "Runner-up by fewest changes",
+  step: "Lowest setup for a larger reduction",
+  alternative: "Next fewest changes",
   largest: "Largest reduction",
   downside: "Smallest worst-case gap",
 };
@@ -89,9 +89,13 @@ export function compare(c, refresh) {
     all = options(c),
     goal = s.budget - s.reserve;
   const slow = r.bestSlowHeadroom;
+  const sharedWorst = all.every(
+    ({ plan: a }) =>
+      goal - v.amount + a.stress["Slower adoption"] === a.worstHeadroom,
+  );
   modal(
     "Compare plans",
-    `<p>Target <strong>${m(goal)}</strong> after reserve. ${n(r.fits)} of ${n(r.feasible)} combinations fit. Showing ${n(all.length)} distinct recommendations across all goals, including setup.${c.follow ? " Choosing a different plan clears the invoice comparison." : ""}</p>
+    `<p>Target <strong>${m(goal)}</strong> after reserve. ${n(r.fits)} of ${n(r.feasible)} combinations fit including setup. Showing ${n(all.length)} distinct goal winners.${c.follow ? " Choosing a different plan clears the invoice comparison." : ""}</p>
  ${goal < 0 ? "<p>Reserve exceeds the budget. Adjust Plan settings before choosing.</p>" : ""}
  <p class="warning">${slow == null ? "Check risk for each plan." : slow < 0 ? `<b>No plan stays within target at 75% of planned rollout.</b> Even the best case is ${m(-slow)} short.` : `At 75% of planned rollout, the best result across all allowed combinations leaves ${m(slow)}. This is a scenario, not a probability.`}</p>
  <div class="alternatives">${all
@@ -102,16 +106,18 @@ export function compare(c, refresh) {
      return `<article class="alternative">
  <div class="row"><h3>${strategyLabel(c, k)}</h3>${selected ? "<strong>Selected</strong>" : `<button data-select="${k}" id="${k}" aria-label="Choose ${strategyLabel(c, k)}">Choose plan</button>`}</div>
  ${others.length ? `<small>Also <b>${others.map((x) => strategyLabel(c, x)).join(" and ")}</b>.</small>` : ""}
- <div class="compareStats">${[
+ <div class="compareStats${sharedWorst ? " together" : ""}">${[
    ["Setup", m(a.fee)],
    ["Net reduction", m(a.net)],
    ["Estimated bill", m(a.bill)],
    ["Against target", balance(a.headroom, m)],
    [
-     "At 75% rollout",
+     sharedWorst ? "75% of rollout (worst)" : "75% of rollout",
      balance(goal - v.amount + a.stress["Slower adoption"], m),
    ],
-   ["Worst of four tests", balance(a.worstHeadroom, m)],
+   ...(sharedWorst
+     ? []
+     : [["Worst of four tests", balance(a.worstHeadroom, m)]]),
  ]
    .map(([title, val]) => `<div><small>${title}</small><b>${val}</b></div>`)
    .join("")}</div>
@@ -140,7 +146,7 @@ export function compare(c, refresh) {
  </details></article>`;
    })
    .join("")}</div>
- <p>Each test changes one assumption across all affected workflows. Tests have no assigned probabilities.</p>
+ <p>${sharedWorst ? "75% of the planned rollout gives the worst result or ties it for each choice. " : ""}Each test changes one assumption across all affected workflows. Tests have no assigned probabilities.</p>
  <p>${n(r.combinations)} combinations before the setup cap. Work without reliable evidence stays at its original cost.</p>`,
   );
   for (const btn of $("body").querySelectorAll("[data-select]")) {

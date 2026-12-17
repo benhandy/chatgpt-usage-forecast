@@ -274,6 +274,9 @@ dialog:has(.alternatives) {
 }
 
 @media (min-width: 981px) {
+  .compareStats.together {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
   .alternative {
     position: relative;
     padding-right: 130px;

@@ -290,7 +290,7 @@ function story(c) {
             ? "No changes needed."
             : "No improvement under this goal.";
   const risk = p.items.length
-    ? `<div class="riskNote"><b>${p.worstHeadroom < 0 ? "What could go wrong?" : "Within the four tests"}</b> ${stresses[worst]} · ${balance(p.worstHeadroom, m)} against the target.</div>`
+    ? `<div class="riskNote"><b>${p.worstHeadroom < 0 ? "What could go wrong?" : "Within the four tests"}</b> ${worst === "Slower adoption" && p.worstHeadroom < 0 ? `At 75% of planned rollout, you’d spend ${m(-p.worstHeadroom)} over target.` : `${stresses[worst]} · ${balance(p.worstHeadroom, m)} against the target.`}</div>`
     : "";
   const scenario = (label, x) =>
     `<div class="forecastLine"><div class="row"><span>${label}</span><b>${m(x)}</b></div><svg role="presentation" width="100%" height="14" aria-hidden="true"><rect y="3" height="8" width="100%" fill="#e4e3de"/><rect y="3" height="8" width="${(100 * Math.max(x, 0)) / scale}%" fill="currentColor"/>${required > 0 ? `<line x1="${(100 * required) / scale}%" x2="${(100 * required) / scale}%" y1="0" y2="14" stroke="#161616" stroke-width="3"/>` : ""}</svg></div>`;
@@ -310,7 +310,7 @@ function story(c) {
          .join("")}</div>`
      : `<p>Keep the current bill unchanged. ${required > 0 ? "Try comparing other plans." : "Choose Compare plans to see any further reductions."}</p>`
  }
- ${strategy === "fewest" && expanded ? `<p class="suggestion"><b>Another option</b> · ${m(expanded.fee)} setup leaves ${m(expanded.headroom)} below target with ${expanded.items.length === 1 ? "one change" : n(expanded.items.length) + " changes"}.</p>` : ""}
+ ${strategy === "fewest" && expanded ? `<p class="suggestion"><b>Another option</b> · ${m(expanded.fee)} setup leaves ${m(expanded.headroom)} to spare with ${expanded.items.length === 1 ? "one change" : n(expanded.items.length) + " changes"}.</p>` : ""}
  </div>
  <section class="estimate" aria-label="Estimated outcome">
  <div class="kicker">If this period repeated</div>
