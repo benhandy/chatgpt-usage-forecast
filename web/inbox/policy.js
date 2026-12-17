@@ -94,7 +94,7 @@ export async function detail(v, r, el) {
  ${s.canRollback ? '<button id="rollback">Roll back</button>' : ""}
  <button id="evidence">View evidence</button>
  ${a ? '<button id="exportRule">Export rule</button>' : ""}</div>
- <div class="inline"><a href="#owners?row=${ref(v, r)}">Owner review →</a>
+ <div class="inline"><a href="#owners?row=${ref(v, r)}&amp;scope=standalone">Owner review →</a>
  ${s.history.length ? '<button class="link" id="history">Audit trail</button>' : ""}</div>`;
   $("evidence").onclick = () => evidence(v, r);
   if (a)

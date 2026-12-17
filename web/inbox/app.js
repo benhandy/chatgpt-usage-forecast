@@ -116,7 +116,11 @@ const nav = async (focus) => {
     }
   }
   if (key === "follow") return bill(ctx, root);
-  if (key === "owners") return owners(v, root, record, ctx);
+  if (key === "owners") {
+    const scope = new URLSearchParams(params).get("scope");
+    if (scope) ctx.scope = Number(scope === "standalone");
+    return owners(v, root, record, ctx);
+  }
   if (id) return inbox(v, root, record);
   const pending = overview(ctx, root, nav);
   if (typeof focus === "string") $(focus)?.focus({ preventScroll: true });

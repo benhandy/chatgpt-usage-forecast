@@ -38,7 +38,7 @@ function workflow(c, r) {
       "Billed service less recorded service": m(r.residual),
     })}
     <p class="muted">${r.implementation === "documented" ? "Operator reported this action. Execution is unverified." : "No matching implementation evidence."}</p></details>
-    ${c.archive ? "" : `<a href="#owners?row=${esc(c.ref(old))}">Review ${esc(r.owner)} →</a>`}
+    ${c.archive ? "" : `<a href="#owners?row=${esc(c.ref(old))}&amp;scope=selected">Review ${esc(r.owner)} →</a>`}
   </section>`;
 }
 

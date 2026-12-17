@@ -21,9 +21,19 @@ export function finance(c) {
       : "No supported plan";
   const stats = [
     ["Recorded", m(v.amount)],
-    ["Budget", m(s.budget)],
+    [
+      v.budget === null && s.budget === v.amount
+        ? "Spend as target"
+        : s.budget !== v.budget
+          ? "Edited target"
+          : "Budget",
+      m(s.budget),
+    ],
     ["With fees", m(p?.bill)],
-    ["Headroom", m(p?.headroom)],
+    [
+      p?.headroom < 0 ? "Shortfall" : "Headroom",
+      p ? m(Math.abs(p.headroom)) : "—",
+    ],
   ];
   modal(
     "Finance brief",
