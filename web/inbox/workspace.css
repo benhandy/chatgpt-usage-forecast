@@ -127,3 +127,54 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
 .spread .pick:focus-visible { outline-offset: 3px }
 .spread .pick:hover { text-decoration: none }
 @media (forced-colors: active) { .spread button.pick { border: 1px solid } }
+
+/* The figure itself is the disclosure. Its text stays selectable in print. */
+.lead .amount, .lead .unit { display: block }
+.lead .amount { font-size: 1.2em; font-weight: 510; letter-spacing: -.075em; line-height: 1.05 }
+.lead .wide { font-size: .69em; letter-spacing: -.055em }
+.lead .long { font-size: .38em; line-height: 1.25; letter-spacing: -.025em }
+.lead .unit { font-size: .7em; color: #5b5b56; letter-spacing: -.057em; margin-top: 5px }
+#showMath {
+  display: block; width: 100%; padding: 0; border: 0; border-radius: 0;
+  text-align: left; background: none; font: inherit; color: inherit; letter-spacing: inherit;
+}
+#showMath .explain {
+  display: flex; align-items: center; gap: 9px; margin-top: 18px;
+  font-size: 15px; line-height: 1.5; letter-spacing: -.022em; font-weight: 550;
+}
+#showMath .explain::after { content: "+"; font-size: 19px }
+#showMath[aria-expanded=true] .explain::after { content: "−" }
+#showMath:hover .explain { text-decoration: underline; text-underline-offset: 5px }
+#proof { margin-top: -10px; border-top: 1px solid }
+#proof .facts { margin: 0 }
+#proof p { font-size: 15px }
+.spread .legend { align-items: baseline; flex-wrap: wrap; gap: 5px 16px }
+.legend span { font-size: 14px; color: #53534f }
+.contributions { margin: 0 }
+.contributions > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  gap: 7px 15px; padding: 10px 0; font-size: 18px; align-items: baseline;
+}
+.contributions dt { color: var(--ink) }
+.contributions dd { text-align: right; margin: 0; font-variant-numeric: tabular-nums; letter-spacing: -.036em }
+.contributions svg { grid-column: 1 / -1; height: 5px; background: #e1e0da; width: 100%; fill: var(--ink) }
+.contributions .precise { grid-template-columns: minmax(0, 1fr) }
+.contributions .precise dd { text-align: left; font-size: 15px }
+.spread .sheet > small { margin-top: 18px }
+.spread .sheet > .tools { margin: 25px 0 0 }
+.spread .shelf .manage { flex-wrap: wrap }
+@media(max-width:850px) {
+  .lead .amount { font-size: 1.32em }
+  .lead .wide { font-size: .68em }
+  .lead .long { font-size: .41em }
+  .contributions > div { padding-block: 7px; font-size: 16px }
+}
+@media print {
+  #proof[hidden], .others > .contributions { display: block !important }
+  #showMath { display: block !important }
+  #showMath .explain, .desk .tools, .shelf { display: none !important }
+}
+#proof .equation { font-size: 17px; color: var(--ink); font-variant-numeric: tabular-nums }
+.lead .amount.long { font-size: clamp(13px, 3.76vw, 21px); letter-spacing: -.04em }
+.desk:has(.amount.long) :is(.lead > p:not(.caption), #proof p, .legend span) { font-size: clamp(13px, 3.7vw, 16px) }
+@media(max-width: 370px) { .contributions .precise dd { font-size: 13px } }

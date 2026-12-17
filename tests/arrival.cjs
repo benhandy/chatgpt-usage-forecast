@@ -274,14 +274,19 @@ async function fallback(browser) {
     await click("check");
     await p.waitForSelector("#openAnalysis");
     await layout(p, "review");
-    assert.match(await open(), /\$60 less than your budget/);
+    assert.match(await p.innerText("h1"), /\$60\s+under budget/);
+    await p.press("#showMath", "Enter");
+    for (const term of ["$900", "$840", "$60"]) assert((await p.innerText("#proof")).includes(term));
+    await p.press("#showMath", "Space");
+    assert(await p.isHidden("#proof"));
+    assert.match(await open(), /\$60\s+under budget/);
     await click("edit");
     assert.equal(await p.inputValue("#totals [name=total]"), "840");
     await field("budget", "");
     await click("check");
     const total = await open();
     assert.match(total, /\$840/);
-    assert.doesNotMatch(total, /\$60|\$900|less than|more than|on budget/i);
+    assert.doesNotMatch(total, /\$60|\$900|under budget|over budget|on budget/i);
     await click("edit");
     assert.equal(await p.inputValue("#totals [name=budget]"), "");
     await click("check");
@@ -292,7 +297,7 @@ async function fallback(browser) {
       const result = await open();
       for (const value of ["QuietOak", "DuneCo", "$440", "$" + second, "$" + sum])
         assert(result.includes(value), value + " missing from " + result);
-      assert.doesNotMatch(result, /\$900|less than|more than|on budget/i);
+      assert.doesNotMatch(result, /\$900|under budget|over budget|on budget/i);
     }
     await layout(p, "charges");
     const before = await main.innerText();
@@ -382,7 +387,7 @@ async function fallback(browser) {
     await field("total", "0");
     await field("budget", "0");
     await click("check");
-    assert.match(await open(), /exactly your budget/);
+    assert.match(await open(), /on budget/);
     await click("edit");
     await field("total", "1.001");
     await click("addProvider");
@@ -393,7 +398,7 @@ async function fallback(browser) {
     await field("amount", "1");
     await click("check");
     const split = await open();
-    assert.match(split, /GBP 1\.001 more/);
+    assert.match(split, /GBP 1\.001\s+over budget/);
     assert.match(split, /Unallocated \(no provider\)\s+GBP 0\.001/);
     await click("change");
     const large = "2024-11-14,Sage,999999999999999.999999999999,GBP\n";

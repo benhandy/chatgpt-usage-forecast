@@ -18,47 +18,82 @@ function number(value) {
     (fraction ? "." + fraction.padEnd(2, "0") : "");
 }
 const money = (v, x) => (v.currency === "USD" ? "$" : v.currency + " ") + number(x);
-const period = (v) => v.start === v.end ? v.start : v.start + " to " + v.end;
 const source = { manual: "Manual entry", credits: "Daily credits", charges: "Charge CSV" };
+const dates = new Intl.DateTimeFormat("en-US", {
+  month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+});
 
-function facts(v) {
+function reading(v) {
+  const days = (Date.parse(v.end) - Date.parse(v.start)) / 86400000 + 1;
+  const partial = v.kind === "charges" && days > v.days;
   const credits = v.kind === "credits";
-  const coverage = (Date.parse(v.end) - Date.parse(v.start)) / 86400000 + 1;
-  return rows({
-    "Dates (inclusive)": period(v),
-    ...(v.kind === "manual" ? {} : { Rows: v.count.toLocaleString("en-US") }),
-    [credits ? "Usage" : "Total · " + v.currency]: credits ? number(v.total) + " credits" : money(v, v.total),
-    ...(v.budget != null ? { Budget: money(v, v.budget) } : {}),
-    ...(v.difference && money(v, v.difference.replace("-", "")).length > 12
-      ? { [v.difference.startsWith("-") ? "Under budget" : "Over budget"]: money(v, v.difference.replace("-", "")) }
-      : {}),
-  }) + (coverage > v.days ? `<p class="notice">Charges appear on ${v.days} of ${coverage} days. Other days are unknown. Check for missing rows.</p>` : "");
-}
-
-function answer(v) {
-  if (v.kind === "credits") return number(v.total).length > 12
-    ? "Your recorded credit usage" : `You used ${number(v.total)} credits.`;
-  if (v.difference === "0") return "You spent exactly your budget.";
-  if (v.difference != null) {
-    const under = v.difference.startsWith("-");
-    const gap = money(v, v.difference.replace("-", ""));
-    if (gap.length > 12) return under ? "You came in under budget." : "You went over budget.";
-    return `You spent ${gap} ${under ? "less" : "more"} than your budget.`;
+  const [first, second] = v.providers ?? [];
+  const amount = x => money(v, x);
+  const total = credits ? number(v.total) : amount(v.total);
+  const delta = v.difference;
+  const gap = delta == null ? null : amount(delta.replace("-", ""));
+  const under = delta?.startsWith("-");
+  const same = delta === "0";
+  const compare = delta != null && !partial;
+  const figure = compare && !same ? gap : total;
+  const caption = credits ? "credits used" : !compare ? (v.kind === "manual" ? "spent" : "in recorded charges")
+    : same ? "on budget" : under ? "under budget" : "over budget";
+  let detail = "";
+  if (credits) detail = "To price these credits, check your plan’s allowance and rates.";
+  else if (compare) detail = `${total} spent against a budget of ${amount(v.budget)}.`;
+  else if (partial && gap != null)
+    detail = same ? "Recorded charges alone match the budget."
+      : `Recorded charges are ${gap} ${under ? "below" : "above"} the ${amount(v.budget)} budget.`;
+  else if (!first) detail = "Add a budget to compare this total, or edit the figures to split it by provider.";
+  if (first && v.kind === "charges") {
+    const tied = second && first.amount === second.amount;
+    const who = tied ? `${v.providers.filter(p => p.amount === first.amount).length} providers tie at ${amount(first.amount)} each.`
+      : second ? `${esc(first.name)} leads at ${amount(first.amount)}.` : `All recorded charges are from ${esc(first.name)}.`;
+    detail += " " + who;
   }
-  const [first, second] = v.providers;
-  if (v.kind === "charges" && second && first.amount !== second.amount)
-    return `${esc(first.name)} had the highest total${money(v, first.amount).length > 12 ? "" : " at " + money(v, first.amount)}.`;
-  if (money(v, v.total).length > 12) return "Your recorded spend";
-  return v.kind === "manual" ? `You spent ${money(v, v.total)}.` : `Recorded charges total ${money(v, v.total)}.`;
+  if (first && v.unallocated !== "0") detail += ` ${amount(v.unallocated)} of the total has no provider assigned.`;
+  const caution = partial
+    ? `<p class="missing"><b>Only ${v.days} of ${days} days show charges.</b> The rest are unknown. Check for missing records.</p>`
+    : "";
+  const parts = (v.providers || []).map(p => amount(p.amount));
+  if (first && v.unallocated !== "0") parts.push(amount(v.unallocated));
+  const sum = parts.length < 2 ? "" : parts.length <= 5
+    ? `<p class="equation">${parts.join(" + ")} = <b>${total}</b></p>`
+    : "<p>The recorded total includes every listed contribution. Expand the provider list to see them all.</p>";
+  const facts = rows({
+    "Dates (inclusive)": v.start === v.end ? v.start : v.start + " to " + v.end,
+    ...(v.kind === "manual" ? {} : { "Rows checked": v.count.toLocaleString("en-US") }),
+    ...(v.kind === "charges" ? { "Days with charges": v.days + " of " + days } : {}),
+    [credits ? "Recorded credits" : "Recorded spend · " + v.currency]: total,
+    ...(delta == null ? {} : {
+      "Budget": amount(v.budget),
+      [same ? "Difference" : under ? "Below budget" : "Above budget"]: gap,
+    }),
+  });
+  const note = credits ? "One total per completed UTC day. Credits are usage units."
+    : (delta == null ? "" : "The difference is recorded spend minus budget. ")
+      + (partial ? "Days without records are unknown. No zeroes were added."
+        : v.kind === "charges" ? "Check the supplied charges against your statement."
+        : "This uses the figures you entered. A budget difference does not prove savings.");
+  return {
+    title: `<span class="amount${figure.length > 18 ? " long" : figure.length > 9 ? " wide" : ""}">${figure}</span> <span class="unit">${caption}</span>`,
+    dates: dates.formatRange(new Date(v.start), new Date(v.end)),
+    lead: `${caution}<p>${detail.trim()}</p>`,
+    proof: `<section id="proof" aria-label="Calculation" hidden>${sum}${facts}<p>${note}</p></section>`,
+  };
 }
 
+// These widths show shares of recorded spend. Never round a charge to draw it.
 function breakdown(v) {
   if (!v.providers?.length) return "";
-  const partial = v.unallocated !== "0";
-  const detail = v.providers.map(p =>
-    `<div><dt>${esc(p.name)}</dt><dd>${money(v, p.amount)}</dd></div>`).join("");
-  return `<h2>By provider</h2><dl class="facts">${detail}
-    ${partial ? `<div><dt>Unallocated (no provider)</dt><dd>${money(v, v.unallocated)}</dd></div>` : ""}</dl>`;
+  const render = items => `<dl class="contributions">${items.map(p =>
+    `<div><dt>${esc(p.name)}</dt><dd>${money(v, p.amount)}</dd>
+    ${v.total === "0" ? "" : `<svg aria-hidden="true" viewBox="0 0 ${v.total} 1" preserveAspectRatio="none"><rect width="${p.amount}" height="1" /></svg>`}</div>`).join("")}</dl>`;
+  const remainder = v.unallocated === "0" ? "" : render([{ name: "Unallocated (no provider)", amount: v.unallocated }]);
+  return `<div class="legend"><h2>By provider</h2><span>${v.total === "0" ? v.currency : "Share of " + money(v, v.total)}</span></div>
+    ${render(v.providers.slice(0, 4))}
+    ${v.providers.length > 4 ? `<details class="others"><summary>Show ${v.providers.length - 4} more</summary>${render(v.providers.slice(4))}</details>` : ""}
+    ${remainder}`;
 }
 
 async function analyze(data) {
@@ -197,7 +232,7 @@ export function createDesk({ init, hasBill, restore, release }) {
       else { setup(); $("main").focus(); }
     };
     for (const value of $("main").querySelectorAll(".desk dd"))
-      if (value.textContent.length > 24) value.parentElement.classList.add("precise");
+      if (value.textContent.length > 20) value.parentElement.classList.add("precise");
     if ($("resume")) $("resume").onclick = resume;
     if ($("cancel")) $("cancel").onclick = () => setup();
     window.scrollTo(0, 0);
@@ -220,6 +255,7 @@ export function createDesk({ init, hasBill, restore, release }) {
     : '<a id="sample" href="/demo">Try the fictional example →</a>';
 
   function setup(message = "") {
+    if (typeof message !== "string") message = "";
     draft = null;
     if (!expiry) startTimer();
     page(active() ? "Change your source" : "What did you spend?",
@@ -304,7 +340,8 @@ export function createDesk({ init, hasBill, restore, release }) {
 
   function manual(data = {}, last) {
     const required = "required type=date";
-    page("Enter your totals",
+    const previous = last && reading(last);
+    page(previous ? previous.title : "Enter your totals",
       `<div class="legend"><h2>${last ? "Edit figures" : "Billing period"}</h2></div>
       <form id="totals" autocomplete="off">
         <div class="fields">
@@ -318,8 +355,8 @@ export function createDesk({ init, hasBill, restore, release }) {
         ${button("addProvider", "+ Add a provider breakdown")}
         ${hint}${actions(submit(last ? "Check changes →" : "Check figures →") +
           (last ? button("undo", "Cancel edit") : back()))}
-      </form>`, "Manual entry", true, {
-        lead: "<p>Include the first and last day. Use completed days in UTC.</p>",
+      </form>`, previous ? "Last checked · " + previous.dates : "Manual entry", true, {
+        lead: previous ? previous.lead + "<small>Check your edits to update the preview.</small>" : "<p>Include the first and last day. Use completed days in UTC.</p>",
       });
     if (last) $("undo").onclick = () => last === current ? result() : review(last);
     function add(p = {}) {
@@ -362,39 +399,44 @@ export function createDesk({ init, hasBill, restore, release }) {
       };
       return;
     }
-    const edit = v.kind === "manual" ? button("edit", "Edit figures") : "";
-    const providers = v.providers?.length
-      ? `<details><summary>Check provider totals (${v.providers.length})</summary>${breakdown(v)}</details>` : "";
-    page("Does this look right?", facts(v) + providers + replace +
-      actions(button("openAnalysis", "Open analysis →", true) + edit + back()), source[v.kind]);
-    if (edit) $("edit").onclick = () => manual(draft, v);
-    $("openAnalysis").onclick = () => {
-      release();
-      draft = null;
-      current = v;
-      startTimer();
-      history.replaceState(null, "", "/workspace#analysis");
-      result();
-    };
+    report(v, false);
   }
 
   function result() {
-    const v = current;
-    let next;
-    if (v.kind === "credits")
-      next = "A service contract and its prices are needed to turn credits into a cost.";
-    else if (v.kind === "charges")
-      next = "Check these totals against your statement. Testing a model change requires a JSON file with usage, pricing and quality evidence.";
-    else if (v.budget == null)
-      next = "Add a budget to compare your spend with a target.";
-    else next = "This compares your total with your budget. A difference alone can’t establish why it happened or prove savings.";
-    page(answer(v),
-      actions((v.kind === "manual" ? button("edit", "Edit figures", true) : "") +
-        button("change", "Change source", v.kind !== "manual") + button("clear", "Clear session")) +
-      facts(v) + breakdown(v) + `<p>${next}</p><div class="sample">${sample()}</div>`, source[v.kind]);
-    if ($("edit")) $("edit").onclick = () => manual(v, v);
-    $("change").onclick = () => setup();
-    $("clear").onclick = confirmClear;
+    report(current, true);
+  }
+
+  function report(v, opened) {
+    const view = reading(v);
+    const edit = v.kind === "manual" ? button("edit", "Edit figures") : "";
+    const replace = !opened && active() ? "<small>Opening replaces the current analysis in this tab.</small>" : "";
+    const controls = opened ? edit : button("openAnalysis", "Open analysis →", true) + edit;
+    const title = `<button type="button" id="showMath" aria-expanded="false" aria-controls="proof">
+      ${view.title}<span class="explain">Check the math</span></button>`;
+    const foot = opened ? `${actions(button("change", "Change source") + button("clear", "Clear session"))}
+      <div>${sample()}</div>` : actions(back());
+    const sourceNote = opened ? "This session ends on reload or after an hour." : "Checked locally. This preview is not open yet.";
+    page(title, breakdown(v) + replace + (controls ? actions(controls) : ""),
+      (opened ? "Analysis" : "Preview") + " · " + source[v.kind] + " · " + view.dates, true, {
+        lead: view.proof + view.lead,
+        foot: `<p class="privacy">${sourceNote}</p>${foot}`,
+      });
+    $("showMath").onclick = () => {
+      const proof = $("proof");
+      proof.hidden = !proof.hidden;
+      $("showMath").setAttribute("aria-expanded", String(!proof.hidden));
+    };
+    if (edit) $("edit").onclick = () => manual(opened ? v : draft, v);
+    if (opened) {
+      $("change").onclick = () => setup();
+      $("clear").onclick = confirmClear;
+    } else $("openAnalysis").onclick = () => {
+      release();
+      draft = null;
+      current = v;
+      history.replaceState(null, "", "/workspace#analysis");
+      result();
+    };
   }
   // Previous demo hashes may still be in this document's history after
   // replacing a source. Do not give a private result a reloadable demo URL.
