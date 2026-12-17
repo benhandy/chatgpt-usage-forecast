@@ -3,7 +3,7 @@ import { api, rows, currency, when, n } from "./common.js";
 
 // Preflight is the only request with public, field-safe rejection guidance.
 // Other HTTP failures, browser exceptions and filenames stay out of the page.
-async function check(file) {
+export async function check(file) {
   if (!file.size)
     return {
       hint: "The file is empty. Choose a complete spend-1 JSON document.",
@@ -40,7 +40,7 @@ async function check(file) {
   return response.json();
 }
 
-function preview(pre) {
+export function preview(pre) {
   const m = currency(pre.currency),
     delta = pre.totals.statement_delta,
     notes = [];
@@ -89,7 +89,7 @@ function preview(pre) {
     <button id="useFile" class="primary">Open validated source</button>`;
 }
 
-export function importer(c, init) {
+export function importer(c, init, change, clear, originalSource) {
   const v = c?.v;
   modal(
     "Source evidence",
@@ -99,7 +99,9 @@ export function importer(c, init) {
     <input hidden type="file" id="baseFile" accept=".json,application/json">
     <button id="pickFile" aria-describedby="fileGuide">Choose local evidence</button>
     <div id="preflight" aria-live="polite"></div>
-    ${c?.upload ? '<button id="original">Return to original source</button>' : ""}
+    <p><button id="replaceSource">Use a CSV or enter totals</button>
+    ${c?.upload ? '<button id="clearSource">Clear session</button>' : '<a href="/workspace">Empty Workspace</a>'}</p>
+    ${c?.upload && originalSource ? '<button id="original">Close file and return to original source</button>' : ""}
     <p class="muted">Reopen your file after an hour or a page reload. Local approvals and reviews persist. For an invoice, use Check the next bill.</p>`,
   );
   const file = $("baseFile"),
@@ -108,6 +110,8 @@ export function importer(c, init) {
     original = $("original"),
     container = $("preflight"),
     dialog = document.querySelector("dialog");
+  $("replaceSource").onclick = change;
+  if ($("clearSource")) $("clearSource").onclick = clear;
   let token;
   const discard = () => {
     if (token) api({ op: "forget", upload: token }).catch(() => {});
@@ -127,7 +131,7 @@ export function importer(c, init) {
     busy(true);
     container.textContent = "Opening source…";
     try {
-      await init(key);
+      await init(key, () => dialog.open && container.isConnected);
       close();
     } catch {
       if (key) api({ op: "forget", upload: key }).catch(() => {});

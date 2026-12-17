@@ -3,19 +3,26 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>yawn.spend · AI Spend Intelligence</title>
+    <title>yawn.spend · Workspace</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/decisions/main.css" />
     <link rel="stylesheet" href="/inbox/main.css" />
     <link rel="stylesheet" href="/inbox/risk.css" />
     <link rel="stylesheet" href="/inbox/plan.css" />
     <link rel="stylesheet" href="/inbox/invoice.css" />
+    <link rel="stylesheet" href="/inbox/workspace.css" />
     <script type="module" src="/inbox/app.js"></script>
   </head>
   <body>
     <a href="#main" class="skip">Skip to content</a>
-    <header>
-      <a class="brand" href="#opportunities"
+    <header id="simpleHeader">
+      <a class="brand" href="/home"><img src="/mark.svg" width="29" height="28" alt="">yawn.spend</a>
+      <nav aria-label="Main">
+        <a href="/home">Home</a><a href="/workspace" aria-current="page" id="here">Workspace</a>
+      </nav>
+    </header>
+    <header id="analysisHeader" hidden>
+      <a class="brand" href="/home"
         ><img src="/mark.svg" width="31" height="30" alt="" />yawn.spend</a
       >
       <nav aria-label="Spending intelligence">
@@ -29,8 +36,8 @@
     </header>
     <div id="error" role="alert" hidden></div>
     <aside id="walkthrough" tabindex="-1" aria-label="Demo walkthrough" hidden></aside>
-    <main id="main" tabindex="-1">Opening the workspace… <a href="">Retry</a></main>
-    <footer>
+    <main id="main" tabindex="-1">Workspace needs JavaScript and the local server. <a href="">Retry</a></main>
+    <footer hidden>
       <span>yawn.spend &nbsp; / &nbsp; AI Spend Intelligence</span>
       <div class="inline">
         <a href="#study">Risk study</a><a href="/">Credit forecast ↗</a

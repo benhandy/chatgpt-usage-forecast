@@ -1,0 +1,54 @@
+[hidden] { display: none !important }
+body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em }
+#simpleHeader { min-height: 94px; border: none; flex-wrap: nowrap }
+#simpleHeader nav { flex-wrap: nowrap; width: auto; order: initial; gap: 28px }
+#simpleHeader nav a { font-weight: 520; color: var(--ink); text-decoration: none; box-shadow: none }
+#simpleHeader nav a:hover { text-decoration: underline }
+#simpleHeader nav a[aria-current] { color: #686864 }
+.simple main { width: min(100%, 620px); margin: clamp(36px, 9svh, 110px) auto 90px }
+.desk { font-size: 16px; font-variant-numeric: normal }
+.desk h1 { font-size: clamp(36px, 4.25vw, 59px); font-weight: 535; letter-spacing: -.062em; margin: 12px 0 20px; text-wrap: balance }
+.desk h2 { margin: 30px 0 12px }
+.desk > p { max-width: 32em; font-size: 18px; margin: 15px 0; color: #51514e }
+.desk :is(.caption, .privacy, small) { font: 14px/1.55 Inter, sans-serif; color: #565652; letter-spacing: -.01em }
+.desk .caption { font-weight: 520 }
+.desk :is(.tools, .formats) { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 26px; font-size: 15px }
+.desk .tools { margin: 30px 0 }
+.desk button { min-height: 46px; font-size: 15px; font-weight: 530 }
+.desk .primary { padding: 12px 19px }
+.desk .quiet { padding: 5px 0; border: none }
+.desk .quiet:hover { background: transparent; text-decoration: underline; text-underline-offset: 5px }
+.desk .formats { margin: 30px 0 18px; align-items: baseline }
+.desk .formats, .desk .sample { font-size: 14px }
+.desk .formats summary { padding-block: 9px; font-weight: 500 }
+.desk .privacy { max-width: 39em }
+.desk .sample { padding: 25px 0; border-top: 1px solid var(--line); margin-top: 40px }
+.desk .sample a { text-decoration: none; font-weight: 550; padding: 12px 0 }
+.desk .sample a:hover { text-decoration: underline }
+.desk small { display: block; margin-top: 7px }
+.desk .fields, .desk .allocation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; margin: 24px 0 14px }
+.desk .allocation { grid-template-columns: 1fr 1fr auto; align-items: end }
+.desk label { display: block; font-size: 14px; font-weight: 520; min-width: 0 }
+.desk input, .desk select { display: block; width: 100%; font-weight: 430; font-size: 16px; min-height: 46px; margin-top: 6px; background: transparent }
+.desk #hint, .desk p[role=status] { padding-left: 15px; border-left: 2px solid; font-size: 16px; color: var(--ink) }
+.desk .facts { margin: 28px 0; font-variant-numeric: tabular-nums }
+.desk .facts > div { grid-template-columns: 1fr 1.4fr; gap: 16px; padding-block: 12px; font-size: 16px }
+.desk .facts dd { text-align: right }
+@media(max-width:780px) {
+  #simpleHeader { min-height: 72px }
+  #simpleHeader .brand { font-size: 21px; gap: 7px }
+  #simpleHeader img { width: 24px }
+  #simpleHeader nav { gap: 17px }
+  .simple main { margin-top: 42px }
+  .desk > p:not(.caption,.privacy) { font-size: 16px }
+  .desk .tools, .desk .formats { gap: 6px 16px; margin: 20px 0 }
+  .desk .sample { margin-top: 28px }
+}
+@media(max-width:530px) {
+  #simpleHeader #here { display: none }
+  .desk .fields, .desk .allocation { grid-template-columns: minmax(0, 1fr); gap: 12px }
+  .desk .facts > div { font-size: 14px }
+  .desk .tools { align-items: start; flex-direction: column }
+  .desk .formats { flex-direction: column }
+}
+@media(forced-colors:active) { .desk button { border: 1px solid } }

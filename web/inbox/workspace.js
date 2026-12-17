@@ -1,0 +1,365 @@
+// A selection is speculative until the visitor explicitly opens it. The DOM
+// node that initiated a request owns its response, even across rapid retries.
+import { $, esc, close } from "/decisions/ui.js";
+import { api, rows } from "./common.js";
+import { check, preview } from "./importer.js";
+
+const problem = "Could not check the input. Check file access and the local server, then retry.";
+const lifetime = 3600_000;
+const releaseToken = (upload) => {
+  if (upload) api({ op: "forget", upload }).catch(() => {});
+};
+
+// Monetary responses are exact decimal strings in major units. Group the
+// integer without converting the fractional part to floating point.
+function number(value) {
+  const [whole, fraction] = value.split(".");
+  return BigInt(whole).toLocaleString("en-US") +
+    (fraction ? "." + fraction.padEnd(2, "0") : "");
+}
+const money = (v, x) => (v.currency === "USD" ? "$" : v.currency + " ") + number(x);
+const period = (v) => v.start === v.end ? v.start : v.start + " to " + v.end;
+const source = { manual: "Manual entry", credits: "Daily credits", charges: "Charge CSV" };
+
+function facts(v) {
+  const credits = v.kind === "credits";
+  const coverage = (Date.parse(v.end) - Date.parse(v.start)) / 86400000 + 1;
+  return rows({
+    "Dates (inclusive)": period(v),
+    ...(v.kind === "manual" ? {} : { Rows: v.count.toLocaleString("en-US") }),
+    [credits ? "Usage" : "Total · " + v.currency]: credits ? number(v.total) + " credits" : money(v, v.total),
+    ...(v.budget != null ? { Budget: money(v, v.budget) } : {}),
+  }) + (coverage > v.days ? `<p class="notice">Charges appear on ${v.days} of ${coverage} days. Other days are unknown. Check for missing rows.</p>` : "");
+}
+
+function answer(v) {
+  if (v.kind === "credits") return `You used ${number(v.total)} credits.`;
+  if (v.difference === "0") return "You spent exactly your budget.";
+  if (v.difference != null) {
+    const under = v.difference.startsWith("-");
+    return `You spent ${money(v, v.difference.replace("-", ""))} ${under ? "less" : "more"} than your budget.`;
+  }
+  const [first, second] = v.providers;
+  if (v.kind === "charges" && second && first.amount !== second.amount)
+    return `${esc(first.name)} was the largest provider charge at ${money(v, first.amount)}.`;
+  return v.kind === "manual" ? `You spent ${money(v, v.total)}.` : `Recorded charges total ${money(v, v.total)}.`;
+}
+
+function breakdown(v) {
+  if (!v.providers?.length) return "";
+  const partial = v.unallocated !== "0";
+  const detail = v.providers.map(p =>
+    `<div><dt>${esc(p.name)}</dt><dd>${money(v, p.amount)}</dd></div>`).join("");
+  return `<h2>By provider</h2><dl class="facts">${detail}
+    ${partial ? `<div><dt>Unallocated</dt><dd>${money(v, v.unallocated)}</dd></div>` : ""}</dl>`;
+}
+
+async function analyze(data) {
+  const response = await fetch("/intake", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  });
+  if (response.status === 413) return { hint: "The encoded file is too large. Try a smaller export." };
+  if (!response.ok) throw Error();
+  return response.json();
+}
+
+async function read(file) {
+  if (!file.size) return { hint: "The file is empty. Choose a CSV or JSON file with records." };
+  if (file.size > 16_000_000) return { hint: "Use a file of at most 16 MB." };
+  if (/\.json$/i.test(file.name)) return check(file);
+  if (!/\.csv$/i.test(file.name)) return { hint: "Choose a CSV or JSON file. Save spreadsheets as CSV first." };
+  const bytes = await file.arrayBuffer();
+  let raw;
+  try {
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return { hint: "Save the CSV as UTF-8 text." };
+  }
+  const data = { kind: "csv", raw };
+  const v = await analyze(data);
+  return v.columns ? { ...v, data } : v;
+}
+
+const button = (id, title, primary = false) =>
+  `<button type="button" id="${id}" class="${primary ? "primary" : "quiet"}">${title}</button>`;
+const submit = (label) => `<button id="check" class="primary" type="submit">${label}</button>`;
+const actions = (content) => `<div class="tools">${content}</div>`;
+const hint = '<p id="hint" role="alert" tabindex="-1" hidden></p>';
+const input = (name, title, attrs = "", value = "") =>
+  `<label>${title}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;
+const decimal = 'inputmode="decimal" maxlength="28"';
+const budget = (value) => input("budget", "Budget (optional)", decimal, value);
+
+export function createDesk({ init, hasBill, restore, release }) {
+  let current, draft, previewToken, expiry, timer;
+  const active = () => current || hasBill();
+  const resume = () => {
+    draft = null;
+    if (hasBill()) {
+      surface(true);
+      restore();
+    } else if (current) result();
+    else setup();
+  };
+  function discard() {
+    releaseToken(previewToken);
+    previewToken = null;
+  }
+  function reset() {
+    discard();
+    clearTimeout(timer);
+    current = draft = expiry = null;
+    release();
+  }
+  function clear(message) {
+    reset();
+    history.replaceState(null, "", "/workspace");
+    setup(typeof message === "string" ? message : "Session cleared. Saved local reviews are unchanged.");
+  }
+  function startTimer() {
+    clearTimeout(timer);
+    expiry = Date.now() + lifetime;
+    timer = setTimeout(expire, lifetime);
+  }
+  function expire() {
+    clear("Session ended. Reopen your file or enter your figures again.");
+  }
+  window.addEventListener("sourceexpired", expire);
+  document.addEventListener("visibilitychange", () => {
+    if (expiry && Date.now() >= expiry) expire();
+  });
+  window.addEventListener("pagehide", () => {
+    if (expiry || !$("simpleHeader").hidden) {
+      reset();
+      close();
+      $("main").replaceChildren();
+      $("body").replaceChildren();
+      $("walkthrough").replaceChildren();
+    }
+  });
+  window.addEventListener("pageshow", e => {
+    if (e.persisted && !$("main").childNodes.length)
+      clear("Reopen your source to continue.");
+  });
+
+  function surface(bill) {
+    close();
+    discard();
+    $("simpleHeader").hidden = bill;
+    $("analysisHeader").hidden = !bill;
+    document.querySelector("footer").hidden = !bill;
+    document.body.classList.toggle("simple", !bill);
+    $("walkthrough").hidden = true;
+    $("error").hidden = true;
+    for (const link of document.querySelectorAll('header a[href="/home"]')) {
+      link.target = active() && expiry ? "_blank" : "_self";
+      link.rel = "noopener";
+      if (active() && expiry) link.setAttribute("title", "Home opens separately so this session stays here");
+      else link.removeAttribute("title");
+    }
+  }
+  function openBill(upload) {
+    current = draft = null;
+    clearTimeout(timer);
+    expiry = null;
+    if (upload) startTimer();
+    surface(true);
+    document.title = "yawn.spend · Spending analysis";
+  }
+
+  function page(title, html, label = "", focus = true) {
+    surface(false);
+    document.title = "yawn.spend · " + (label || "Workspace");
+    $("main").innerHTML = `<section class="desk">${label ? `<p class="caption">${label}</p>` : ""}
+      <h1>${title}</h1>${html}</section>`;
+    $("here").onclick = event => {
+      event.preventDefault();
+      if (active()) resume();
+      else setup();
+    };
+    if ($("resume")) $("resume").onclick = resume;
+    if ($("cancel")) $("cancel").onclick = () => setup();
+    window.scrollTo(0, 0);
+    if (focus) {
+      $("main").focus({ preventScroll: true });
+    }
+  }
+  function showError(text) {
+    const node = $("hint");
+    node.hidden = false;
+    node.textContent = text + (active() ? " Your previous analysis is still available." : "");
+    node.focus();
+  }
+  const back = () => button("cancel", "Choose another source") +
+    (active() ? button("resume", "Return to analysis") : "");
+  const sample = () => active()
+    ? '<a id="sample" target="_blank" rel="noopener" href="/demo">Try the fictional example ↗</a><small>Opens in a new tab. Your analysis stays here.</small>'
+    : '<a id="sample" href="/demo">Try the fictional example →</a>';
+
+  function setup(message = "") {
+    draft = null;
+    if (!active()) startTimer();
+    page(active() ? "Change your source" : "What would you like to analyze?",
+      `${typeof message === "string" && message ? `<p role="status">${esc(message)}</p>` : ""}
+      ${active() ? actions(button("resume", "← Return to analysis")) : ""}
+      <p>Choose a file with AI charges, daily credits or detailed spending records.</p>
+      <input id="file" type="file" hidden accept=".csv,.json,text/csv,application/json">
+      ${actions(button("choose", "Choose file ↑", true) + button("manual", "Enter figures manually →"))}
+      <div id="progress" role="status"></div>${hint}
+      <div class="formats"><a href="/charges.csv" download>Download CSV template ↓</a>
+      <details><summary>Supported files</summary>
+        <p>UTF-8, up to 16 MB. Use completed UTC days.</p>
+        <p><strong>Charges CSV</strong> · date, provider, amount, currency. One currency. Use YYYY-MM-DD and decimal amounts without symbols.</p>
+        <p><strong>Credits CSV</strong> · date, credits. One total per day.</p>
+        <p><strong>JSON</strong> · spend-1 or an opportunity scenario for contract and workflow analysis.</p>
+      </details></div>
+      <p class="privacy">Use aliases. Remove names, prompts and keys. Files are checked on this computer by the local Python server. Reloading closes this session. Saved reviews stay on disk.</p>
+      <div class="sample">${sample()}</div>`, "", !!active() || !!message);
+    const file = $("file");
+    $("choose").onclick = () => file.click();
+    $("manual").onclick = () => manual();
+    file.onchange = async () => {
+      const f = file.files[0];
+      if (!f) return;
+      file.value = "";
+      const status = document.createElement("span");
+      status.textContent = "Checking locally…";
+      $("progress").replaceChildren(status);
+      $("hint").hidden = true;
+      try {
+        const v = await read(f);
+        if (!status.isConnected) return releaseToken(v.upload);
+        if (v.columns) return mapping(v);
+        if (v.hint) return showError(v.hint + " Choose a file to retry.");
+        review(v);
+      } catch {
+        if (status.isConnected) showError(problem);
+      } finally {
+        status.remove();
+      }
+    };
+  }
+
+  function mapping(v) {
+    const fields = Object.entries(v.mapping).map(([name, known]) =>
+      `<label>${name[0].toUpperCase() + name.slice(1)}
+        <select name="${name}" required><option value="">Select…</option>
+        ${v.columns.map((column, i) => `<option value="${i}" ${known === String(i) ? "selected" : known ? "disabled" : ""}>${esc(column)}</option>`).join("")}
+        </select></label>`).join("");
+    page("Match your columns",
+      `<p>${esc(v.hint)} Amount must be a charge in major currency units.</p>
+      <form id="match"><div class="fields">${fields}</div>${hint}${actions(submit("Check columns") + back())}</form>`);
+    bind($("match"), form => ({ ...v.data, mapping: Object.fromEntries(new FormData(form)) }));
+  }
+
+  function bind(form, collect) {
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if ($("check").disabled) return;
+      $("check").disabled = true;
+      $("hint").hidden = true;
+      const data = collect(form);
+      try {
+        const v = await analyze(data);
+        if (!form.isConnected) return;
+        if (v.hint) return showError(v.hint);
+        if (data.kind === "manual") draft = data;
+        review(v);
+      } catch {
+        if (form.isConnected) showError(problem);
+      } finally {
+        if (form.isConnected) $("check").disabled = false;
+      }
+    };
+  }
+
+  function manual(data = {}) {
+    const required = "required type=date";
+    page("Enter your totals",
+      `<p>Use a completed period. Include both the first and last day.</p>
+      <form id="totals" autocomplete="off">
+        <div class="fields">
+          ${input("start", "Start date", required, data.start)}
+          ${input("end", "End date", required, data.end)}
+          ${input("currency", "Currency code", 'required maxlength="3" placeholder="e.g. USD"', data.currency)}
+          ${input("total", "Amount spent", decimal + " required", data.total)}
+          ${budget(data.budget)}
+        </div>
+        <div id="providers"></div>
+        ${button("addProvider", "+ Add a provider breakdown")}
+        ${hint}${actions(submit("Check figures") + back())}
+      </form>`, "Manual entry");
+    function add(p = {}) {
+      const row = document.createElement("div");
+      row.className = "allocation";
+      row.innerHTML = input("alias", "Provider alias", "required", p.name) +
+        input("amount", "Amount", decimal + " required", p.amount) + '<button type="button">Remove</button>';
+      row.querySelector("button").onclick = () => { row.remove(); $("addProvider").focus(); };
+      $("providers").append(row);
+      if (!p.name) row.querySelector("input").focus();
+    }
+    data.providers?.forEach(add);
+    $("addProvider").onclick = () => add();
+    bind($("totals"), form => {
+      const { start, end, currency, total, budget } = form.elements;
+      const providers = Array.from(form.querySelectorAll(".allocation"), row => ({
+        name: row.querySelector("[name=alias]").value, amount: row.querySelector("[name=amount]").value,
+      }));
+      return { kind: "manual", start: start.value, end: end.value, currency: currency.value.toUpperCase(),
+        total: total.value, budget: budget.value, providers };
+    });
+  }
+
+  function review(v) {
+    const replace = active() ? "<p>Opening replaces this tab’s previous analysis.</p>" : "";
+    if (v.upload) {
+      page("Review your evidence", replace + preview(v) + hint + actions(back()), "Local JSON");
+      previewToken = v.upload;
+      const open = $("useFile");
+      open.onclick = async () => {
+        open.disabled = true;
+        try {
+          // The active source now owns the token. Cancelled opens must retire it.
+          previewToken = null;
+          await init(v.upload, () => open.isConnected);
+        } catch {
+          releaseToken(v.upload);
+          if (open.isConnected) showError("The preview expired or could not open. Choose the file again.");
+        }
+      };
+      return;
+    }
+    const edit = v.kind === "manual" ? button("edit", "Edit figures") : "";
+    page("Does this look right?", facts(v) + breakdown(v) + replace +
+      actions(button("openAnalysis", "Open analysis →", true) + edit + back()), source[v.kind]);
+    if (edit) $("edit").onclick = () => manual(draft);
+    $("openAnalysis").onclick = () => {
+      release();
+      draft = null;
+      current = v;
+      startTimer();
+      history.replaceState(null, "", "/workspace#analysis");
+      result();
+    };
+  }
+
+  function result() {
+    const v = current;
+    let next;
+    if (v.kind === "credits")
+      next = "A service contract and its prices are needed to turn credits into a cost.";
+    else if (v.kind === "charges")
+      next = "Check the provider totals against your statement. To test a model change, add detailed JSON with prices, eligible usage and quality evidence.";
+    else if (v.budget == null)
+      next = "Add a budget to compare your spend with a target.";
+    else next = "This compares your total with your budget. A difference alone can’t establish why it happened or prove savings.";
+    page(answer(v), facts(v) + breakdown(v) + `<p>${next}</p>` +
+      actions((v.kind === "manual" ? button("edit", "Edit figures", true) : "") +
+        button("change", "Change source", v.kind !== "manual") + button("clear", "Clear session")) +
+      `<div class="sample">${sample()}</div>`, source[v.kind]);
+    if ($("edit")) $("edit").onclick = () => manual(v);
+    $("change").onclick = () => setup();
+    $("clear").onclick = clear;
+  }
+  return { setup, clear, openBill };
+}
