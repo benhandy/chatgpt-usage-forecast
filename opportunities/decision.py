@@ -12,7 +12,7 @@ def rollout_comparisons(view, plans):
     for goal, plan in plans.items():
         if not plan or not plan['items']:
             continue
-        fee, reductions = 0, {}
+        fee, reductions, effects = 0, {}, {}
         for item in plan['items']:
             row = rows[item['id']]
             terms = row['assumptions']
@@ -20,10 +20,16 @@ def rollout_comparisons(view, plans):
             change = price(row, dict(terms, **slower_rollout(terms)), item['action'])
             fee += change['fee']
             reductions[item['id']] = str(change['net'])
+            # Report the actual cohort from the contract replay. Setup, rounding
+            # and overlap mean multiplying displayed counts by .75 is incorrect.
+            effects[item['id']] = dict(routed=change['routed'], skipped=change['skipped'],
+                                       fallbacks=change['fallbacks'], fee=str(change['fee']),
+                                       billDelta=str(item['net'] - change['net']))
         delta = plan['net'] - plan['stress']['Slower adoption']
         # Integer micro-USD strings also cover losses beyond JS safe integers.
         cases[goal] = dict(bill=str(plan['bill'] + delta), delta=str(delta),
-                           headroom=str(plan['headroom'] - delta), fee=str(fee), reductions=reductions)
+                           headroom=str(plan['headroom'] - delta), fee=str(fee), reductions=reductions,
+                           effects=effects)
     return cases
 
 
