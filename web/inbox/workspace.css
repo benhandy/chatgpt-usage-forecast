@@ -178,3 +178,14 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
 .lead .amount.long { font-size: clamp(13px, 3.76vw, 21px); letter-spacing: -.04em }
 .desk:has(.amount.long) :is(.lead > p:not(.caption), #proof p, .legend span) { font-size: clamp(13px, 3.7vw, 16px) }
 @media(max-width: 370px) { .contributions .precise dd { font-size: 13px } }
+
+#compareBudget { min-height: 44px; margin-top: 13px; font-size: 16px; font-weight: 550; text-decoration: underline; text-underline-offset: 5px }
+.sheet > #compareBudget:first-child { margin-top: 6px }
+#comparison { margin-top: 20px }
+#comparison .pair { display: flex; align-items: center; gap: 8px 17px; font-size: 14px; flex-wrap: wrap }
+#comparison .pair:has(input) { margin-top: 7px }
+#comparison input { margin: 0; flex: 1 1 126px; min-width: 0 }
+#comparison .primary { height: 46px; padding-block: 8px }
+#comparison #hint { font-size: 15px }
+#comparison .pair button:not(.primary):last-child { margin-left: auto }
+@media print { #comparison, #compareBudget { display: none !important } }

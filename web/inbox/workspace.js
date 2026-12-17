@@ -410,13 +410,15 @@ export function createDesk({ init, hasBill, restore, release }) {
     const view = reading(v);
     const edit = v.kind === "manual" ? button("edit", "Edit figures") : "";
     const replace = !opened && active() ? "<small>Opening replaces the current analysis in this tab.</small>" : "";
+    const comparison = v.kind === "credits" ? "" :
+      button("compareBudget", v.budget == null ? "+ Compare with a budget" : "Change budget");
     const controls = opened ? edit : button("openAnalysis", "Open analysis →", true) + edit;
     const title = `<button type="button" id="showMath" aria-expanded="false" aria-controls="proof">
       ${view.title}<span class="explain">Check the math</span></button>`;
     const foot = opened ? `${actions(button("change", "Change source") + button("clear", "Clear session"))}
       <div>${sample()}</div>` : actions(back());
     const sourceNote = opened ? "This session ends on reload or after an hour." : "Checked locally. This preview is not open yet.";
-    page(title, breakdown(v) + replace + (controls ? actions(controls) : ""),
+    page(title, breakdown(v) + comparison + replace + (controls ? actions(controls) : ""),
       (opened ? "Analysis" : "Preview") + " · " + source[v.kind] + " · " + view.dates, true, {
         lead: view.proof + view.lead,
         foot: `<p class="privacy">${sourceNote}</p>${foot}`,
@@ -426,6 +428,7 @@ export function createDesk({ init, hasBill, restore, release }) {
       proof.hidden = !proof.hidden;
       $("showMath").setAttribute("aria-expanded", String(!proof.hidden));
     };
+    bindComparison(v, opened);
     if (edit) $("edit").onclick = () => manual(opened ? v : draft, v);
     if (opened) {
       $("change").onclick = () => setup();
@@ -438,6 +441,74 @@ export function createDesk({ init, hasBill, restore, release }) {
       result();
     };
   }
+
+  function bindComparison(v, opened) {
+    const start = $("compareBudget");
+    if (!start) return;
+    start.onclick = () => {
+      const open = $("openAnalysis");
+      const edit = $("edit");
+      if (open) open.disabled = true;
+      if (edit) edit.disabled = true;
+      start.hidden = true;
+      const form = document.createElement("form");
+      form.id = "comparison";
+      form.autocomplete = "off";
+      form.innerHTML = `<label for="limit">Budget for this period · ${esc(v.currency)}</label>
+        ${hint}<div class="pair">
+          <input id="limit" name="budget" ${decimal} required value="${v.budget ?? ""}">
+          <button id="applyBudget" class="primary" type="submit">Compare</button>
+        </div><div class="pair">${button("cancelBudget", "Cancel")}
+        ${v.budget != null ? button("removeBudget", "Remove budget") : ""}</div>`;
+      start.after(form);
+      const field = $("limit");
+      const cancel = () => {
+        form.remove();
+        if (open) open.disabled = false;
+        if (edit) edit.disabled = false;
+        start.hidden = false;
+        start.focus();
+      };
+      $("cancelBudget").onclick = cancel;
+      form.onkeydown = event => { if (event.key === "Escape") cancel(); };
+      field.oninput = () => { $("hint").hidden = true; };
+      field.focus();
+      field.select();
+
+      // The form owns this response. A later view can never receive its data.
+      async function update(budget) {
+        if (field.disabled) return;
+        const submit = $("applyBudget");
+        const remove = $("removeBudget");
+        submit.disabled = field.disabled = true;
+        if (remove) remove.disabled = true;
+        try {
+          const delta = await analyze({ kind: "compare", total: v.total, budget });
+          if (!form.isConnected || (opened && current !== v)) return;
+          if (Date.now() >= expiry) return expire();
+          if (delta.hint) return showError(delta.hint);
+          const next = { ...v, budget: delta.budget, difference: delta.difference };
+          if (opened) current = next;
+          else if (draft) draft.budget = delta.budget ?? "";
+          const expanded = !$("proof").hidden;
+          report(next, opened);
+          if (expanded) $("showMath").click();
+          $("showMath").focus({ preventScroll: true });
+        } catch {
+          if (form.isConnected) showError("Could not compare. Check the local server and try again.");
+        } finally {
+          submit.disabled = field.disabled = false;
+          if (remove) remove.disabled = false;
+        }
+      }
+      if ($("removeBudget")) $("removeBudget").onclick = () => update("");
+      form.onsubmit = event => {
+        event.preventDefault();
+        update(field.value);
+      };
+    };
+  }
+
   // Previous demo hashes may still be in this document's history after
   // replacing a source. Do not give a private result a reloadable demo URL.
   function alignHistory(upload) {
