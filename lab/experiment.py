@@ -1,5 +1,5 @@
 """Paired annual paths and isolated forks. No overlapping counterfactuals in annual sums."""
-from .world import generate, DEFAULT
+from .world import history, DEFAULT
 from .evidence import snapshot
 from .policy import recommend, decide, POLICIES
 from .settlement import settle
@@ -69,7 +69,7 @@ def cycle(world, incoming, cfg, future=(), strategies=POLICIES):
 
 
 def business(seed, company, strategies=POLICIES):
-    worlds = [generate(seed,company,m) for m in range(1,13)]
+    worlds = [history(seed,company,m) for m in range(1,13)]
     balances = {k:0 for k in ('None',*strategies)}
     rows = []
     for i, world in enumerate(worlds):

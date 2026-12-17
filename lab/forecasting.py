@@ -1,6 +1,5 @@
 """Forecast unchanged close from observations. Never use a projected bill as a realized bill."""
 from fractions import Fraction as F
-from datetime import date
 from statistics import median
 from forecast import percentile
 from .evidence import rate_at
@@ -34,7 +33,7 @@ def forecasts(v):
               else round(F(x*sum(factors),10000)) for name,x in forecasts.items()}
     # Eight most recent same weekdays. Never fill missing periods with a zero.
     lookup = [end-(end-i)%7 for i in last]
-    if all(d-49 in past for d in lookup):
+    if all(d-7*j in past for d in lookup for j in range(8)):
         totals['Weekday'] = round(F(sum(sum(past[d-7*j] for j in range(8))*f
                                          for d,f in zip(lookup,factors)),80000))
     return {k:v['contract'].bill(used+x,v['carry']) for k,x in totals.items()}

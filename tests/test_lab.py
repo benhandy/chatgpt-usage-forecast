@@ -200,3 +200,18 @@ class Forks(unittest.TestCase):
         r=fork(a,0,DEFAULT,'hold',7,[b,c])
         qty=sum(settle(w,0,DEFAULT)['units'] for w in (a,b,c))
         self.assertEqual(r['horizon'],540000+5*max(0,qty-970000))
+
+from lab.world import history
+
+
+class SeasonalHistory(unittest.TestCase):
+    def test_prior_month_matches(self):
+        a = generate(3,0,1)
+        b = history(3,0,2)
+        self.assertEqual([r['batch'] for r in a['stream'] if r['day']>0],
+                         [r['batch'] for r in b['stream'] if -31<r['day']<=0])
+
+    def test_missing_weekday_is_unavailable(self):
+        v=snapshot(generate(42,5,1,[]),7)
+        v['history']=[r for r in v['history'] if r['day']!=-14]
+        self.assertNotIn('Weekday',forecasts(v))

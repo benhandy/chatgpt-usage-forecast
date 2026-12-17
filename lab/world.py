@@ -83,3 +83,21 @@ def generate(seed, company, month, custom=None, year=2025):
                 stream.append(dict(row, recorded=i+lag, revision=1))
     return dict(terms=terms(company,month,year), month=month, truth=truth[56:],
                 stream=stream, events=events, schedule=schedule)
+
+
+def history(seed, company, month, custom=None, year=2025):
+    """Use actual preceding source versions as warm-up, including publication offsets."""
+    world = generate(seed, company, month, custom, year)
+    if month == 1:
+        return world
+    prior = []
+    offset = 0
+    for m in range(month-1, max(0,month-4), -1):
+        earlier = generate(seed,company,m,None,year)
+        offset += len(earlier['truth'])
+        prior.extend(dict(r,day=r['day']-offset,recorded=r['recorded']-offset)
+                     for r in earlier['stream'] if r['day']-offset>=-55)
+        if offset>=56:
+            break
+    world['stream'] = prior+[r for r in world['stream'] if r['day']>0]
+    return world
