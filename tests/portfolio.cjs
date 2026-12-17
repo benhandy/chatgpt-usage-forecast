@@ -164,7 +164,23 @@ const { execFileSync } = require("node:child_process");
     await p.locator('#detail a[href^="#owners"]').click();
     await see("$560");
     await p.goBack();
-    await click("pause");
+    // Hold the pause in flight to reproduce a slow response deterministically.
+    let releasePause;
+    const paused = new Promise(resolve => { releasePause = resolve; });
+    const holdPause = async route => {
+      if (route.request().postDataJSON()?.op === "pause") await paused;
+      await route.fallback();
+    };
+    await p.route("**/opportunities", holdPause);
+    try {
+      await click("pause");
+      assert(await p.locator("#pause").isDisabled());
+      assert(await p.locator("#rollback").isDisabled());
+    } finally {
+      releasePause();
+    }
+    await p.locator("#detail").getByText("Simulation paused").waitFor();
+    await p.unroute("**/opportunities", holdPause);
     await click("rollback");
     await see("Simulation rolled back");
     await go("opportunities");
