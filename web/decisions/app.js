@@ -22,6 +22,25 @@ function fail(e) {
   if (!dlg) field.scrollIntoView({ block: "center" });
 }
 window.addEventListener("unhandledrejection", (e) => fail(e.reason));
+function expire() {
+  close();
+  data = null;
+  $("toolbar").replaceChildren();
+  $("main").innerHTML =
+    `<h1>Refresh this replay.</h1><p>Current data could not be confirmed. Reload to see the latest saved decisions.</p><hr>${button("reload", "Reload case", "black")}`;
+  $("reload").onclick = () => location.reload();
+}
+async function checkVersion() {
+  const old = data;
+  if (!old || pending || document.hidden) return;
+  let current = false;
+  try {
+    current = (await send({ op: "status" })).current;
+  } catch {}
+  if (!current && old === data && !pending) expire();
+}
+window.addEventListener("focus", checkVersion);
+setInterval(checkVersion, 30000);
 async function send(payload) {
   const res = await fetch("/replay", {
     method: "POST",
@@ -35,6 +54,7 @@ async function send(payload) {
     }),
   });
   const result = await res.json();
+  if (result.error?.includes("case changed")) expire();
   if (!res.ok)
     throw Error(result.error || "Start the local demo to open this scenario.");
   return result;
