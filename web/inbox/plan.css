@@ -105,16 +105,18 @@ header #import {
 }
 .estimate:not([data-scenario="slow"]) .layers > :last-child,
 .estimate[data-scenario="slow"] .layers > :first-child { visibility: hidden }
+.rollout { position: relative }
 .readout > div {
   display: grid;
   grid-template-columns: 1fr auto;
   grid-template-rows: 1fr 1fr;
   align-items: end;
   gap: 4px 12px;
-  padding: 19px 0 27px;
+  padding: 14px 0 29px;
 }
 .readout h2 { display: contents }
 .readout h2 span {
+  padding-top: 4px;
   font-weight: 550;
   font-size: clamp(22px, 2.3vw, 32px);
   letter-spacing: -.05em;
@@ -128,9 +130,43 @@ header #import {
   line-height: 1.06;
   align-self: center;
 }
-.readout p { align-self: start; color: var(--quiet); font-size: 16px; margin: 0 }
+.readout p { padding-bottom: 34px; align-self: start; color: var(--quiet); font-size: 16px; margin: 0 }
+.play {
+  display: grid;
+  position: relative;
+  margin: -68px 0 28px;
+  padding: 0;
+  min-height: 40px;
+  font-size: 14px;
+  border: 0;
+  text-align: left;
+  line-height: 1.35;
+  align-content: center;
+}
+.play span { grid-area: 1/1; display: flex; align-items: center; gap: 7px }
+.play span::before {
+  content: "";
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.play span::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 9px;
+  left: 8px;
+  background: var(--paper);
+  clip-path: polygon(0 0,100% 50%,0 100%);
+}
+.play span:last-child::after { clip-path: none; width: 7px }
+.play:not([data-playing]) span:last-child, .play[data-playing] span:first-child { visibility: hidden }
+.play:hover { text-decoration: underline; text-underline-offset: 4px; background: none }
 .budgetScale { position: relative }
 .budgetAxis {
+  container-type: inline-size;
   position: relative;
   height: 1px;
   background: #86857f;
@@ -152,7 +188,7 @@ header #import {
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .budgetPoint { transition: left 270ms cubic-bezier(.2,.72,.24,1) }
+  .budgetPoint { transition: transform 270ms cubic-bezier(.2,.72,.24,1) }
 }
 .axisLabels {
   position: absolute;
@@ -370,11 +406,12 @@ dialog:has(.alternatives) {
   .task > span { font-size: 13px; margin-top: 2px }
   .effect strong { font-size: 18px }
   .effect small { font-size: 12px }
-  .readout > div { display: block; padding: 14px 0 19px }
+  .readout > div { display: block; padding: 14px 0 0 }
+  .play { margin: 0 0 14px; font-size: 13px }
   .readout h2 { display: flex; align-items: center; justify-content: space-between; gap: 5px }
   .readout h2 span { font-size: 19px; max-width: 9em; text-wrap: balance }
   .readout h2 b { font-size: clamp(38px,13.2vw,74px) }
-  .readout p { margin-top: 6px; font-size: 13px }
+  .readout p { padding-bottom: 0; margin-top: 6px; font-size: 13px }
   .axisLabels { position: static; margin-top: 9px; font-size: 12px }
   .choices button { padding: 5px 0 13px; font-size: 13px }
   .choices strong { font-size: 21px; margin-top: 4px }
@@ -520,6 +557,7 @@ dialog:has(.alternatives) {
 }
 
 @media print {
+  .play { display: none }
   body:has(.decision) :is(.takeAction,.mastActions,nav,.budgetAxis,footer,.closing,.skip,header .inline,#stress) { display: none }
   .statement .layers > * { visibility: visible !important; grid-area: auto }
   .estimate .picked { max-height: none; overflow: visible }
@@ -538,7 +576,9 @@ dialog:has(.alternatives) {
 }
 .longAmounts .choices { grid-template-columns: 1fr }
 .longAmounts .axisLabels { position: static }
-.longAmounts .readout > div { display: block }
+.longAmounts .readout > div { display: block; padding-bottom: 0 }
+.longAmounts .readout p { padding-bottom: 0 }
+.longAmounts .play { margin: 0 0 15px }
 .longAmounts .readout h2 { display: block }
 .longAmounts .readout b { display: block; font-size: clamp(20px, 5vw, 42px) }
 .longAmounts .choices strong { font-size: 16px }
@@ -619,5 +659,39 @@ dialog:has(.alternatives) {
     content: attr(data-label);
     float: left;
     color: var(--quiet);
+  }
+}
+
+/* The price and all contributing rows switch atomically. Only ink moves. */
+@keyframes impression {
+  from { clip-path: inset(0 0 100%); transform: translateY(-.12em) }
+  to { clip-path: inset(-.2em); transform: translateY(0) }
+}
+@keyframes rule {
+  from { transform: scaleX(0) }
+  to { transform: scaleX(1) }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .reprint[data-scenario="slow"] .layers > :last-child,
+  .reprint[data-scenario="plan"] .layers > :first-child {
+    animation: impression 270ms cubic-bezier(.18,.75,.25,1);
+  }
+  .proposalLine.tracing::after {
+    position: absolute;
+    content: "";
+    height: 1px;
+    background: var(--ink);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform-origin: left;
+    animation: rule 720ms cubic-bezier(.18,.62,.18,1);
+  }
+  .estimate:is([data-beat="0"],[data-beat="1"]) .tracing .effect small .layers > :first-child {
+    visibility: hidden;
+  }
+  .estimate:is([data-beat="0"],[data-beat="1"]) .tracing .effect small .layers > :last-child {
+    visibility: visible;
+    animation: impression 340ms 400ms both;
   }
 }

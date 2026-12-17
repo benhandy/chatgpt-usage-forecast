@@ -30,6 +30,9 @@ export function line(p, test, target, m) {
       ${amount(p.bill, "as planned", m(p.net) + " less", p.fee)}
       ${amount(bill, "at 75%", change, test.fee)}
     </div>
+    ${delta === 0n ? "" : `<button class="play" id="explainRollout" aria-label="Play comparison">
+      <span>Play comparison</span><span>Skip to 75% rollout</span>
+    </button>`}
     <div class="budgetScale">
       <div class="budgetAxis" aria-hidden="true"><span class="budgetPoint"></span></div>
       <div class="axisLabels"><strong>Target ${m(target)}</strong></div>
@@ -47,6 +50,58 @@ document.addEventListener("keydown", (event) => {
     document.querySelector(".rollout")?.dispatchEvent(new Event("restore"));
 });
 
+// A replay only changes the inspection. There are exactly two priced frames.
+// The animation links the two real cost changes to the difference in the bill.
+function playback(sheet, show, hold, cancel) {
+  const control = sheet.querySelector("#explainRollout");
+  if (!control) return () => {};
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const lines = [...sheet.querySelectorAll(".proposalLine")];
+  let timer, session;
+  function stop() {
+    if (!session) return;
+    clearTimeout(timer);
+    session.abort();
+    session = null;
+    control.removeAttribute("data-playing");
+    control.setAttribute("aria-label", "Play comparison");
+    sheet.removeAttribute("data-beat");
+    for (const row of lines) row.classList.remove("tracing");
+  }
+  function finish() {
+    stop();
+    hold(1);
+  }
+  function step(i) {
+    if (!sheet.isConnected) return stop();
+    if (i === 3) return finish();
+    sheet.dataset.beat = i;
+    if (i === 2) show(1);
+    else lines.forEach((row, j) => {
+      // Two beats, even when a larger portfolio has many rows.
+      if (Math.floor(2 * j / lines.length) === i) row.classList.add("tracing");
+    });
+    timer = setTimeout(() => step(i + 1), i === 2 ? 1240 : 1130);
+  }
+  control.onclick = () => {
+    if (session || reduce.matches) return finish();
+    session = new AbortController();
+    const options = { signal: session.signal };
+    for (const event of ["resize", "hashchange", "pagehide"])
+      window.addEventListener(event, cancel, options);
+    reduce.addEventListener("change", cancel, options);
+    document.addEventListener("visibilitychange", cancel, options);
+    document.addEventListener("click", (e) => {
+      if (!control.contains(e.target)) cancel();
+    }, { ...options, capture: true });
+    control.setAttribute("data-playing", "");
+    control.setAttribute("aria-label", "Skip to 75% rollout");
+    show(0);
+    timer = setTimeout(() => step(0), 400);
+  };
+  return stop;
+}
+
 export function bindLine(panel, c) {
   if (!panel) return;
   const values = [c.plan.headroom, Number(rollout(c).headroom)];
@@ -55,15 +110,25 @@ export function bindLine(panel, c) {
   const buttons = panel.querySelectorAll("[data-rollout]");
   const sheet = panel.closest(".estimate");
   let held = 0, keyboard = null, mouse = null;
+  const stop = playback(sheet, show, hold, restore);
   function show(i) {
     // Only the geometry uses floating point. The shared target is always central.
-    point.style.left = 50 - (45 * values[i]) / extent + "%";
-    sheet.dataset.scenario = i ? "slow" : "plan";
+    point.style.transform = `translate(calc(-50% + ${(-45 * values[i]) / extent}cqw), -50%)`;
+    const next = i ? "slow" : "plan";
+    if (sheet.dataset.scenario && sheet.dataset.scenario !== next)
+      sheet.classList.add("reprint");
+    sheet.dataset.scenario = next;
     for (let k = 0; k < buttons.length; k++) {
       buttons[k].classList.toggle("showing", k === i);
     }
   }
+  function hold(i) {
+    held = i;
+    buttons.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
+    restore();
+  }
   function restore() {
+    stop();
     mouse = keyboard = null;
     show(held);
   }
@@ -71,6 +136,7 @@ export function bindLine(panel, c) {
   buttons.forEach((button, i) => {
     button.onpointerenter = (e) => {
       if (e.pointerType !== "mouse" || e.buttons) return;
+      stop();
       mouse = i;
       show(i);
     };
@@ -81,6 +147,7 @@ export function bindLine(panel, c) {
     };
     button.onfocus = () => {
       if (!button.matches(":focus-visible")) return;
+      stop();
       keyboard = i;
       show(i);
     };
@@ -88,11 +155,7 @@ export function bindLine(panel, c) {
       keyboard = null;
       show(mouse ?? held);
     };
-    button.onclick = () => {
-      held = i;
-      buttons.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
-      restore();
-    };
+    button.onclick = () => hold(i);
   });
   show(held);
 }
