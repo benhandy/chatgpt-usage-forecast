@@ -82,11 +82,15 @@ const sample = {
         }
       }
     };
+    // Keep Chromium chooser interception enabled between rapid retries.
+    // Otherwise removing each one-shot listener may race the next Enter.
+    p.on("filechooser", () => {});
     const choose = async (data, expected) => {
-      await p.focus("#pickFile");
+      const pick = p.locator("#pickFile:enabled");
+      await pick.focus();
       const [chooser] = await Promise.all([
         p.waitForEvent("filechooser"),
-        p.keyboard.press("Enter"),
+        pick.press("Enter"),
       ]);
       await chooser.setFiles({
         name: marker + ".json",
