@@ -1,0 +1,165 @@
+"""Exact local replay across independently billed workflow records.
+
+The caller provides a fresh service.book, never a browser-supplied list of prices.
+All money uses integer millionths of USD. Frozen inputs stay read-only.
+"""
+from math import comb, prod
+
+from evidence.ingest import check
+from .engine import sensitivity
+
+VERSION = 'portfolio-1'
+LIMIT = 800_000
+MAX = 2**53 - 1
+
+
+def validate(view, settings):
+    check(isinstance(settings, dict)
+          and settings.keys() == {'budget', 'reserve', 'ceiling', 'exclude'})
+    for key in ('budget', 'reserve', 'ceiling'):
+        n = settings[key]
+        if n is None and key == 'ceiling':
+            continue
+        check(type(n) is int and 0 <= n <= MAX, 'Check budget, reserve and fee ceiling.')
+    ids = settings['exclude']
+    check(isinstance(ids, list) and len(ids) <= len(view['rows'])
+          and all(isinstance(k, str) for k in ids)
+          and len(set(ids)) == len(ids) and set(ids) <= {r['id'] for r in view['rows']},
+          'Check excluded records.')
+    return set(ids)
+
+
+def exact(n):
+    check(abs(n) <= MAX, 'Portfolio exceeds exact display precision.')
+    return n
+
+
+def count(n):
+    return n if n <= MAX else str(n)
+
+
+def summarize(items, costs, total, gap):
+    fee, net, *stress = costs
+    headroom = net - gap
+    worst = min(stress)
+    return dict(items=list(items), net=net, fee=fee, gross=net+fee,
+                bill=total-net, headroom=exact(headroom),
+                breakpoint=exact(max(0,headroom+1)),
+                stress=dict(zip(SCENARIOS, map(exact, stress))),
+                worstHeadroom=exact(worst-gap), worstScenario=SCENARIOS[stress.index(worst)],
+                **{k:sum(item[k] for item in items)
+                   for k in ('protected','routed','skipped','fallbacks')})
+
+
+SCENARIOS = ('Slower adoption', 'Two extra days', 'More fallbacks', 'Double setup')
+
+
+def options(row):
+    for plan in sorted(row['plans'], key=lambda p: p['action']):
+        if plan['net'] <= 0:
+            continue
+        stress = sensitivity(row, row['assumptions'], plan)
+        check(stress.keys() == set(SCENARIOS), 'Review changed sensitivity definitions.')
+        vector = (plan['fee'], plan['net'], *(stress[k] for k in SCENARIOS))
+        yield dict(id=row['id'], protected=row['protected'], **plan), vector
+
+
+def distributions(n, vectors):
+    """One exact score per assignment histogram and its multinomial weight."""
+    def visit(index, left, costs, weight, counts):
+        if index == len(vectors):
+            yield (counts, weight, n-left, *costs)
+            return
+        for qty in range(left+1):
+            total = tuple(a+qty*b for a,b in zip(costs, vectors[index]))
+            yield from visit(index+1, left-qty, total, weight*comb(left,qty), counts+(qty,))
+    yield from visit(0, n, (0,)*6, 1, ())
+
+
+def expand(groups, assignment):
+    """Choose the lexically first available records within each equivalent group."""
+    items = []
+    for records, counts in zip(groups, assignment):
+        offset = 0
+        for action,qty in enumerate(counts):
+            items.extend(record[action] for record in records[offset:offset+qty])
+            offset += qty
+    return sorted(items, key=lambda item:item['id'])
+
+
+def solve(view, constraints):
+    """Rank feasible scenarios. Keep protected, blocked and excluded bills in total."""
+    excluded = validate(view, constraints)
+    rows = view['rows']
+    total = view['amount']
+    gap = exact(total - constraints['budget'] + constraints['reserve'])
+    ceiling = constraints['ceiling']
+    plans = dict(fewest=None, largest=None, downside=None, alternative=None)
+    result = dict(version=VERSION, limit=LIMIT, required=max(0,gap), plans=plans,
+                  complete=False, combinations=None, feasible=None, fits=None)
+    if view['currency'] != 'USD' or not any(r['plans'] for r in rows):
+        return dict(result, status='unsupported')
+
+    active = sorted((r for r in rows if r['pick'] and r['id'] not in excluded),
+                    key=lambda r:r['id'])
+    if len(active) > 256:
+        return dict(result, status='limited')
+    # Collapse permutations only when every choice has the same fee, net and
+    # full vector of stressed values. Identity, permissions and quality never move.
+    buckets = {}
+    for row in active:
+        items, vectors = zip(*options(row))
+        buckets.setdefault(vectors, []).append(items)
+    result['combinations'] = count(prod((len(key)+1)**len(rows)
+                                        for key,rows in buckets.items()))
+    size = prod(comb(len(key)+len(rows), len(key)) for key,rows in buckets.items())
+    result['states'] = size if size <= LIMIT else None
+    if size > LIMIT:
+        return dict(result, status='limited')
+
+    # Limit peak memory when a single group contains many possible histograms.
+    # Iterate small groups first, retaining only the prefix of the chosen plan.
+    groups = sorted(buckets, key=lambda k:comb(len(k)+len(buckets[k]),len(k)))
+    records = [buckets[key] for key in groups]
+    tables = [tuple(distributions(len(group), key)) if len(group)<30 or len(key)==1
+              else None for key, group in zip(groups,records)]
+    feasible = fits = 0
+    first = second = largest = downside = None
+    selected = [()] * len(groups)
+
+    def visit(i, weight, changed, fee, net, slow, delay, fallback, setup):
+        nonlocal feasible, fits, first, second, largest, downside
+        if i < len(groups):
+            table = tables[i] or distributions(len(records[i]), groups[i])
+            for counts,w,n,f,a,b,c,d,e in table:
+                if ceiling is None or fee + f <= ceiling:
+                    selected[i] = counts
+                    visit(i+1, weight*w, changed+n, fee+f, net+a, slow+b,
+                          delay+c, fallback+d, setup+e)
+            return
+
+        feasible += weight
+        costs = fee, net, slow, delay, fallback, setup
+        if net >= gap:
+            fits += weight
+            priority = changed, fee, -net
+            if first is None or priority < first[0]:
+                second = first
+                first = priority, tuple(selected), costs
+            elif priority != first[0] and (second is None or priority < second[0]):
+                second = priority, tuple(selected), costs
+
+        benefit = -net, changed, fee
+        protection = max(0, gap - min(net,slow,delay,fallback,setup)), changed, fee, -net
+        if largest is None or benefit < largest[0]:
+            largest = benefit, tuple(selected), costs
+        if downside is None or protection < downside[0]:
+            downside = protection, tuple(selected), costs
+
+    visit(0,1,0,0,0,0,0,0,0)
+    for name, winner in (('fewest', first or largest), ('alternative', second),
+                         ('largest', largest), ('downside', downside)):
+        if winner:
+            plans[name] = summarize(expand(records,winner[1]), winner[2], total, gap)
+    return dict(result, status='fit' if fits else 'infeasible', complete=True,
+                feasible=count(feasible), fits=count(fits))

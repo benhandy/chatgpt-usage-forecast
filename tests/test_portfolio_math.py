@@ -1,0 +1,183 @@
+"""Check the portfolio against known settlements and a separate row-wise oracle."""
+from fractions import Fraction
+import copy
+from itertools import product
+from math import comb
+import random
+import unittest
+
+from opportunities.fixtures import demo
+from opportunities.service import book
+from opportunities.portfolio import solve
+
+
+def settings(**edits):
+    return dict(dict(budget=7_300_000_000, reserve=0, ceiling=None, exclude=[]), **edits)
+
+
+def actions(plan):
+    return {p['id']: p['action'] for p in plan['items']}
+
+
+class Harbor(unittest.TestCase):
+    def setUp(self):
+        self.view = book(demo(), '2025-07-01')
+
+    def test_minimal_is_not_the_largest_per_row(self):
+        result = solve(self.view, settings())
+        self.assertEqual((result['combinations'], result['feasible'], result['fits']), (16, 16, 5))
+        self.assertEqual(result['required'], 640_000_000)
+        self.assertEqual(result['status'], 'fit')
+        p = result['plans']['fewest']
+        self.assertEqual(actions(p), {'triage':'route', 'extract':'clean'})
+        self.assertEqual((p['net'],p['fee'],p['bill']), (652_000_000,120_000_000,7_288_000_000))
+        self.assertEqual((p['routed'],p['skipped'],p['fallbacks'],p['protected']), (8000,1500,400,3000))
+        self.assertEqual((p['headroom'],p['breakpoint']), (12_000_000,12_000_001))
+        self.assertEqual((p['worstScenario'], p['worstHeadroom']), ('Slower adoption', -181_000_000))
+        self.assertEqual(p['stress'], {'Slower adoption':459_000_000, 'Two extra days':600_400_000,
+                                       'More fallbacks':556_000_000, 'Double setup':532_000_000})
+        self.assertEqual(result['plans']['alternative']['headroom'], 97_000_000)
+        for key in ['largest','downside']:
+            a = result['plans'][key]
+            self.assertEqual(actions(a), {'triage':'route','digest':'clean','extract':'both'})
+            self.assertEqual((a['bill'],a['net'],a['fee']), (7_079_000_000,861_000_000,240_000_000))
+            self.assertEqual(a['worstHeadroom'], -54_280_000)
+
+    def test_boundaries(self):
+        tight = solve(self.view, settings(ceiling=119_000_000))
+        self.assertEqual((tight['status'],tight['fits']), ('infeasible',0))
+        self.assertEqual(tight['plans']['fewest']['headroom'], -148_000_000)
+        blocked = solve(self.view, settings(exclude=['extract']))
+        self.assertEqual(blocked['plans']['largest']['headroom'], -24_000_000)
+        exact = solve(self.view, settings(reserve=12_000_000))
+        self.assertEqual(exact['plans']['fewest']['headroom'], 0)
+        above = solve(self.view, settings(reserve=12_000_001))
+        self.assertEqual(above['plans']['fewest']['net'], 737_000_000)
+        self.assertEqual(solve(self.view, settings(reserve=8_000_000_000))['status'], 'infeasible')
+        for k in ('fewest', 'downside'):
+            self.assertEqual(solve(self.view, settings(budget=self.view['amount']))['plans'][k]['items'], [])
+
+    def test_ineligible_is_not_infeasible(self):
+        for edit in ({'currency':'GBP'}, {'statement':'0'}, {'statement':None}):
+            data = demo()
+            data['evidence'].update(edit)
+            result = solve(book(data,'2025-07-01'),settings())
+            self.assertEqual(result['status'],'unsupported')
+            self.assertFalse(any(result['plans'].values()))
+        excluded = solve(self.view, settings(exclude=['triage','digest','extract']))
+        self.assertEqual(excluded['status'], 'infeasible')
+        self.assertEqual(excluded['plans']['largest']['bill'], self.view['amount'])
+
+    def test_constraints_are_not_trusted(self):
+        for opts in [settings(extra=True),settings(budget=True),settings(ceiling=0.1),
+                     settings(reserve=-1),settings(budget=2**53),{},settings(exclude='triage'),
+                     settings(exclude=[{}]),settings(exclude=['stale']),settings(exclude=['digest']*2)]:
+            with self.subTest(opts=opts), self.assertRaises(ValueError):
+                solve(self.view, opts)
+
+    def test_reordering_does_not_mutate_or_change_selection(self):
+        original = copy.deepcopy(self.view)
+        out = solve(self.view, settings())
+        self.assertEqual(original, self.view)
+        original['rows'].reverse()
+        self.assertEqual(out, solve(original,settings()))
+
+def contracts(prices):
+    # Entirely independent metered accounts with identical work and varying prices.
+    d = demo()
+    rows, terms = [], {}
+    template = d['terms']['triage']
+    for i,factor in enumerate(prices):
+        key = f'r{i:03}'
+        rows.append(dict(d['evidence']['rows'][0], id=key, account=key, amount=str(1200*factor)))
+        terms[key] = dict(template, price=10_000*factor)
+    d['evidence'].update(rows=rows, statement=str(1200*sum(prices)))
+    d['terms'] = terms
+    return book(d,'2025-07-01')
+
+
+class Scale(unittest.TestCase):
+    def test_count_equivalent_contracts_without_losing_distinct_ids(self):
+        v = contracts([1]*60)
+        c = settings(budget=v['amount']-3*492_000_000,ceiling=400_000_000)
+        result = solve(v,c)
+        self.assertTrue(result['complete'])
+        self.assertEqual(result['combinations'],str(2**60))
+        self.assertEqual(result['fits'],comb(60,3)+comb(60,4))
+        fewest = result['plans']['fewest']
+        self.assertEqual(list(actions(fewest)), ['r000','r001','r002'])
+        self.assertEqual(result['plans']['alternative']['net'],4*492_000_000)
+        self.assertEqual(result['plans']['downside']['worstHeadroom'],-100_000_000)
+        v['rows'].reverse()
+        self.assertEqual(solve(v,c), result)
+
+    def test_limit_is_not_a_proof_of_infeasibility(self):
+        v = contracts(range(1,30))
+        result = solve(v,settings())
+        self.assertEqual(result['status'],'limited')
+        self.assertFalse(result['complete'])
+        self.assertIsNone(result['fits'])
+        self.assertFalse(any(result['plans'].values()))
+
+
+class GeneratedOracle(unittest.TestCase):
+    def test_random_baskets_and_shocks_with_independent_flat_rate_settlement(self):
+        # New accounts derived from a different call mix. Fees, rate, adoption and
+        # fallback count are re-evaluated here, without the production price function.
+        rng = random.Random(71628)
+        for case in range(36):
+            d = demo()
+            source = d['evidence']['rows'][1]
+            t = d['terms']['extract']
+            rows, terms, choices = [], {}, []
+            excluded = []
+            for i in range(rng.randint(2,5)):
+                key = f'unit-{i}'
+                rate = rng.choice((1,2,3))
+                rows.append(dict(source, id=key, account=key, amount=str(720*rate)))
+                clean_fee, route_fee = rng.randrange(180), rng.randrange(180)
+                terms[key] = dict(t, price=10000*rate, cleanFee=clean_fee*10**6,
+                                  routeFee=route_fee*10**6)
+                if rng.random() < 0.15:
+                    excluded.append(key)
+                    continue
+
+                options = []
+                for clean, route in product((0,1),repeat=2):
+                    fee = clean_fee*clean + route_fee*route
+                    def improvement(percent=100, fallback=5, multiplier=1):
+                        removed = 1500*clean*percent//100
+                        moved = (3000-500*clean)*route*percent//100
+                        retry = (moved*fallback + 99)//100
+                        return ((12*removed+8*moved-12*retry)*rate - 100*multiplier*fee)*10000
+                    if not (clean or route) or improvement()>0:
+                        options.append((int(bool(clean or route)), fee*10**6, improvement(),
+                                        improvement(75), improvement(Fraction(280,3)), improvement(fallback=15),
+                                        improvement(multiplier=2)))
+                choices.append(options)
+            d['evidence'].update(rows=rows,statement=str(sum(int(r['amount']) for r in rows)))
+            d['terms']=terms
+            view=book(d,'2025-07-01')
+            gap=rng.randrange(-100,900)*10**6
+            cap=rng.randrange(0,450)*10**6
+            c=settings(budget=view['amount']-gap,ceiling=cap,exclude=excluded)
+            all_plans=[tuple(map(sum,zip(*b))) if b else (0,)*7 for b in product(*choices)]
+            allowed=[p for p in all_plans if p[1]<=cap]
+            fits=[p for p in allowed if p[2]>=gap]
+            def more(p):
+                return -p[2],p[0],p[1]
+            def less(p):
+                return p[0],p[1],-p[2]
+            def risk(p):
+                return (max(0,gap-min(p[2:])),*less(p))
+            result=solve(view,c)
+            with self.subTest(case=case):
+                self.assertEqual(result['combinations'],len(all_plans))
+                self.assertEqual(result['feasible'],len(allowed))
+                self.assertEqual(result['fits'],len(fits))
+                for key,rank,group in [('fewest',less if fits else more,fits or allowed),
+                                       ('largest',more,allowed),('downside',risk,allowed)]:
+                    p=result['plans'][key]
+                    vector=(len(p['items']),p['fee'],p['net'],*p['stress'].values())
+                    self.assertIn(vector,allowed)
+                    self.assertEqual(rank(vector),min(map(rank,group)))
