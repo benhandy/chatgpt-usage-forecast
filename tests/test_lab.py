@@ -146,3 +146,23 @@ class Actuals(unittest.TestCase):
         self.assertEqual(b['path'][-1],b['cost'])
         self.assertEqual(a['outcomes'],b['outcomes'])
         self.assertEqual(settle(w,0,DEFAULT,'both',29,7)['fee'],0)
+
+from lab.scoring import score, confusion, errors
+
+
+class Scores(unittest.TestCase):
+    def test_known_scores(self):
+        r=errors([(110,100),(80,100),(10,0)])
+        self.assertEqual((r['bias'],r['mae'],r['wape']),(0,40/3,0.2))
+        q=confusion(3,1,4,2)
+        self.assertEqual((q['precision'],q['recall'],q['fpr']),(0.75,0.6,0.2))
+        self.assertIsNone(confusion(0,0,0,0)['precision'])
+        self.assertIsNone(errors([(1,0)])['wape'])
+
+    def test_uncovered_and_prebreach(self):
+        w=generate(9,0,5,[])
+        actual,stats,_=score(w,0,DEFAULT)
+        m=stats['Recent']
+        self.assertEqual(sum(m[k] for k in ('tp','fp','tn','fn')), (actual['crossing'] or 31)-7)
+        _,stats,_=score(w,0,dict(DEFAULT,lag=1))
+        self.assertEqual(stats['Recent']['episode'],'uncovered')
