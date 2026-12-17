@@ -59,7 +59,7 @@ function step(now) {
 
 function describe() {
   control.setAttribute("aria-pressed", String(!!mode));
-  cue.textContent =
+  const label =
     mode === "keys"
       ? "Arrow keys to move · Esc to hide"
       : mode === "tap"
@@ -67,6 +67,8 @@ function describe() {
         : touch.matches && mode !== "hover" && mode !== "mouse"
           ? "Tap to find our logo"
           : "Hover to find our logo";
+  // Recreating the same text node can stall the first frame of a hover.
+  if (cue.textContent !== label) cue.textContent = label;
 }
 
 function show(next, point = home) {

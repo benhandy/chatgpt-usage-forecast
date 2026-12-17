@@ -78,9 +78,11 @@ async function motion(browser) {
   await p.locator("#explore").waitFor();
   const opacity = () => p.locator("#art .emblem").evaluate(mark => +getComputedStyle(mark).opacity);
   assert.equal(await opacity(), 0);
+  const hint = await p.locator(".cue").evaluateHandle(el => el.firstChild);
   await p.hover("#explore");
   await p.clock.runFor(1200);
   assert.equal(await opacity(), 1);
+  assert(await hint.evaluate(node => node.isConnected), "Hover replaced an unchanged text node");
   const settled = await p.evaluate(() => framesDrawn);
   assert(settled > 0);
   await p.clock.runFor(500);
