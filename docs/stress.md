@@ -76,3 +76,7 @@ At each matched horizon, signed bias is average forecast minus realized no-actio
 ## Browser verification
 
 The runtime needs only Python. The optional browser suites require locally installed Playwright and Chromium. Set CHROMIUM to the executable, SHOTS to an existing screenshot directory and DEMO_PORT to the local demo port. Use a disposable archive for browser checks, since replay actions write local state. Run node tests/stress.cjs after the full batch. Set AXE to a local axe.min.js for automated accessibility checks and PDF_PYTHON to a Python interpreter with pypdf for print verification. The browser checks do not substitute for assistive-technology review or user testing.
+
+### Replay compatibility
+
+New decisions store the committed result and a version bound to pricing, simulation and replay sources. Reopening the original choice reads that receipt. A changed delay creates a separate calculation. Older unversioned records remain intact and require the release that produced them. Never delete or overwrite an old database to make a new version open it.

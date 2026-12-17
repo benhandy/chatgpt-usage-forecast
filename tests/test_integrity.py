@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 import unittest
 from argparse import Namespace
 from pathlib import Path
@@ -22,7 +23,7 @@ class Integrity(unittest.TestCase):
         second = dashboard.load(args, True)
 
         def slow():
-            with sqlite3.connect(self.path, timeout=0) as check:
+            with closing(sqlite3.connect(self.path, timeout=0)) as check:
                 check.execute('BEGIN IMMEDIATE')
             sync(self.path, lambda: second, lambda w, db: 'newer')
             return first
@@ -32,3 +33,20 @@ class Integrity(unittest.TestCase):
         with transaction(self.path) as db:
             self.assertEqual(get(db, 'snapshot')['values'], list(map(str, second.values)))
             self.assertIsNone(get(db, 'status')['error'])
+
+    def test_old_blind_cases_explicitly_refuse_reconstruction(self):
+        token = 'a' * 32
+        with transaction(self.path) as db:
+            put(db, token, dict(seed=2, company=0, month=1, cutoff=8, engine='hold'))
+        with self.assertRaisesRegex(ValueError, 'version'):
+            blind.access(self.path, dict(token=token, op='reopen'))
+
+    def test_reopen_uses_frozen_receipt(self):
+        draw = blind.begin(self.path)
+        req = dict(token=draw['token'], op='commit', choice='hold', delay=0)
+        receipt = blind.access(self.path, req)
+        with patch.object(blind, 'reveal', side_effect=AssertionError('recalculated')):
+            self.assertEqual(receipt, blind.access(self.path, dict(req, op='reopen')))
+        with patch.object(blind, 'version', return_value='changed'):
+            with self.assertRaisesRegex(ValueError, 'version'):
+                blind.access(self.path, dict(req, op='reopen', delay=2))
