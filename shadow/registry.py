@@ -127,7 +127,7 @@ def consume(db, key, spec, version, stamp, schema):
     return row[3]
 
 
-def activate(db, spec, version, stamp, until, key=None):
+def activate(db, spec, version, stamp, until, key=None, *, portfolio=None):
     """Append a replay in the caller's write transaction."""
     scope = spec['scope']
     current, previous, status, _ = latest(db, scope)
@@ -137,6 +137,8 @@ def activate(db, spec, version, stamp, until, key=None):
     receipt = dict(schema=FORMAT, mode='shadow', spec=spec, version=version+1, at=stamp,
                    ruleUntil=until, replay=replay(spec),
                    previous=previous['version'] if prior_status == 'paused' else None)
+    if portfolio is not None:
+        receipt['portfolio'] = portfolio
     receipt['digest'] = digest(receipt)
     record(db, scope, version+1, stamp, 'approve', receipt, 'active', key)
     return receipt
@@ -160,6 +162,9 @@ def transition(db, scope, version, operation, evidence, stamp):
     else:
         check(operation == 'rollback', 'Unsupported rule action.')
         prior = receipt['previous']
+        # Portfolio rollback must not enable a rule that was paused before
+        # approval, even if an owner rolls back just one member individually.
+        restore = 'paused' if 'portfolio' in receipt else 'active'
         receipt = None
         if prior:
             row = db.execute('SELECT receipt FROM shadow_events WHERE scope=? AND version=?',
@@ -167,5 +172,5 @@ def transition(db, scope, version, operation, evidence, stamp):
             candidate = decode(row[0], scope, 'active')
             if effective(candidate, 'active', stamp, evidence) == 'active':
                 receipt = candidate
-        status = 'active' if receipt else 'none'
+        status = restore if receipt else 'none'
     record(db, scope, current+1, stamp, operation, receipt, status)

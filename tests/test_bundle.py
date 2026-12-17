@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from opportunities import service
 from opportunities.fixtures import demo
@@ -28,7 +29,8 @@ class Bundle(unittest.TestCase):
                       now=now, pricing=pricing)
 
     def single(self, op, item='extract', **kw):
-        return service.dispatch(self.path, dict(op=op, id=item, **kw), self.view)
+        with patch('shadow.registry.clock', return_value=100):
+            return service.dispatch(self.path, dict(op=op, id=item, **kw), self.view)
 
     def test_exact_replay_and_frozen_receipts(self):
         self.assertEqual(self.view['rows'][1]['pick']['action'], 'both')
@@ -96,3 +98,83 @@ class Bundle(unittest.TestCase):
         self.assertEqual(self.call('state')['status'], 'stale')
         with self.assertRaises(ValueError):
             self.call('approve', token=quote['token'])
+
+    def test_drop_member_on_failure_and_keep_quote_for_retry(self):
+        from shadow import registry
+
+        real = registry.activate
+        token = self.call('preview')['token']
+
+        def fail(db, spec, *args, **kwargs):
+            if spec['action'] == 'clean':
+                raise ValueError('member failure')
+            return real(db, spec, *args, **kwargs)
+
+        with patch.object(registry, 'activate', side_effect=fail):
+            with self.assertRaisesRegex(ValueError, 'member failure'):
+                self.call('approve', token=token)
+        self.assertEqual(self.single('state', 'triage')['version'], 0)
+        self.assertEqual(self.call('state')['version'], 0)
+        self.assertEqual(self.call('approve', token=token)['status'], 'active')
+
+    def test_retry_concurrency_and_old_quote(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        quote = self.call('preview')
+        other = self.call('preview')
+        with ThreadPoolExecutor(6) as workers:
+            results = list(workers.map(lambda _: self.call('approve', token=quote['token']), range(10)))
+        self.assertTrue(all(item == results[0] for item in results))
+        self.assertEqual(len(results[0]['history']), 1)
+        self.assertEqual(self.single('state')['version'], 1)
+        with self.assertRaises(ValueError):
+            self.call('approve', token=other['token'])
+        self.call('rollback', version=1)
+        with self.assertRaises(ValueError):
+            self.call('approve', token=other['token'])
+
+    def test_later_individual_edit_refuses_group_rollback(self):
+        token = self.call('preview')['token']
+        approved = self.call('approve', token=token)
+        self.single('pause', version=1)
+        state = self.call('state')
+        self.assertEqual(state['status'], 'changed')
+        self.assertFalse(state['canRollback'])
+        self.assertEqual(state['receipt'], approved['receipt'])
+        for op in ('pause', 'rollback'):
+            with self.assertRaises(ValueError):
+                self.call(op, version=1)
+        self.assertEqual(self.single('state', 'triage')['version'], 1)
+        self.assertEqual(self.single('state')['version'], 2)
+
+    def test_individual_rules_invalidate_batch_even_after_rollback(self):
+        token = self.call('preview')['token']
+        q = self.single('preview')
+        self.single('approve', token=q['token'])
+        self.assertEqual(self.call('state')['conflicts'], ['extract'])
+        with self.assertRaises(ValueError):
+            self.call('preview')
+        self.single('rollback', version=1)
+        self.assertEqual(self.call('state')['conflicts'], [])
+        with self.assertRaises(ValueError):
+            self.call('approve', token=token)
+
+    def test_group_rejects_changed_or_corrupt_receipt(self):
+        from operations import transaction
+        q = self.call('preview')
+        self.call('approve', token=q['token'])
+        with transaction(self.path) as db:
+            db.execute("UPDATE shadow_events SET receipt=replace(receipt, 'fewest', 'downside')")
+        with self.assertRaisesRegex(ValueError, 'integrity'):
+            self.call('state')
+
+    def test_roll_back_preserves_preexisting_pause(self):
+        q = self.single('preview')
+        prior = self.single('approve', token=q['token'])['receipt']
+        self.single('pause', version=1)
+        portfolio = self.call('preview')
+        self.call('approve', token=portfolio['token'])
+        self.call('rollback', version=1)
+        restored = self.single('state')
+        self.assertEqual(restored['receipt'], prior)
+        self.assertEqual(restored['status'], 'paused')
