@@ -14,7 +14,18 @@ import {
 } from "./common.js";
 import { timeline } from "./timeline.js";
 import { editor, evidence } from "./evidence.js";
-const readPins = () => JSON.parse(localStorage.getItem("stressPins") || "[]");
+function readPins() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("stressPins") || "[]");
+    return Array.isArray(raw)
+      ? raw
+          .filter((x) => x?.request && typeof x.blind === "boolean")
+          .slice(0, 8)
+      : [];
+  } catch {
+    return [];
+  }
+}
 const pathCost = (r, key) => r.paths[key].horizon;
 export function display(r, request, annual) {
   const blind = !!r.token;

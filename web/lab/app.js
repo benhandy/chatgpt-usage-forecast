@@ -67,5 +67,15 @@ async function render() {
     window.scrollTo(0, 0);
   }
 }
-window.onhashchange = render;
-render();
+function navigate() {
+  const pending = render();
+  const generation = serial;
+  pending.catch((e) => {
+    if (generation !== serial) return;
+    $("main").innerHTML =
+      '<h1>Unable to open this report.</h1><a href="#year">Return to the demo year →</a>';
+    error(e);
+  });
+}
+window.onhashchange = navigate;
+navigate();
