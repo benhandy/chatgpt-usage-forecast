@@ -297,3 +297,22 @@ class Storage(unittest.TestCase):
             next(Path(folder).glob('*.json')).write_text('corrupt')
             annual(1,Path(folder))
             self.assertEqual(compute.call_count,2)
+
+from lab.blind import begin, access
+
+
+class Blind(unittest.TestCase):
+    def test_freeze(self):
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'db'
+            case=begin(path)
+            self.assertFalse({'truth','pick','seed','engine','events'} & case.keys())
+            read_req=dict(token=case['token'],op='reopen')
+            with self.assertRaises(ValueError):
+                access(path,read_req)
+            choose=dict(read_req,op='commit',choice='hold',delay=3)
+            shown=access(path,choose)
+            self.assertEqual(shown,access(path,read_req))
+            with self.assertRaises(ValueError):
+                access(path,choose)
+            self.assertNotEqual(case['token'],begin(path)['token'])
