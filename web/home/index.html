@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>yawn.spend · AI Spend Intelligence</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="preload" as="font" href="/inter.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/home/home.css">
+  <script defer src="/home/fold.js"></script>
+</head>
+<body>
+  <a href="#intro" class="skip">Skip to content</a>
+  <header>
+    <a class="brand" href="/home"><img src="/mark.svg" width="29" height="28" alt="">yawn.spend</a>
+    <nav aria-label="Main">
+      <a href="/home" aria-current="page">Home</a>
+      <a href="/workspace">Workspace <span aria-hidden="true">→</span></a>
+    </nav>
+  </header>
+  <main>
+    <section id="intro" aria-labelledby="promise">
+      <div class="copy">
+        <p class="label">AI Spend Intelligence</p>
+        <h1 id="promise">What’s driving<br>your AI bill?</h1>
+        <p>Upload a file to find your biggest charges. Or enter a total to check it against your budget.</p>
+        <div class="actions">
+          <a class="primary" href="/workspace">Start an analysis <span aria-hidden="true">→</span></a>
+          <a href="#example">See an example <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+      <button id="art" type="button" disabled aria-label="Unfold the ink drawing" aria-pressed="false">
+        <img src="/home/fold.svg" alt="An engraved sheet of fine ink lines folds back over itself.">
+        <canvas aria-hidden="true" hidden></canvas>
+        <span class="cue" aria-hidden="true">Unfold</span>
+      </button>
+    </section>
+    <section id="example" tabindex="-1" aria-labelledby="question">
+      <div><p class="label">Fictional example</p><h2 id="question">Why pay more<br>to use less?</h2></div>
+      <div>
+        <p>Switching models would use less of the monthly allowance. Both models already fit, so the bill stays the same. Setup costs extra.</p>
+        <a class="primary" href="/demo#allowance">Try the example <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <a class="brand" href="/home"><img src="/mark.svg" width="22" height="21" alt="">yawn.spend</a>
+    <nav aria-label="Resources">
+      <a href="https://github.com/benhandy/chatgpt-usage-forecast/blob/main/docs/workspace.md" rel="noreferrer">Guide ↗</a>
+      <a href="https://github.com/benhandy/chatgpt-usage-forecast" rel="noreferrer">GitHub ↗</a>
+    </nav>
+  </footer>
+</body>
+</html>

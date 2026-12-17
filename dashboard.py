@@ -36,6 +36,10 @@ for module in ("app", "ui", "chart", "portfolio", "overview", "owners", "plans",
 LAB = {"/lab": ("lab/index.html", "text/html"), "/lab/main.css": ("lab/main.css", "text/css")}
 for module in ("app", "common", "year", "study", "timeline", "case", "blind", "evidence"):
     LAB[f"/lab/{module}.js"] = (f"lab/{module}.js", "text/javascript")
+LAB["/home"] = ("home/index.html", "text/html")
+LAB["/home/home.css"] = ("home/home.css", "text/css")
+LAB["/home/fold.js"] = ("home/fold.js", "text/javascript")
+LAB["/home/fold.svg"] = ("home/fold.svg", "image/svg+xml")
 for route in ("/workspace", "/inbox", "/demo"):
     LAB[route] = ("inbox/index.html", "text/html")
 for module in ("app", "common", "views", "policy", "risk", "plan", "compare", "bill", "report", "importer", "guide", "rollout"):
@@ -314,8 +318,10 @@ def main():
             server.args = args
             server.db_path = state_path(args)
             server.host = f"127.0.0.1:{server.server_port}"
-            server.refresh()
-            start = "inbox" if args.demo else ""
+            # The legacy forecast initializes on its first read. Home needs no ledger.
+            if not args.demo or args.every:
+                server.refresh()
+            start = ("inbox" if args.opportunities else "home") if args.demo else ""
             print(f"Open http://{server.host}/{start} • Ctrl+C to stop", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

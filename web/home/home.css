@@ -1,0 +1,72 @@
+@font-face {
+  font-family: Inter;
+  src: url(/inter.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+* { box-sizing: border-box }
+:root { color: #161616; background: #f7f6f2; font: 15px/1.5 Inter, sans-serif; letter-spacing: -.022em }
+body { width: min(89%, 1420px); margin: auto }
+button, a { font: inherit; color: inherit; letter-spacing: inherit }
+a { text-decoration: none; font-weight: 520; padding-block: 12px }
+a:hover:not(.brand, .primary) { text-decoration: underline; text-underline-offset: 5px }
+:focus-visible { outline: 2px solid; outline-offset: 5px }
+.skip { position: absolute; top: -100px }
+.skip:focus { top: 0; background: #f7f6f2 }
+header, nav, .brand, .actions, footer { display: flex; align-items: center; gap: 28px }
+header, footer { justify-content: space-between; min-height: 94px }
+.brand { font-size: 24px; font-weight: 720; letter-spacing: -.065em; gap: 10px }
+nav, .actions, .primary { font-size: 14px }
+[aria-current] { color: #686864 }
+section { display: grid; grid-template-columns: 45% 55%; align-items: center }
+#intro { min-height: calc(100svh - 94px); padding: 24px 0 calc(8svh + 32px) }
+h1, h2 { font-size: clamp(48px, 5.1vw, 80px); letter-spacing: -.065em; font-weight: 535; line-height: 1.015; margin: 24px 0 }
+p { font-size: clamp(16px, 1.35vw, 21px); line-height: 1.48; color: #53534f; max-width: 21em; margin: 24px 0 34px }
+.label { font-size: 13px; letter-spacing: .015em; font-weight: 520; margin: 0 }
+.actions { gap: 25px; flex-wrap: wrap }
+.primary { display: inline-flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 19px; background: #161616; color: #fff; border-radius: 6px }
+.primary:hover { background: #393936 }
+.primary:focus-visible { outline-color: #161616 }
+#art { display: block; position: relative; background: none; border: 0; padding: 0; width: 100%; aspect-ratio: 610/520 }
+#art:not(:disabled) { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+#art :is(canvas,img) { position: absolute; inset: 0; width: 100%; height: 100% }
+.cue { position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 480; color: #63635f; letter-spacing: 0 }
+.cue::before { content: '↕'; margin-right: 6px }
+#art:disabled .cue { display: none }
+#example, footer { border-top: 1px solid #d7d6d0 }
+#example { padding-block: clamp(80px, 12vw, 175px); outline: 0 }
+#example h2 { font-size: clamp(37px, 4vw, 62px); margin-bottom: 0 }
+#example > div + div { padding-left: 10% }
+#example p:not(.label) { margin: 0 0 24px; max-width: 24em }
+footer .brand { font-size: 18px; gap: 7px }
+@media(max-width: 970px) {
+  section { grid-template-columns: 49% 51% }
+  .actions { gap: 12px 17px }
+  .primary { padding: 13px 15px; gap: 12px }
+}
+@media(max-width: 780px) {
+  header { min-height: 72px }
+  .brand { font-size: 21px; gap: 7px }
+  .brand img { width: 24px }
+  nav { gap: 17px }
+  #intro, #example { display: flex; align-items: stretch; justify-content: center; flex-direction: column; gap: 26px }
+  #intro { min-height: calc(100svh - 72px); padding-block: 36px 58px }
+  h1 { margin: 18px 0; font-size: clamp(39px, 11.65vw, 64px) }
+  p { margin: 18px 0 23px }
+  #art { width: min(100%, 470px); align-self: center }
+  #example > div + div { padding-left: 0 }
+}
+@media(max-width: 480px) {
+  nav [aria-current] { display: none }
+  footer .brand { font-size: 17px }
+  footer nav, .actions, .primary { font-size: 13px }
+}
+@media(max-width: 361px) {
+  .primary { padding-inline: 12px; gap: 8px }
+  .actions { gap: 10px }
+  footer nav { gap: 10px }
+}
+@media(forced-colors: active) {
+  .primary { border: 1px solid }
+  #art canvas { background: #f7f6f2; forced-color-adjust: none }
+}
