@@ -83,3 +83,28 @@ class Paths(unittest.TestCase):
         baseline = summarize(rows, 'Incumbent')
         self.assertEqual((baseline['fits'],baseline['misses'],baseline['missExposure']), (1,1,1))
         self.assertEqual(summarize(rows,'None')['fixedN'],1)
+
+
+class Registration(unittest.TestCase):
+    def test_holdout_is_disjoint(self):
+        from risk.report import SEEDS
+        from lab.protocol import HELD_OUT, DEVELOPMENT, DEMO
+        self.assertEqual(len(set(SEEDS)),20)
+        self.assertFalse(set(SEEDS).intersection((*HELD_OUT,*DEVELOPMENT, DEMO)))
+
+    def test_coverage_gate_prevents_silence(self):
+        from risk.report import gates
+        p = dict(fixedExposure=100, exposure=100, p95Exposure=10,
+                 fits=100, missExposure=100, harmful=0, uncovered=0, cost=100,
+                 quality=95, lost=0, outcomes=1000)
+        candidate = dict(p, fixedExposure=90, exposure=90, missExposure=0, fits=1)
+        self.assertFalse(all(gates(p, candidate).values()))
+        candidate.update(fits=100)
+        self.assertTrue(all(gates(p, candidate).values()))
+
+    def test_development_only_diagnostic(self):
+        from risk.report import original
+        from risk.study import company_year, summarize
+        old = original([3])
+        now = summarize([r for i in range(6) for r in company_year(3,i)],'Incumbent')
+        self.assertEqual(old,{k: now[k] for k in old})
