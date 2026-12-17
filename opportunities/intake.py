@@ -7,6 +7,7 @@ import re
 import forecast
 from evidence.ingest import SCALE, code, display, money
 from operations import utc
+from . import drivers
 
 MAX_BYTES = 16_000_000
 MAX_ROWS = 100_000
@@ -161,7 +162,7 @@ def mapping(labels, data):
     return chosen
 
 
-def credits(labels, rows, today):
+def credits(labels, rows, today, details):
     samples = []
     for number, row in enumerate(rows, 1):
         day, value = row if labels[0] == 'date' else reversed(row)
@@ -179,11 +180,16 @@ def credits(labels, rows, today):
                       'Check for missing or duplicate dates and enter zero only if verified.') from None
     scaled = sum(values) * SCALE
     require(scaled.denominator == 1, 'Use at most 12 decimal places for daily credits.')
-    return dict(kind='credits', start=start.isoformat(), end=end.isoformat(),
-                count=len(values), days=len(values), total=display(scaled.numerator))
+    result = dict(kind='credits', start=start.isoformat(), end=end.isoformat(),
+                  count=len(values), days=len(values), total=display(scaled.numerator))
+    if details:
+        peak = max(values)
+        result['peak'] = dict(date=(start + forecast.DAY * values.index(peak)).isoformat(),
+                              amount=display((peak * SCALE).numerator), count=values.count(peak))
+    return result
 
 
-def charges(columns, rows, today, budget):
+def charges(columns, rows, today, budget, details):
     indices = [int(columns[field]) for field in FIELDS]
     dates, seen, providers, aliases = set(), set(), {}, {}
     unit = None
@@ -207,6 +213,8 @@ def charges(columns, rows, today, budget):
     first, last = min(dates), max(dates)
     result = summary('charges', first, last, len(seen), len(dates),
                      unit, sum(providers.values()), budget, providers)
+    if details:
+        drivers.enrich(result, providers, seen)
     if (last - first).days + 1 > len(dates):
         # Only gaps between supplied dates are knowable. Bound the response
         # without enumerating every day in a potentially very long period.
@@ -237,8 +245,9 @@ def analyze(data):
             return comparison(total, budget)
         if data.get('kind') == 'manual':
             return manual(data, today, budget)
+        details = data.get('details', False)
         require(data.get('kind') == 'csv' and {'kind', 'raw'} <= data.keys()
-                <= {'kind', 'raw', 'budget', 'mapping'}, FORMAT)
+                <= {'kind', 'raw', 'budget', 'mapping', 'details'} and type(details) is bool, FORMAT)
         reader = csv.reader(lines(data['raw']), strict=True)
         fields = next(reader, [])
         require(reader.line_num == 1 and fields, ROWS)
@@ -247,12 +256,12 @@ def analyze(data):
         if sorted(labels) == ['credits', 'date']:
             require(budget is None and 'mapping' not in data,
                     'Daily credits use only date and credits. Remove the budget and column mapping.')
-            return credits(labels, rows, today)
+            return credits(labels, rows, today, details)
         columns = mapping(labels, data)
         if 'columns' in columns:
             require(sum(1 for row in rows) > 0, ROWS)
             return columns
-        return charges(columns, rows, today, budget)
+        return charges(columns, rows, today, budget, details)
     except Invalid as error:
         return {'hint': str(error)}
     except UnicodeError:
