@@ -179,6 +179,11 @@ async function fallback(browser) {
     assert.match(await p.innerText("dialog"), /Fictional example/i);
     assert.match(await p.innerText("dialog"), /allowance/i);
     await p.click("#billBack");
+    await p.click("#includedCost");
+    await p.click("#seeTerms");
+    await p.getByText("How the switch uses 373,000 units").click();
+    assert.match(await p.innerText("dialog"), /2,750 extra calls.*5% of switched calls/);
+    await p.keyboard.press("Escape");
     assert.match(await p.innerText("body"), /Harbor/i);
     await p.goto(base + "/inbox#usage");
     await p.waitForSelector("#search");

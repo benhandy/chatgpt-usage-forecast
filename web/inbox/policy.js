@@ -38,13 +38,23 @@ function context(r, selected, m, test) {
     ${cohort ? `<br>Planned · ${calls(picked)}<br>At 75% · ${calls(cohort)}<br>${n(r.protected)} protected calls stay unchanged in both cases.` : ""}
     ${separate ? `<br><strong>Best standalone option</strong> · ${line(r.pick)} This comparison ignores your plan limits.` : ""}</p>`;
 }
+function switchUnits(row, route) {
+  const t = row.assumptions;
+  if (!t || !route.routed) return "";
+  const retained = row.requests - route.routed;
+  const total = (BigInt(retained) + BigInt(route.fallbacks)) * BigInt(t.baseUnits)
+    + BigInt(route.routed) * BigInt(t.candidateUnits);
+  return `<details><summary>How the switch uses ${n(total)} units</summary>
+    <p>Keep ${n(retained)} calls at ${n(t.baseUnits)} units and switch ${n(route.routed)} calls to ${n(t.candidateUnits)} units each.</p>
+    <p>Allow for ${n(route.fallbacks)} extra calls to the original model at ${n(t.baseUnits)} units each. The scenario assumes ${n(t.fallbackBps / 100)}% of switched calls fall back, rounded up to whole calls.</p></details>`;
+}
 function proposal(r, m) {
   const p = r.pick;
   if (!p) {
     const lost = r.plans.find(
       (x) => x.action === "route" && x.before === x.after,
     );
-    return `<p class="lede">Keep the current approach.</p><p>${esc(r.reasons.join(" · "))}</p>${lost ? `<p>A model switch would leave the service bill unchanged at ${m(lost.after)}. Setup adds ${m(lost.fee)}. ${r.assumptions?.pool ? `This contract includes ${n(r.assumptions.pool)} units.` : ""} The switch would ${lost.freed >= 0 ? "free" : "require an extra"} ${n(Math.abs(lost.freed))} units.</p>` : ""}<p>${handoff(r)}</p>`;
+    return `<p class="lede">Keep the current approach.</p><p>${esc(r.reasons.join(" · "))}</p>${lost ? `<p>A model switch would leave the service bill unchanged at ${m(lost.after)}. Setup adds ${m(lost.fee)}. ${r.assumptions?.pool ? `This contract includes ${n(r.assumptions.pool)} units.` : ""} The switch would ${lost.freed >= 0 ? "free" : "require an extra"} ${n(Math.abs(lost.freed))} units.</p>${switchUnits(r, lost)}` : ""}<p>${handoff(r)}</p>`;
   }
   return `<p class="lede">${p.skipped ? "Skip " + n(p.skipped) + " calls marked as duplicates. " : ""}${p.routed ? "Route " + n(p.routed) + " calls to " + esc(r.candidate) + "." : ""}</p>
  ${bars(r.amount, p.after + p.fee, m)}
