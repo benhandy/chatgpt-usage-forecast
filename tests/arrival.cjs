@@ -81,6 +81,7 @@ async function motion(browser) {
   assert.equal(await p.locator("#explore").innerText(), "");
   assert.equal(await p.locator("#explore").getAttribute("aria-label"), "Explore the glass case");
   await p.hover("#explore");
+  await p.mouse.move(1215, 398, { steps: 5 });
   await p.clock.runFor(1200);
   assert.equal(await opacity(), 1);
   assert.equal(await p.locator("#explore").innerText(), "", "Hover added instructions");
@@ -165,7 +166,7 @@ async function fallback(browser) {
       assert.equal(await page.locator("form, input, table, [role=toolbar]").count(), 0);
       assert.deepEqual(await page.evaluate(() => exposures), []);
       for (const request of requests.splice(0))
-        assert.match(request, /^GET \/(home|mark\.svg|inter\.woff2|home\/(home\.css|(geometry|vitrine)\.js|(interior|glass)\.webp))$/);
+        assert.match(request, /^GET \/(home|mark\.svg|inter\.woff2|home\/(home\.css|(geometry|trail|vitrine)\.js|(interior|glass)\.webp))$/);
     };
     const empty = async () => {
       await p.waitForSelector("#manual");

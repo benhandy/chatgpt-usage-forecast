@@ -62,18 +62,26 @@ async function projection(page) {
 }
 
 async function crossPosts(page, browser) {
-  const art = page.locator("#art"),
-    emblem = page.locator(mark);
-  const box = await art.boundingBox();
+  const plate = page.locator(".glass");
+  const emblem = page.locator(mark);
+  const box = await plate.boundingBox();
   const move = (x, y = 230) => page.mouse.move(box.x + (x * box.width) / 610, box.y + (y * box.height) / 520);
   assert.equal(await emblem.getAttribute("src"), "/mark.svg");
   assert.equal(await emblem.count(), 1);
-  const still = await art.screenshot();
-  // Decode real screenshots outside Home, without altering the product CSP.
+  const still = await page.screenshot({ clip: box });
   const inspector = await browser.newPage();
-  for (const [l, r] of supports.slice(1, -1)) {
-    await move((l + r) / 2);
-    const active = await art.screenshot();
+  // At a known timestamp put the second echo inside each post. Inspect
+  // real screenshot pixels, excluding the head which must remain in front.
+  for (const [l, r] of supports) {
+    await page.mouse.move(8, 8);
+    await page.clock.runFor(600);
+    await move(Math.max(1, l - 72));
+    const center = (l + r) / 2;
+    await move(center + (53 * 610) / box.width);
+    await page.clock.runFor(32);
+    const echo = await page.locator(".echo").nth(1).boundingBox();
+    assert(Math.abs(echo.x + echo.width / 2 - box.x - center * box.width / 610) < 1);
+    const active = await page.screenshot({ clip: box });
     const diff = await inspector.evaluate(
       async ([before, after, left, right]) => {
         async function read(raw) {
@@ -91,11 +99,11 @@ async function crossPosts(page, browser) {
           b = await read(after);
         const counts = [0, 0, 0];
         for (let i = 0; i < a.data.length; i += 4) {
-          if (a.data[i] - b.data[i] < 90) continue;
+          if (a.data[i] - b.data[i] < 48) continue;
           const x = (((i / 4) % a.width) * 610) / a.width;
           if (x < left - 2) counts[0]++;
           if (x > left + 2 && x < right - 2) counts[1]++;
-          if (x > right + 2) counts[2]++;
+          if (x > right + 2 && x < right + 24) counts[2]++;
         }
         return counts;
       },
@@ -104,43 +112,51 @@ async function crossPosts(page, browser) {
     assert(diff[0] > 12 && diff[1] === 0 && diff[2] > 12, "Bad occlusion at " + l + " with counts " + diff);
   }
   await inspector.close();
+  for (const [x, y] of [[240, 25], [605, 210], [233, 480], [300, 222], [10, 230]]) {
+    await move(x, y);
+    const head = await emblem.boundingBox();
+    assert(Math.abs(head.x + head.width / 2 - box.x - (x * box.width) / 610) < 0.5);
+    assert(Math.abs(head.y + head.height / 2 - box.y - (y * box.height) / 520) < 0.5);
+    assert.equal(head.width, 24);
+    assert.equal(await page.locator(reveal).evaluate(el => getComputedStyle(el).cursor), "none");
+  }
+  const mode = () => page.getAttribute("#art", "data-mode");
+  const empty = () => page.locator(".echo").evaluateAll(els => els.every(el => +getComputedStyle(el).opacity === 0));
+  await page.keyboard.press("Escape");
   await move(225);
-  await page.mouse.down();
-  await page.mouse.up();
-  await move(226);
-  assert.equal(await page.getAttribute(reveal, "aria-pressed"), "false");
-  await move(590);
-  await move(421);
-  const front = await emblem.boundingBox();
-  await move(572);
-  const end = await emblem.boundingBox();
-  assert(end.width < front.width);
-  assert(Math.abs(end.width / end.height - 32 / 30) < 0.002);
-  await page.keyboard.press("Escape");
-  await move(571);
-  assert.equal(await emblem.evaluate((el) => el.style.opacity), "0");
-  await move(590);
-  await move(401);
-  assert.equal(await emblem.evaluate((el) => el.style.opacity), "1");
-  await page.mouse.wheel(0, 235);
-  await page.waitForFunction(
-    () => scrollY > 180 && document.querySelector("#explore").getAttribute("aria-pressed") === "false",
-    null,
-    { timeout: 3000 },
-  );
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.mouse.move(8, 8);
-  await page.locator(reveal).press("Space");
-  await page.keyboard.press("Escape");
-  await move(223);
-  assert.equal(
-    await page.getAttribute(reveal, "aria-pressed"),
-    "true",
-    "Mouse re-entry after keyboard dismissal",
-  );
+  assert.equal(await mode(), null);
+  assert(await empty());
+  assert.notEqual(await page.locator(reveal).evaluate(el => getComputedStyle(el).cursor), "none");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  assert.equal(await mode(), "mouse");
+  await move(380);
+  await page.clock.runFor(20);
+  assert(!(await empty()));
+  await page.mouse.move(10, 10);
+  assert.equal(await mode(), null);
+  assert(!(await empty()), "Tail should fade after leaving");
+  await move(100);
+  await page.clock.runFor(20);
+  assert(await empty(), "Reentry connected two separate sweeps");
+  await page.keyboard.press("Tab");
+  assert.equal(await mode(), null);
+  await move(225);
   await page.setViewportSize(phone);
-  assert((await emblem.boundingBox()).width < front.width);
-  console.log("PASS · actual pixels on both sides of each occluding post, side scale, Escape and resize");
+  await page.clock.runFor(50);
+  assert.equal(await mode(), null);
+  await page.setViewportSize(desktop);
+  await page.clock.runFor(50);
+  await move(225);
+  await page.evaluate(() => window.scrollTo(0, 230));
+  await page.clock.runFor(50);
+  await page.waitForFunction(() => !document.querySelector("#art").dataset.mode, null, { polling: 20, timeout: 2000 });
+  for (const selector of ["h1", ".primary", "#example a", "footer a", "header nav a"]) {
+    const el = page.locator(selector).first();
+    await el.hover();
+    assert.equal(await mode(), null);
+    assert.notEqual(await el.evaluate(node => getComputedStyle(node).cursor), "none");
+  }
+  console.log("PASS · five occluding posts, exact head, paper, native UI, dismissal, reentry, keyboard, scroll and resize");
 }
 
 async function touch(browser) {
@@ -184,9 +200,14 @@ async function touch(browser) {
   assert.equal(await p.locator(reveal).innerText(), "", "Tap added instructions");
   const lifted = await p.locator(mark).boundingBox();
   assert(lifted.y + lifted.height < y, "Mouse compatibility click lost the touch offset");
+  await p.emulateMedia({ reducedMotion: "no-preference" });
+  // Wait for the media change handler before starting another gesture.
+  await p.waitForFunction(() => !document.querySelector("#art").dataset.mode);
   await drag(117, 0);
-  assert((await p.locator(mark).boundingBox()).x > start.x + 60);
-  assert.equal(await p.getAttribute(reveal, "aria-pressed"), "true");
+  assert.equal(await p.getAttribute(reveal, "aria-pressed"), "false");
+  const visible = await p.locator(".echo").evaluateAll(els => els.filter(el => +el.style.opacity > 0).length);
+  assert(visible > 0 && visible <= 6, "Short touch trail");
+  await p.waitForFunction(() => !Array.from(document.querySelectorAll(".echo")).some(el => +el.style.opacity));
   assert.equal(await p.evaluate(() => scrollY), 0);
   await drag(0, -140);
   await p.waitForFunction(() => scrollY > 50);
@@ -197,9 +218,11 @@ async function touch(browser) {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   try {
-    const p = await browser.newPage({ viewport: desktop, reducedMotion: "reduce" });
+    const p = await browser.newPage({ viewport: desktop });
+    await p.clock.install({ time: 10000 });
     await p.goto(url);
     await p.locator(reveal).waitFor();
+    await p.clock.pauseAt(20000);
     await projection(p);
     await crossPosts(p, browser);
     await touch(browser);

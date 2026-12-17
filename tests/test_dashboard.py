@@ -163,7 +163,7 @@ class EndpointTests(unittest.TestCase):
             self.assertNotIn(b'sensitive', reply)
         self.assertTrue(json.loads(self.request('/opportunities', body=dict(op='list', upload='gone'))[1])['expired'])
         for route in ('/home', '/workspace', '/demo', '/home/vitrine.js',
-                      '/home/geometry.js', '/home/glass.webp', '/home/interior.webp', '/charges.csv'):
+                      '/home/geometry.js', '/home/trail.js', '/home/glass.webp', '/home/interior.webp', '/charges.csv'):
             self.assertEqual(200, self.request(route, method='GET')[0])
             server.args.demo = False
             self.assertEqual(404, self.request(route, method='GET')[0])
