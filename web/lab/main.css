@@ -197,3 +197,17 @@ a {
     white-space: normal;
   }
 }
+.eyebrow + h1 {
+  margin-top: 12px;
+}
+#decision {
+  margin-top: 23px;
+  align-items: end;
+}
+#decision label {
+  flex: 1;
+  min-width: 160px;
+}
+#decision button {
+  height: 40px;
+}
