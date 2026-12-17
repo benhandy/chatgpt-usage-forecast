@@ -4,7 +4,7 @@
 
 **What’s driving your AI bill?** Compare provider totals from a spreadsheet or check one invoice against a budget. With contract and quality evidence, test what would change the bill after setup and see where a slower rollout would leave you.
 
-![yawn.spend Home with an interactive folded ink sheet and a link to start an analysis.](docs/home.png)
+[![yawn.spend Home with an engraved glass case and a link to start an analysis.](docs/home.png)](docs/vitrine.md)
 
 Run locally with Python 3.10+ and the standard library.
 
