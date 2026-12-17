@@ -15,11 +15,13 @@ The operator needs to answer three questions. How far off was the bill? What is 
 
 Use [the operator guide](workspace.md) to find the other products and clocks. Demo guidance only navigates or restores choices. It uses the current view model and normal approval controls. A user may leave at any point. There is no user profiling or external text generation.
 
-## Read the budget line
+## Read the interactive bill
 
 [Overview](http://127.0.0.1:8765/inbox) keeps the historical bill fixed. Read the two labeled outcomes before using the comparison. Hover or focus either outcome to inspect it. Select with a tap, click, Enter or Space to keep that view while reading. Escape dismisses temporary inspection. Choose **As planned** to restore the original view. A new plan starts at its own estimate.
 
-The black point marks a repeat bill. The tick marks the planning target after reserve. The scale is symmetric around the target and fixed for this pair of estimates. It can change between plans. Use the labels for exact amounts, especially for nearly coincident points. Both cases can land on the same side or even coincide. Reduced motion makes the change immediate. Print shows both estimates.
+**Play comparison** connects the proposed changes to their combined effect. Skip to the result with the same button, or interrupt with a direct choice. With reduced motion, playback goes straight to the slower estimate. All visible amounts switch as one between two server quotes. Animation never prices work, modifies the plan, sends requests or saves a choice. **Check the math** exposes the contribution of each workflow, fees and stress cases in text. Opening a workflow shows its eligible calls, protection and limitations.
+
+The black marker locates the repeat estimate. The tick marks the planning target after reserve. The scale is symmetric around the target and fixed for this pair of estimates. It can change between plans. Use the labels for exact amounts, especially for nearly coincident points. Both cases can land on the same side or even coincide. Reduced motion makes the change immediate. Print shows both estimates.
 
 For the initial synthetic Harbor plan the explanation gives this arithmetic in USD.
 
@@ -60,7 +62,7 @@ In the CSV, `target_micros` now subtracts `reserve_micros`. Use `planning_budget
 
 Use the original [three-circle mark](../web/mark.svg), local Inter, paper `#F7F6F2` and ink `#161616`. Keep restrained curves, fine dividers, tabular figures and one dominant action per decision. Align money by column. Use [shared primitives](../web/decisions/main.css), [workspace rules](../web/inbox/main.css), [decision layouts](../web/inbox/plan.css) and [invoice and print styles](../web/inbox/invoice.css). Prefer the 16 px inner and 32 px section spacing tokens. Avoid decorative status colors. Keep the numbers next to every chart.
 
-At narrow widths, put the estimate and both rollout verdicts immediately after the proposal heading. Show the affected work before approval. Keep labels on reflowed table rows. Make disclosure available by touch and keyboard. Use links for navigation, buttons for changes, named native dialogs, visible focus and explicit recovery. Announce saved decisions and file validation. Let users close the dialog with Escape. Focus the start of the next result page after pagination. Never hide a quality blocker behind a tooltip.
+At narrow widths, keep the two proposed changes, the estimate, both verdicts and the review action together. Preserve long monetary amounts even when the layout needs more lines. Keep labels on reflowed table rows. Make disclosure available by touch and keyboard. Use links for navigation, buttons for changes, named native dialogs, visible focus and explicit recovery. Announce saved decisions and file validation. Let users close the dialog with Escape. Focus the start of the next result page after pagination. Never hide a quality blocker behind a tooltip.
 
 Loading and failure copy should say which evidence is being checked, what remains available, and how to recover. Reopen an expired file in Data. Use the receipt to return to a different active selection. On a limited search, protect additional workflows before rerunning. Incomparable rows stay outside measured results. Print the same selected plan as the screen, including fees and the follow-up subset. Long or unfamiliar inputs can require more than one page.
 
