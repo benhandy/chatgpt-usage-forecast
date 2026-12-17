@@ -86,3 +86,42 @@ class Allocation(unittest.TestCase):
         self.assertEqual(result['totals']['unallocated'], '0')
         with self.assertRaises(ValueError):
             normalize(document(self.row, mappings=[dict(shares, basis_points={'A': 10001})]))
+
+
+class Revisions(unittest.TestCase):
+    def test_snapshot_integrity_and_conflict(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from evidence.store import latest, publish
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/'evidence.db'
+            first = document()
+            self.assertEqual(publish(path, first), publish(path, first))
+            self.assertIsNone(latest(path, 'another', 'gateway'))
+            with self.assertRaises(ValueError):
+                publish(path, document(dict(amount='1')))
+            for bad in [document(dict(prompt='secret')), document(dict(amount='broken'))]:
+                with self.assertRaises(ValueError):
+                    publish(path, dict(bad, revision=2))
+            self.assertEqual(latest(path, 'w1', 'gateway'), normalize(first))
+            next_view = publish(path, dict(document(dict(amount='2')), revision=2))
+            with self.assertRaises(ValueError):
+                publish(path, first)
+            self.assertEqual(latest(path, 'w1', 'gateway'), next_view)
+            self.assertEqual(latest(path, 'w1', 'gateway', revision=1), normalize(first))
+
+    def test_concurrent_conflict(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from evidence.store import publish
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/'evidence.db'
+            def save(n):
+                try:
+                    publish(path, document(dict(amount=str(n))))
+                    return True
+                except ValueError:
+                    return False
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                self.assertEqual(sum(pool.map(save, [1, 2])), 1)
