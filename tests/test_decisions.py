@@ -40,3 +40,21 @@ class Economics(unittest.TestCase):
             src['days'][-1]['rates'][0] = x
             with self.assertRaisesRegex(ValueError, 'Row 40'):
                 validate(src)
+
+from decisions.quality import run, compare, evaluations
+
+
+class Quality(unittest.TestCase):
+    def test_cheapest_rejected(self):
+        good, bad = evaluations('June')
+        self.assertFalse(good['reasons'])
+        self.assertEqual(len(bad['reasons']), 3)
+        self.assertTrue(evaluations('Quality failure')[0]['reasons'])
+
+    def test_incompatible(self):
+        base = run('Atlas')
+        other = run('Swift')
+        other['cases'].pop('T02')
+        other['evaluator'] = 'changed'
+        result = compare(base, other)
+        self.assertEqual((result['missing'], len(result['reasons'])), (1, 2))
