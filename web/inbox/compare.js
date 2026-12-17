@@ -13,7 +13,7 @@ export const strategyLabel = (c, k = c.strategy) =>
     ? "Closest achievable"
     : names[k];
 export const balance = (x, m) =>
-  x === 0 ? "Exactly on target" : m(Math.abs(x)) + (x < 0 ? " short" : " left");
+  x === 0 ? "Exactly on target" : m(Math.abs(x)) + (x < 0 ? " over target" : " under target");
 export const why = (c, k = c.strategy) =>
   ({
     fewest:

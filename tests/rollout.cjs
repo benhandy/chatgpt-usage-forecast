@@ -116,7 +116,7 @@ const out = process.env.SHOTS;
     // The slower rollout stays pinned while the actual offer and export stay on plan.
     await p.click("#planPreview");
     await p.waitForSelector("#planApprove");
-    assert.match(await p.innerText("dialog"), /\$652 net reduction · \$12 left/);
+    assert.match(await p.innerText("dialog"), /\$652 net reduction · \$12 under target/);
     await p.click("#discard");
     await p.click("#brief");
     await p.emulateMedia({ media: "print" });
@@ -187,8 +187,10 @@ const out = process.env.SHOTS;
       const risk = await phone.slow.boundingBox();
       assert(risk.y + risk.height <= height, "Downside below the viewport");
     }
-    const second = await phone.p.locator('[data-proof="extract"] span span').boundingBox();
+    const second = await phone.p.locator('[data-proof="extract"] .task').boundingBox();
     assert(second.y + second.height <= 844, "Second action below the viewport");
+    const action = await phone.p.locator('#planPreview').boundingBox();
+    assert(action.y + action.height <= 844, "Review below the viewport");
     const height = (await phone.estimate.boundingBox()).height;
     await phone.slow.tap();
     await phone.shown("$7,481", phone.slow);

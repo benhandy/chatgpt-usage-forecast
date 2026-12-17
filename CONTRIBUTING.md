@@ -50,7 +50,7 @@ For a separate local performance run on macOS or Linux use `PYTHONPATH="$PWD" py
 
 ### Review the decision as a user
 
-Start with [design and accessibility](docs/clarity.md). Before submitting a UI change, run the demo without an existing database. Compare the same synthetic decision at phone and desktop widths. Verify the keyboard path, the exact financial figures in exports, and what survives a failed import. Keep screenshots free of names, account identifiers and private paths. Use `tests/rollout.cjs` for the keyboard, pointer, touch, print and no-request comparison checks, `tests/clarity.cjs` for the guided path, `tests/import_feedback.cjs` for import recovery and `tests/portfolio.cjs` for cross-screen arithmetic. Use the [browser benchmark](docs/performance.md) for comparison under load.
+Start with [design and accessibility](docs/clarity.md). Before submitting a UI change, run the demo without an existing database. Compare the same synthetic decision at phone and desktop widths. Verify the keyboard path, the exact financial figures in exports, and what survives a failed import. Keep screenshots free of names, account identifiers and private paths. Use `tests/statement.cjs` for playback, interruption, recovery and layout stability, `tests/rollout.cjs` for the keyboard, pointer, touch, print and no-request comparison checks, `tests/clarity.cjs` for the guided path, `tests/import_feedback.cjs` for import recovery and `tests/portfolio.cjs` for cross-screen arithmetic. Use the [browser benchmark](docs/performance.md) for comparison under load.
 
 ## Submit a change
 

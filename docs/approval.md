@@ -1,6 +1,6 @@
 # Rehearse a plan safely
 
-After choosing a plan, use **Preview simulation**, then **Approve simulation**. Both actions run locally. Approval simulates the selected work on earlier traffic. The displayed bill remains the historical amount. Nothing is sent to providers, owners or production.
+After choosing a plan, open its review, check the selected calls and setup, then choose **Approve simulation**. Even when inspecting 75% rollout, the approval covers the original plan. Both actions run locally. Approval simulates the selected work on earlier traffic. The displayed bill remains the historical amount. Nothing is sent to providers, owners or production.
 
 ## Check the exact choices
 
