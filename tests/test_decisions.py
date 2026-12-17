@@ -246,3 +246,13 @@ class Timing(unittest.TestCase):
         for point in result['calendar']:
             self.assertEqual(point['delta'], (point['day']-25)*24000)
             self.assertEqual(point['gap'], (point['day']-21)*24000)
+
+from decisions.analysis import spikes
+
+
+class Spike(unittest.TestCase):
+    def test_flat_overall_hides_a_cohort_spike(self):
+        alert, = spikes(fixture())
+        self.assertEqual((alert['ref'], alert['delta']), ('2025-06-20/shared', 3000))
+        self.assertEqual(alert['typical'], 4200)
+        self.assertEqual(sum(alert['series']), 7*4200-3000)

@@ -30,6 +30,11 @@ def fixture(case='June', stage=0):
             later = month == 6 and d > 20
             calls = list(MAY if month == 5 else REVIEW if later else JUNE)
             rates = list(RATES)
+            # Two offsetting changes keep daily spend and the seven-day basket constant.
+            if month == 6 and d in (19, 20):
+                sign = 1 if d == 20 else -1
+                calls[5] += sign * 750
+                calls[3] -= sign * 600
             if later:
                 rates[0] = 3
             if case == 'Corrected' and (month, d) == (6, 18):

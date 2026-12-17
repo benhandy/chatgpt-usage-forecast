@@ -53,3 +53,22 @@ def summarize(source):
                       unitChange=pct(spend*old-prior*new, prior*new),
                       unit=round(F(spend*100, new)), oldUnit=round(F(prior*100, old)))
     return result
+
+
+def spikes(source):
+    """Independent daily screen. Require a dollar floor and a relative increase."""
+    from statistics import median
+    history = {}
+    found = []
+    for r in records(source):
+        if '-06-' not in r['date']:
+            continue
+        prior = history.setdefault(r['id'], [])
+        if len(prior) >= 7:
+            typical = int(median(prior[-7:]))
+            delta = r['amount'] - typical
+            if typical and delta >= 2500 and 2*delta >= typical:
+                found.append(dict(ref=r['ref'], workload=r['workload'], typical=typical,
+                                  actual=r['amount'], delta=delta, series=prior[-7:]))
+        prior.append(r['amount'])
+    return found

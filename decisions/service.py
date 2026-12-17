@@ -3,7 +3,7 @@ import hashlib
 import json
 
 from operations import transaction, get, put
-from .analysis import check, integer, summarize, validate
+from .analysis import check, integer, summarize, validate, spikes
 from .fixtures import CASES, fixture
 from .optimizer import search
 from .plans import freeze, review, update
@@ -57,7 +57,7 @@ def handle(path, req):
         editable = valid and not rewind
         if op not in ('read', 'model', 'inspect'):
             check(editable, 'Return to the current complete stage to make changes.')
-        m.update(valid=valid, rewind=rewind)
+        m.update(valid=valid, rewind=rewind, spikes=spikes(src) if valid else [])
         model = None
         if valid and stage < 2:
             model = search(src, m, case, req.get('options', {}))
