@@ -12,8 +12,8 @@ def allocate(source, rule):
     rows = list(records(source))
     result = dict(direct=0, allocated=0, shared=0, unassigned=0, Product=0, Service=0)
     weights = {}
-    if rule:
-        check(rule.keys() == DEFAULT_RULE.keys() and rule['mode'] in ('Measured', 'Fixed')
+    if rule is not None:
+        check(isinstance(rule, dict) and rule.keys() == DEFAULT_RULE.keys() and rule['mode'] in ('Measured', 'Fixed')
               and integer(rule['effective'], 1, 30) and
               all(integer(rule[k], 0, 10000) for k in ('product', 'service')), 'Invalid weights or date.')
     for r in rows:
@@ -50,7 +50,7 @@ DEFAULT_LIMITS = {'Company': 400000, 'Product': 500000, 'Service': None, 'Alex K
 
 
 def limits(source, rules):
-    check(rules.keys() == DEFAULT_LIMITS.keys() and integer(rules['Company'], 1) and
+    check(isinstance(rules, dict) and rules.keys() == DEFAULT_LIMITS.keys() and integer(rules['Company'], 1) and
           all(v is None or integer(v, 1) for v in rules.values()), 'Set a positive company limit and valid overrides.')
     rows = [r for r in records(source) if '-06-' in r['date']]
     results = []

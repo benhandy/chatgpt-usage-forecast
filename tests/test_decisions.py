@@ -187,3 +187,53 @@ class Review(unittest.TestCase):
         self.assertEqual((model['safe'], model['normal'], model['best']['gap']), (20500, 1215000, 15000))
         src = fixture(stage=2)
         self.assertEqual(review(plan, src, summarize(src), 2)['toBaseline'], 225000)
+
+import tempfile
+from pathlib import Path
+from decisions.service import handle
+
+
+class Session(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)/'test.db'
+
+    def call(self, **req):
+        return handle(self.path, req)
+
+    def test_no_future(self):
+        a = self.call()
+        self.assertEqual(len(a['alerts']), 1)
+        self.assertEqual(a, self.call())
+        later = self.call(stage=3)
+        self.assertTrue(later['invoice'])
+        early = self.call()
+        self.assertTrue(early['metrics']['rewind'])
+        self.assertNotIn('2025-06-21', json.dumps(early))
+        self.assertIsNone(early['invoice'])
+        with self.assertRaises(ValueError):
+            self.call(op='save', version=a['version'], **ASSIGN)
+
+    def test_rollback(self):
+        a = self.call()
+        with self.assertRaises(ValueError):
+            self.call(op='allocate', version=a['version'], allocation={})
+        self.assertEqual(a, self.call())
+        b = self.call(op='allocate', version=a['version'], allocation=DEFAULT_RULE)
+        c = self.call(op='undo', version=b['version'])
+        self.assertEqual(a['totals'], c['totals'])
+        self.call(op='restart', version=c['version'])
+        self.assertEqual(self.call()['run'], 2)
+
+    def test_isolated_import(self):
+        s = self.call(op='example')
+        preview = self.call(op='preview', source=s)
+        req = dict(op='import', source=s, token=preview['token'])
+        self.assertEqual(self.call(**req), self.call(**req))
+        s['budget'] += 1
+        with self.assertRaises(ValueError):
+            self.call(**req)
+        self.assertEqual(self.call(case='Imported')['budget'], 1200000)
+        with self.assertRaises(ValueError):
+            self.call(case='Imported', stage=1)
