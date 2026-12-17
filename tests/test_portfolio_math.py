@@ -27,6 +27,7 @@ class Harbor(unittest.TestCase):
         result = solve(self.view, settings())
         self.assertEqual((result['combinations'], result['feasible'], result['fits']), (16, 16, 5))
         self.assertEqual(result['required'], 640_000_000)
+        self.assertEqual(result['bestSlowHeadroom'], -54_280_000)
         self.assertEqual(result['status'], 'fit')
         p = result['plans']['fewest']
         self.assertEqual(actions(p), {'triage':'route', 'extract':'clean'})
@@ -42,6 +43,18 @@ class Harbor(unittest.TestCase):
             self.assertEqual(actions(a), {'triage':'route','digest':'clean','extract':'both'})
             self.assertEqual((a['bill'],a['net'],a['fee']), (7_079_000_000,861_000_000,240_000_000))
             self.assertEqual(a['worstHeadroom'], -54_280_000)
+
+    def test_best_slower_adoption_can_be_outside_displayed_winners(self):
+        data = demo()
+        data['terms']['extract']['cleanFee'] = 109_000_000
+        view = book(data, '2025-07-01')
+        result = solve(view, settings(budget=view['amount']-300_000_000))
+        # Route extraction without duplicate removal. Add triage and digest.
+        self.assertEqual(result['bestSlowHeadroom'], 66_440_000+344_000_000+88_000_000-300_000_000)
+        for plan in result['plans'].values():
+            if plan:
+                self.assertLess(plan['stress']['Slower adoption']-300_000_000,
+                                result['bestSlowHeadroom'])
 
     def test_boundaries(self):
         tight = solve(self.view, settings(ceiling=119_000_000))
@@ -63,6 +76,7 @@ class Harbor(unittest.TestCase):
             data['evidence'].update(edit)
             result = solve(book(data,'2025-07-01'),settings())
             self.assertEqual(result['status'],'unsupported')
+            self.assertIsNone(result['bestSlowHeadroom'])
             self.assertFalse(any(result['plans'].values()))
         excluded = solve(self.view, settings(exclude=['triage','digest','extract']))
         self.assertEqual(excluded['status'], 'infeasible')
@@ -117,6 +131,7 @@ class Scale(unittest.TestCase):
         self.assertEqual(result['status'],'limited')
         self.assertFalse(result['complete'])
         self.assertIsNone(result['fits'])
+        self.assertIsNone(result['bestSlowHeadroom'])
         self.assertFalse(any(result['plans'].values()))
 
 
@@ -175,6 +190,7 @@ class GeneratedOracle(unittest.TestCase):
                 self.assertEqual(result['combinations'],len(all_plans))
                 self.assertEqual(result['feasible'],len(allowed))
                 self.assertEqual(result['fits'],len(fits))
+                self.assertEqual(result['bestSlowHeadroom'],max(p[3] for p in allowed)-gap)
                 for key,rank,group in [('fewest',less if fits else more,fits or allowed),
                                        ('largest',more,allowed),('downside',risk,allowed)]:
                     p=result['plans'][key]

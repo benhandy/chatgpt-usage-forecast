@@ -32,6 +32,10 @@ Only independent, positively priced improvements that pass the [existing evidenc
 
 For example, Harbor has 16 combinations, five central fits. The smallest solution routes triage but **only deduplicates** invoice extraction. Net benefit is $652 after $120 of fees. The modeled $7,288 leaves $12 headroom, yet 75% adoption leaves a $181 shortfall. The next two-record solution nets $737 after $220 setup. Even the best combination at slower adoption misses by $54.28. These scenarios have no calibrated probability. No simulated choice establishes savings.
 
+### Can any plan fit with slower adoption?
+
+For each allowed combination, repeat the calculation with each workflow's planned adoption percentage multiplied by 0.75 and rounded down to a whole percentage point. Subtract the resulting bill, including setup, from the budget after reserve. `bestSlowHeadroom` is the largest of those balances, including the option to change nothing. A negative value proves every allowed combination misses the target in this test. The best result for this single test can come from a different plan than any displayed winner. An incomplete search returns `null`.
+
 ## Completeness and limits
 
 The deterministic search visits assignment histograms. Two records can share a histogram only when the same ordered set of choices yields identical setup, net and four stressed net amounts. Each histogram receives its exact multinomial weight. Within each group, assignment uses ascending stable IDs and action keys. Groups are traversed by increasing histogram count, then first record ID. Ranking ties retain the first occurrence. All verdicts and reconstructed actions use the original row evidence.

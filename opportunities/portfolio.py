@@ -96,7 +96,8 @@ def solve(view, constraints):
     ceiling = constraints['ceiling']
     plans = dict(fewest=None, largest=None, downside=None, alternative=None)
     result = dict(version=VERSION, limit=LIMIT, required=max(0,gap), plans=plans,
-                  complete=False, combinations=None, feasible=None, fits=None)
+                  complete=False, combinations=None, feasible=None, fits=None,
+                  bestSlowHeadroom=None)
     if view['currency'] != 'USD' or not any(r['plans'] for r in rows):
         return dict(result, status='unsupported')
 
@@ -124,11 +125,12 @@ def solve(view, constraints):
     tables = [tuple(distributions(len(group), key)) if len(group)<30 or len(key)==1
               else None for key, group in zip(groups,records)]
     feasible = fits = 0
+    best_slow = 0  # Holding all work is always allowed.
     first = second = largest = downside = None
     selected = [()] * len(groups)
 
     def visit(i, weight, changed, fee, net, slow, delay, fallback, setup):
-        nonlocal feasible, fits, first, second, largest, downside
+        nonlocal feasible, fits, first, second, largest, downside, best_slow
         if i < len(groups):
             table = tables[i] or distributions(len(records[i]), groups[i])
             for counts,w,n,f,a,b,c,d,e in table:
@@ -139,6 +141,8 @@ def solve(view, constraints):
             return
 
         feasible += weight
+        if slow > best_slow:
+            best_slow = slow
         costs = fee, net, slow, delay, fallback, setup
         if net >= gap:
             fits += weight
@@ -162,4 +166,4 @@ def solve(view, constraints):
         if winner:
             plans[name] = summarize(expand(records,winner[1]), winner[2], total, gap)
     return dict(result, status='fit' if fits else 'infeasible', complete=True,
-                feasible=count(feasible), fits=count(fits))
+                feasible=count(feasible), fits=count(fits), bestSlowHeadroom=exact(best_slow-gap))
