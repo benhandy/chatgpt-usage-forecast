@@ -75,7 +75,8 @@ export function compare(c, refresh) {
   modal(
     "Compare plans",
     `<p>Target <strong>${m(goal)}</strong> after reserve. ${n(r.fits)} of ${n(r.feasible)} allowed combinations fit at the expected volume. Costs include setup.</p>
- <p class="warning">${slow == null ? "Check risk for each plan." : slow < 0 ? `<b>No plan stays within target at 75% of planned rollout.</b> Even the best case is ${m(-slow)} short.` : `At 75% of planned rollout, the best available plan leaves ${m(slow)}. This is a scenario, not a probability.`}</p>
+ ${goal < 0 ? "<p>Reserve exceeds the budget. Adjust Plan settings before choosing.</p>" : ""}
+ <p class="warning">${slow == null ? "Check risk for each plan." : slow < 0 ? `<b>No plan stays within target at 75% of planned rollout.</b> Even the best case is ${m(-slow)} short.` : `At 75% of planned rollout, the best result across all allowed combinations leaves ${m(slow)}. This is a scenario, not a probability.`}</p>
  <div class="alternatives">${all
    .map(({ plan: a, goals }) => {
      const selected = goals.includes(c.strategy),
@@ -92,11 +93,11 @@ export function compare(c, refresh) {
  ]
    .map(([title, val]) => `<div><small>${title}</small><b>${val}</b></div>`)
    .join("")}</div>
- <div class="delta">${n(a.items.length)} ${a.items.length === 1 ? "change" : "changes"} · ${m(a.net)} net reduction · ${n(a.protected)} protected calls</div>
+ <div class="delta">${n(a.items.length)} ${a.items.length === 1 ? "change" : "changes"} · ${m(a.net)} net reduction · ${n(a.protected)} protected calls in affected workflows</div>
  ${selected ? "" : `<p class="delta">vs selected · ${difference(a, p, m)}</p>`}
  <details><summary>Actions and risks</summary><p>${why(c, k)}</p>
  ${a.items.map((x) => `<p><b>${label(c.index.get(x.id))}</b> · ${action[x.action]} · ${m(x.net)} net</p>`).join("") || "Keep current usage."}
- ${others.map((x) => `<p>${names[x]} · ${why(c, x)}</p><button data-select="${x}" id="${x}">Use ${names[x]} as goal</button>`).join("")}
+ ${others.map((x) => `<p>${strategyLabel(c, x)} · ${why(c, x)}</p><button data-select="${x}" id="${x}">Use ${strategyLabel(c, x)} as goal</button>`).join("")}
  ${tab(
    ["If this changes", "Reduction", "Against target"],
    Object.entries(a.stress).map(([k, b]) => [

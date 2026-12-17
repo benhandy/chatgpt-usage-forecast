@@ -349,6 +349,7 @@ export async function overview(c, root, refresh) {
       : "Check for missing prices, an unsupported currency, an old file or a disputed total. Open workflow decisions to see why a change is blocked.";
   root.innerHTML = `<div class="mast"><div class="kicker">${when(v)} &nbsp; / &nbsp; Closed period</div>
  <div class="row"><h1>${title}</h1><button id="editGoal">Plan settings</button></div>
+ ${s.reserve > s.budget ? '<p class="warning">Reserve exceeds the budget. Reduce the reserve or increase the budget in Plan settings.</p>' : ""}
  <p>${v.budget == null ? (s.budget === v.amount ? "No budget supplied. Using recorded spend for comparison until you set a target." : "No original budget supplied.") : `${m(v.amount)} spent against a ${m(v.budget)} budget.`} ${limits.length ? limits.join(" · ") + "." : "The original bill stays unchanged."}</p></div>
  ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2><p>${issue} <a href="#archive">Compare a past approval →</a></p><div id="bundle" tabindex="-1" aria-live="polite">Checking saved decisions…</div></article>`}
  <div class="row closing"><details><summary>${n(v.rows.length)} records · ${v.totals.statement_delta === "0" ? "Statement matched" : "Check statement"}</summary>
