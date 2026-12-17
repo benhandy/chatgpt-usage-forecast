@@ -59,3 +59,27 @@ class RiskDecisions(unittest.TestCase):
         self.assertEqual(values['Central'],3100)
         self.assertEqual(values['Retries'],3330)
         self.assertEqual(values['Price'],3445)
+
+
+class Paths(unittest.TestCase):
+    def test_original_path_parity(self):
+        from risk.study import company_year
+        from lab.experiment import business
+
+        actual = company_year(1, 4)
+        for a,b in zip(actual, business(1,4)):
+            for k in ('None','Threshold','Confirmation','Incumbent'):
+                row, path = a['policies'][k], b['paths'][k]
+                self.assertEqual((row['cost'],row['day']), (path['cost'],path.get('day')))
+            if b['paths']['Incumbent']['day']:
+                self.assertEqual(a['policies']['Incumbent']['regret'],b['regret'])
+
+    def test_scored_fit_includes_equality_and_excludes_holds(self):
+        from risk.study import summarize, company_year
+        rows = company_year(3,0)
+        for i, row in enumerate(rows):
+            row['policies']['Incumbent'].update(day=None if i else 7,
+                projected=row['target'],exposure=1)
+        baseline = summarize(rows, 'Incumbent')
+        self.assertEqual((baseline['fits'],baseline['misses'],baseline['missExposure']), (1,1,1))
+        self.assertEqual(summarize(rows,'None')['fixedN'],1)
