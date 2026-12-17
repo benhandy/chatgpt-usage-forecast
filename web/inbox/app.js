@@ -166,6 +166,7 @@ document.querySelector("dialog").addEventListener("close", (e) => {
   if (!e.target.open) $("body").replaceChildren();
 });
 $("brief").disabled = true;
+$("import").disabled = false;
 $("import").onclick = () => importer(ctx, init);
 document.querySelector(".skip").onclick = (e) => {
   e.preventDefault();
