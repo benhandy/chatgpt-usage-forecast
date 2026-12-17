@@ -688,3 +688,21 @@ dialog:has(.alternatives) {
     text-decoration: underline;
   }
 }
+
+/* Long exact amounts need the full measure, even in the two-column layout. */
+.longAmounts .choices {
+  grid-template-columns: 1fr;
+}
+.longAmounts h2 {
+  font-size: 22px;
+}
+.longAmounts .axisLabels {
+  display: block;
+  text-align: center;
+}
+.longAmounts .axisLabels span {
+  display: none;
+}
+.longAmounts .choices strong {
+  font-size: 16px;
+}

@@ -150,6 +150,19 @@ const out = process.env.SHOTS;
     assert(Math.abs(await offset()) < 1);
     await p.click("#editGoal");
     await p.fill("#reserve", "0");
+    await p.fill("#budget", "1234.000001");
+    await p.click("#applyGoal");
+    await p.setViewportSize({ width: 320, height: 760 });
+    await shown("$7,079");
+    for (const b of [plan, slow]) {
+      assert(await b.locator("strong").evaluate((el) => {
+        const range = document.createRange();
+        range.setStart(el.firstChild, 0);
+        range.setEnd(el.firstChild, el.innerText.indexOf(" "));
+        return range.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth;
+      }), "Never split the digits of a gap across lines");
+    }
+    await p.click("#editGoal");
     await p.fill("#budget", "7940");
     await p.click("#applyGoal");
     await estimate.getByText("Matches the $7,940").waitFor();

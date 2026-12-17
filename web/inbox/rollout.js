@@ -16,12 +16,13 @@ function difference(x, m) {
 
 export function line(p, test, target, m) {
   const { delta, bill, headroom } = test;
+  const wide = [target, p.headroom, headroom, p.bill, bill].some((x) => m(x).length > 10);
   const change = delta === 0n
     ? "Same as planned"
     : m(delta < 0 ? -delta : delta) + (delta < 0 ? " less" : " more") + " than planned";
   const amount = (value, name, note, fee) =>
     `<div><h2>${m(value)} <span>${name}</span></h2><p>${note} · ${m(fee)} setup included</p></div>`;
-  return `<div class="rollout">
+  return `<div class="rollout${wide ? " longAmounts" : ""}">
     <div class="readout" role="status" aria-atomic="true">
       ${amount(p.bill, "as planned", m(p.net) + " net reduction", p.fee)}
       ${amount(bill, "at 75% rollout", change, test.fee)}
