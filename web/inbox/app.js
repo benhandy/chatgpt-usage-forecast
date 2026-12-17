@@ -8,7 +8,7 @@ function fail() {
   const el = document.querySelector("dialog[open]") ? $("problem") : $("error");
   el.hidden = false;
   el.innerHTML =
-    'Evidence unavailable or decision expired. Your source may have changed or your session ended. Reopen your file in Data or <a href="/inbox">reload the inbox</a>.';
+    `Evidence unavailable or decision expired. Your source may have changed or your session ended. Reopen your file in Data or <a href="${location.pathname === "/demo" ? "/demo" : "/inbox"}">reload the inbox</a>.`;
   el.scrollIntoView({ block: "center" });
 }
 import { rollout } from "./rollout.js";
@@ -154,7 +154,7 @@ async function init(upload = null) {
     await api({ op: "forget", upload: old }).catch(() => {});
   $("brief").disabled = false;
   $("brief").onclick = () => finance(ctx);
-  history.replaceState(null, "", upload || old ? "/inbox" : location.href);
+  if (upload || old) history.replaceState(null, "", upload ? "/workspace#analysis" : "/demo");
   await nav();
 }
 window.addEventListener("unhandledrejection", (e) => {

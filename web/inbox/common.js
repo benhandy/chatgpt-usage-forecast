@@ -110,7 +110,9 @@ export async function api(payload) {
     !["risk", "study", "preflight", "forget"].includes(payload.op)
   )
     payload = { upload: fileToken, ...payload };
-  const response = await fetch("/opportunities", {
+  // An explicit example must not resolve to a configured operator file.
+  const sample = location.pathname === "/demo" && document.body.hasAttribute("data-configured");
+  const response = await fetch(sample ? "/example-data" : "/opportunities", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),

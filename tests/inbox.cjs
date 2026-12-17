@@ -5,7 +5,7 @@ const { chromium } = require("playwright"),
 (async () => {
   const out = process.env.SHOTS,
     base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8791),
-    url = base + "/inbox";
+    url = base + "/demo";
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM });
   try {
     const p = await b.newPage({

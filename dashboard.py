@@ -36,7 +36,8 @@ for module in ("app", "ui", "chart", "portfolio", "overview", "owners", "plans",
 LAB = {"/lab": ("lab/index.html", "text/html"), "/lab/main.css": ("lab/main.css", "text/css")}
 for module in ("app", "common", "year", "study", "timeline", "case", "blind", "evidence"):
     LAB[f"/lab/{module}.js"] = (f"lab/{module}.js", "text/javascript")
-LAB["/inbox"] = ("inbox/index.html", "text/html")
+for route in ("/workspace", "/inbox", "/demo"):
+    LAB[route] = ("inbox/index.html", "text/html")
 for module in ("app", "common", "views", "policy", "risk", "plan", "compare", "bill", "report", "importer", "guide", "rollout"):
     LAB[f"/inbox/{module}.js"] = (f"inbox/{module}.js", "text/javascript")
 for style in ("main", "risk", "plan", "invoice"):
@@ -175,7 +176,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in ASSETS or (self.path in LAB and not self.server.args.demo):
             return self.reply({}, 404)
         name, mime = ASSETS[self.path]
-        self.reply((WEB/name).read_bytes(), mime=mime)
+        body = (WEB/name).read_bytes()
+        if name == "inbox/index.html" and getattr(self.server.args, "opportunities", None):
+            body = body.replace(b"<body>", b"<body data-configured>")
+        self.reply(body, mime=mime)
 
     def do_POST(self):
         server = self.server
@@ -184,17 +188,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({}, 403)
         try:
             size = int(self.headers.get("Content-Length", "-1"))
-            limit = 24_000_000 if self.path == "/opportunities" and server.args.demo else 2_000_000
+            opportunity = self.path in ("/opportunities", "/example-data")
+            limit = 24_000_000 if opportunity and server.args.demo else 2_000_000
             if not 0 < size <= limit:
                 return self.reply({}, 413)
             raw = self.rfile.read(size)
-            data = strict_json(raw.decode("utf-8")) if self.path == "/opportunities" else json.loads(raw)
+            data = strict_json(raw.decode("utf-8")) if opportunity else json.loads(raw)
             if not isinstance(data, dict):
                 raise ValueError("Invalid request.")
-            if self.path == "/opportunities":
+            if opportunity:
                 if not server.args.demo or not server.db_path:
                     return self.reply({}, 404)
-                file = getattr(server.args, 'opportunities', None)
+                file = None if self.path == "/example-data" else getattr(server.args, 'opportunities', None)
                 if not hasattr(server, 'uploads'):
                     server.uploads = Uploads()
                 path = server.db_path.with_name('imports.sqlite3' if file or 'upload' in data
@@ -232,7 +237,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(replay(server.db_path.with_name('northstar.sqlite3'), data))
                 except (KeyError, TypeError, AttributeError, IndexError, ArithmeticError):
                     return self.reply({"error": "Check the scenario fields and try again."}, 400)
-            if self.path == "/refresh":
+            if self.path == "/refresh" or not hasattr(server, "work"):
                 server.refresh()
             work = server.work
             if self.path == "/status":

@@ -19,7 +19,7 @@ const out = process.env.SHOTS;
       errors.push(url);
       return r.abort();
     });
-    await p.goto(base + "/inbox");
+    await p.goto(base + "/demo");
     await p.waitForSelector("#planPreview");
     await p.evaluate(() => document.fonts.ready);
     const estimate = p.locator(".estimate");

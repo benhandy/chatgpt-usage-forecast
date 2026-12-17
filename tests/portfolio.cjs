@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
 (async () => {
   const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8834),
-    url = base + "/inbox",
+    url = base + "/demo",
     out = process.env.SHOTS;
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM });
   try {
