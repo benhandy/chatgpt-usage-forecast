@@ -1,0 +1,74 @@
+"""Exercise loopback HTTP policies without opening a socket."""
+import io
+import json
+import unittest
+from argparse import Namespace
+from unittest.mock import Mock, patch
+
+from dashboard import Dashboard, Handler
+
+
+class EndpointTests(unittest.TestCase):
+    def setUp(self):
+        self.server = object.__new__(Dashboard)
+        self.server.host = '127.0.0.1:8765'
+        self.server.args = Namespace(demo=True, api=False, as_of=None)
+        self.server.refresh()
+
+    def request(self, path, *, host=None, origin=None, body=None, method="POST"):
+        host = host or self.server.host
+        origin = origin or "http://" + self.server.host
+        payload = json.dumps(body or {}).encode()
+        headers = (f"{method} {path} HTTP/1.0\r\nHost: {host}\r\nOrigin: {origin}\r\n"
+                   f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n")
+        request = Mock()
+        request.makefile.return_value = io.BytesIO(headers.encode()+payload)
+        Handler(request, ('127.0.0.1', 12345), self.server)
+        result = b''.join(c.args[0] for c in request.sendall.call_args_list)
+        return int(result.split()[1]), result.split(b'\r\n\r\n')[1]
+
+    def test_post_requires_expected_host_and_origin(self):
+        self.assertEqual(self.request('/load', host='wrong')[0], 403)
+        self.assertEqual(self.request('/load', origin='https://example.org')[0], 403)
+        self.assertEqual(self.request('/../forecast.py', method='GET')[0], 404)
+        self.assertEqual(self.request('/', method='GET')[0], 200)
+
+    def test_load_refresh_and_reject_stale_request(self):
+        code, body = self.request('/load')
+        self.assertEqual(code, 200)
+        data = json.loads(body)
+        self.assertEqual(data['projected'], '115.20')
+        request = dict(version=data['version'], settings={'wait': 7, 'target': '360'})
+        code, body = self.request('/model', body=request)
+        self.assertEqual(json.loads(body)['planned'], '28.80')
+        self.assertEqual(self.request('/refresh')[0], 200)
+        self.assertEqual(self.request('/model', body=request)[0], 409)
+
+    def test_failed_refresh_never_returns_previous_data(self):
+        with patch('dashboard.load', side_effect=ValueError('Missing credits')):
+            self.assertEqual(self.request('/refresh')[0], 400)
+        self.assertEqual(self.request('/load')[0], 503)
+        self.assertEqual(self.request('/refresh')[0], 200)
+
+    def test_replay_is_demo_only_and_validates_origin(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            self.server.db_path = Path(tmp)/'demo.sqlite3'
+            self.assertEqual(self.request('/replay', origin='https://example.org')[0], 403)
+            self.assertEqual(self.request('/replay', body={'op': 'import'})[0], 400)
+            code, body = self.request('/replay')
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(body)['metrics']['spend'], 960000)
+            self.server.args.demo = False
+            self.assertEqual(self.request('/replay')[0], 404)
+
+    def test_lab_policy(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            self.server.db_path = Path(tmp)/'forecast/demo.sqlite3'
+            self.assertEqual(self.request('/stress',origin='https://example.org')[0],403)
+            self.assertEqual(self.request('/stress',body={'op':'begin'})[0],200)
+            self.server.args.demo = False
+            self.assertEqual(self.request('/stress',body={'op':'begin'})[0],404)

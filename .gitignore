@@ -13,3 +13,9 @@ reports/
 __pycache__/
 .venv/
 .DS_Store
+
+!examples/teams.csv
+!examples/follow-up.csv
+!examples/budgets.json
+!examples/statement.json
+!examples/prior.csv

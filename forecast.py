@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from pathlib import Path
 
-from workspace_api import workspace_days
+from workspace_api import retry_page, workspace_days
 
 DAY = timedelta(days=1)
 EXAMPLES = Path(__file__).resolve().parent / "examples"
@@ -268,14 +268,38 @@ def forecast(plan, values, cutoff, source):
     return "\n".join(lines), signal
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+def add_source_arguments(parser):
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--demo", action="store_true", help="run the reproducible fictional example")
     source.add_argument("--csv", type=Path, help="normalized CSV with date and credits")
     source.add_argument("--api", action="store_true", help="read workspace-level Daily Usage from ChatGPT")
     parser.add_argument("--plan", type=Path, help="JSON file with cycle and contract inputs")
     parser.add_argument("--as-of", type=iso_day, help="first excluded UTC day (default: today UTC)")
+
+
+def read_usage(args):
+    """Normalize one credit-only workspace to completed UTC days."""
+    plan = load_plan(EXAMPLES / "plan.json" if args.demo else args.plan)
+    today = datetime.now(timezone.utc).date()
+    cutoff = date(2025, 4, 15) if args.demo else (args.as_of or today)
+    if cutoff > today:
+        raise ValueError("The as-of date cannot include days that have not finished.")
+    if not plan.start < cutoff <= plan.end + DAY:
+        raise ValueError("Use a plan covering the completed days. To replay a closed cycle, set --as-of to the day after cycle end.")
+    if args.api:
+        rows = (workspace_days(plan.start, cutoff, retry_page) if getattr(args, "retry", False)
+                else workspace_days(plan.start, cutoff))
+        label = "Workspace daily usage API"
+    else:
+        rows = csv_days(EXAMPLES / "daily-credits.csv" if args.demo else args.csv)
+        label = "Fictional demo" if args.demo else "Workspace daily totals CSV"
+    values = validate_days(rows, plan.start, cutoff)
+    return plan, cutoff, values, label
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_source_arguments(parser)
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown",
                         help="report format (default: markdown)")
     parser.add_argument("--check", action="store_true", help="exit 3 for a risk or an exhausted allowance")
@@ -285,20 +309,7 @@ def main(argv=None):
     if not args.demo and not args.plan:
         parser.error("--plan is required with --csv or --api.")
     try:
-        plan = load_plan(EXAMPLES / "plan.json" if args.demo else args.plan)
-        today = datetime.now(timezone.utc).date()
-        cutoff = date(2025, 4, 15) if args.demo else (args.as_of or today)
-        if cutoff > today:
-            raise ValueError("The as-of date cannot include days that have not finished.")
-        if not plan.start < cutoff <= plan.end + DAY:
-            raise ValueError("Use a plan covering the completed days. To replay a closed cycle, set --as-of to the day after cycle end.")
-        if args.api:
-            rows = workspace_days(plan.start, cutoff)
-            label = "Workspace daily usage API"
-        else:
-            rows = csv_days(EXAMPLES / "daily-credits.csv" if args.demo else args.csv)
-            label = "Fictional demo" if args.demo else "Workspace daily totals CSV"
-        values = validate_days(rows, plan.start, cutoff)
+        plan, cutoff, values, label = read_usage(args)
         if args.format == "json":
             report, signal = forecast_json(plan, values, cutoff, label)
         else:

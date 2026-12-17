@@ -1,0 +1,5 @@
+[
+  {"team":"Engineering","owner":"Alex Kim","start":"2025-04-01","end":"2025-04-30","credits":"4500","threshold":"50"},
+  {"team":"Product","owner":"Sam Ellis","start":"2025-04-01","end":"2025-04-30","credits":"2100","threshold":"55"},
+  {"team":"Operations","owner":"Priya Shah","start":"2025-04-01","end":"2025-04-30","credits":"2400","threshold":"80"}
+]

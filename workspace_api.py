@@ -2,7 +2,8 @@
 import json
 import os
 import re
-from datetime import datetime, time, timezone
+import time
+from datetime import datetime, time as daytime, timezone
 from decimal import Decimal
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
@@ -13,6 +14,24 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+class TransientError(ValueError):
+    def __init__(self, message, delay=None):
+        super().__init__(message)
+        self.delay = delay
+
+
+def retry_page(request):
+    """Only the dashboard sync retries. Keep the one-shot CLI deterministic."""
+    for attempt in range(3):
+        try:
+            return get_page(request)
+        except TransientError as err:
+            delay = err.delay if err.delay is not None else 2**attempt
+            if attempt == 2 or delay > 15:
+                raise
+            time.sleep(delay)
 
 
 def get_page(request):
@@ -30,15 +49,21 @@ def get_page(request):
             retry_after = err.headers.get("Retry-After", "").strip()
             if re.fullmatch(r"[0-9]{1,10}", retry_after):
                 hint = f"Rate limit reached. Retry after {int(retry_after)}s."
-        raise ValueError(f"Daily Usage API returned HTTP {err.code}. {hint}") from None
+        message = f"Daily Usage API returned HTTP {err.code}. {hint}"
+        if err.code in (429, 500, 502, 503, 504):
+            header = (err.headers.get("Retry-After", "") if err.headers else "").strip()
+            if header and not re.fullmatch("[0-9]{1,10}", header):
+                raise ValueError(message) from None
+            raise TransientError(message, int(header) if header else None) from None
+        raise ValueError(message) from None
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise ValueError("Daily Usage API returned invalid JSON. Check the response format and retry.") from None
     except (URLError, OSError, HTTPException):
-        raise ValueError("Could not read the complete API response. Check connectivity and retry.") from None
+        raise TransientError("Could not read the complete API response. Check connectivity and retry.") from None
 
 
 def midnight(day):
-    return int(datetime.combine(day, time.min, tzinfo=timezone.utc).timestamp())
+    return int(datetime.combine(day, daytime.min, tzinfo=timezone.utc).timestamp())
 
 
 def workspace_days(start, cutoff, fetch=get_page):

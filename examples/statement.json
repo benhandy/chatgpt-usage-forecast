@@ -1,0 +1,210 @@
+{
+  "sources": [
+    {
+      "provider": "OpenAI API",
+      "account": "Northstar · Product",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "usage",
+      "currency": "USD",
+      "data": {
+        "has_more": false,
+        "next_page": null,
+        "data": [
+          {
+            "start_time": 1744588800,
+            "end_time": 1744675200,
+            "results": [
+              {
+                "amount": {
+                  "value": 48.25,
+                  "currency": "usd"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "provider": "Anthropic",
+      "account": "Northstar · Research",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "usage",
+      "currency": "USD",
+      "data": {
+        "has_more": false,
+        "next_page": null,
+        "data": [
+          {
+            "starting_at": "2025-04-14T00:00:00Z",
+            "ending_at": "2025-04-15T00:00:00Z",
+            "results": [
+              {
+                "currency": "USD",
+                "amount": "3420.00"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "provider": "Gemini",
+      "account": "Northstar · Search",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "usage",
+      "currency": "USD",
+      "data": [
+        {
+          "date": "2025-04-14",
+          "sku": "Gemini input",
+          "currency": "USD",
+          "cost": "17.65"
+        }
+      ]
+    },
+    {
+      "provider": "Cursor",
+      "account": "Northstar · Engineering",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "usage",
+      "currency": "USD",
+      "data": {
+        "totalUsageEventsCount": 2,
+        "pagination": {
+          "currentPage": 1,
+          "hasNextPage": false
+        },
+        "usageEvents": [
+          {
+            "timestamp": "1744588800000",
+            "isChargeable": true,
+            "chargedCents": 1675
+          },
+          {
+            "timestamp": "1744588800250",
+            "isChargeable": false,
+            "chargedCents": 500
+          }
+        ]
+      }
+    }
+  ],
+  "invoices": [
+    {
+      "provider": "OpenAI API",
+      "account": "Northstar · Product",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "usage",
+      "currency": "USD",
+      "invoice": "NS-0",
+      "line": "1",
+      "amount": "48.25"
+    },
+    {
+      "provider": "Anthropic",
+      "account": "Northstar · Research",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "usage",
+      "currency": "USD",
+      "invoice": "NS-1",
+      "line": "1",
+      "amount": "34.20"
+    },
+    {
+      "provider": "Gemini",
+      "account": "Northstar · Search",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "usage",
+      "currency": "USD",
+      "invoice": "NS-2",
+      "line": "1",
+      "amount": "17.65"
+    },
+    {
+      "provider": "Cursor",
+      "account": "Northstar · Engineering",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "usage",
+      "currency": "USD",
+      "invoice": "NS-3",
+      "line": "1",
+      "amount": "24.75"
+    },
+    {
+      "provider": "OpenAI API",
+      "account": "Northstar · Product",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "usage",
+      "currency": "USD",
+      "invoice": "NS-0",
+      "line": "1",
+      "amount": "48.25"
+    },
+    {
+      "provider": "Anthropic",
+      "account": "Northstar · Research",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "tax",
+      "currency": "USD",
+      "invoice": "NS-1",
+      "line": "2",
+      "amount": "2.50"
+    },
+    {
+      "provider": "Gemini",
+      "account": "Northstar · Search",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "credit",
+      "currency": "USD",
+      "invoice": "NS-2",
+      "line": "2",
+      "amount": "-1.20"
+    },
+    {
+      "provider": "Gemini",
+      "account": "Northstar · Search",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "adjustment",
+      "currency": "USD",
+      "invoice": "NS-2",
+      "line": "3",
+      "amount": "0.20"
+    },
+    {
+      "provider": "Cursor",
+      "account": "Northstar · Engineering",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "seat",
+      "currency": "USD",
+      "invoice": "NS-3",
+      "line": "2",
+      "amount": "20"
+    },
+    {
+      "provider": "Cursor",
+      "account": "Northstar · Sandbox",
+      "start": "2025-04-14",
+      "end": "2025-04-14",
+      "type": "usage",
+      "currency": "USD",
+      "invoice": "NS-3",
+      "line": "3",
+      "amount": "3.50"
+    }
+  ],
+  "evidence": []
+}

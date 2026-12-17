@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Stress lab · Credit forecast</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/decisions/main.css" />
+    <link rel="stylesheet" href="/lab/main.css" />
+    <script type="module" src="/lab/app.js"></script>
+  </head>
+  <body>
+    <a href="#main" class="skip">Skip to report</a>
+    <header>
+      <a class="brand" href="#year"
+        ><img src="/mark.svg" width="29" height="28" alt="" />Credit forecast</a
+      >
+      <nav aria-label="Stress lab">
+        <a href="#year">Year</a><a href="#blind">Blind replay</a
+        ><a href="#compare">Compare</a><a href="#study">Study</a>
+      </nav>
+      <a href="/june" class="back">June planner ↗</a>
+    </header>
+    <div id="crumb" class="row">
+      <div class="inline">
+        <span class="pill">Stress lab</span
+        ><span class="mono">Simulated · 2025 · USD</span>
+      </div>
+      <div class="inline" id="tools"></div>
+    </div>
+    <div role="alert" id="error" hidden></div>
+    <main id="main" tabindex="-1">
+      <p role="status">Preparing the year…</p>
+    </main>
+    <footer>
+      <strong>yawn.</strong
+      ><span>Fictional data · Local only · No live changes</span>
+    </footer>
+    <dialog aria-labelledby="title">
+      <div class="row">
+        <h2 id="title"></h2>
+        <button id="close" aria-label="Close">✕</button>
+      </div>
+      <div id="body"></div>
+      <p id="problem" role="alert"></p>
+    </dialog>
+  </body>
+</html>
