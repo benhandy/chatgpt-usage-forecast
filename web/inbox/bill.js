@@ -25,6 +25,7 @@ function workflow(c, r) {
     <p>${action[r.action]} · ${esc(r.owner)}</p>
     <p>${m(r.planned)} planned including ${m(r.plannedFee)} setup · ${r.actual == null ? "No comparable bill" : m(r.actual) + " billed"}</p>
     ${r.reasons.length ? `<p><strong>${esc(r.reasons.join(" · "))}</strong></p>` : ""}
+    ${r.volumeAdjusted != null && r.requests !== old.requests ? `<p>At ${n(r.requests)} requests, the original terms alone imply ${m(r.volumeAdjusted)} in service charges.</p>` : ""}
     <details><summary>Evidence for ${esc(r.workflow)}</summary>
     ${rows({
       "Requests, prior → later": n(old.requests) + " → " + n(r.requests),
@@ -48,9 +49,9 @@ function report(c, b) {
       ? "Less work can lower the bill without any intervention. Check the cost at prior rates and later volume."
       : "A billing difference alone cannot prove a saving. A shadow plan changes no real traffic.";
   const metrics = [
-    ["Selected plan", m(b.planned), "Including setup"],
-    ["Later bill", m(b.actual), "All charges"],
-    ["Comparable", b.matched + " / " + b.total, "Selected workflows"],
+    ["Planned subset", m(b.planned), "Including setup"],
+    ["Later bill", m(b.actual), "Selected workflows"],
+    ["Comparable", b.matched + " / " + b.total, "Workflow records"],
     ["Service residual", m(b.residual), "Billed less recorded"],
   ];
   return `<div class="summary">${metrics.map(([label, value, detail]) => `<div><span>${label}</span><b>${value}</b><small>${detail}</small></div>`).join("")}</div>
@@ -74,7 +75,7 @@ export function bill(c, root) {
   const { v, plan, strategy, settings } = c;
   root.innerHTML = `<div class="kicker">${when(v)}</div>
     <h1>Check the next bill</h1>
-    <p class="lede">Compare only the workflows in your selected plan. <a href="#opportunities">Return to plan →</a></p>`;
+    <p class="lede">${plan?.items.length ? "Comparing " + n(plan.items.length) + (plan.items.length === 1 ? " changed workflow" : " changed workflows") + " from the " + c.m(plan.bill) + " workspace plan." : "Compare only the workflows in your selected plan."} <a href="#opportunities">Return to plan →</a></p>`;
   if (!plan?.items.length) {
     root.insertAdjacentHTML(
       "beforeend",
