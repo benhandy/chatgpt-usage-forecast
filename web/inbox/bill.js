@@ -1,5 +1,5 @@
 import { esc, save } from "/decisions/ui.js";
-import { date, action, rows, n, when } from "./common.js";
+import { date, action, rows, n, period } from "./common.js";
 
 const scenarios = {
   matched: "Same demand",
@@ -10,105 +10,215 @@ const scenarios = {
   upload: "Local file",
 };
 
-const variance = (x, m) =>
+export const variance = (x, m) =>
   x == null
     ? "Comparison withheld"
     : x === 0
       ? "On plan"
       : m(Math.abs(x)) + (x > 0 ? " over plan" : " under plan");
 
+// The server withholds the difference for the whole selection if any line
+// fails a check. Never infer it from the two displayed totals.
+const recovery = {
+  "Stale follow-up evidence":
+    "The invoice period ended more than seven days before this check. Use a more recent pair of periods.",
+  "Owner changed":
+    "The owner changed. Confirm who owns the work and compare periods with the same owner.",
+  "Service line differs from recorded charge":
+    "Resolve the disputed line before comparing totals.",
+  "Later statement is missing or disputed":
+    "Match the later charges to a complete statement, then reload the invoice.",
+  "Original statement is missing or disputed":
+    "Match the original charges to a complete statement, then reload the source.",
+  "Workflow missing":
+    "The invoice is missing this workflow. Include it in the next file.",
+  "Workflow scope or attribution changed":
+    "The workflow or its assignment changed. Check the account, team, model and project.",
+  "Different action documented":
+    "A different change was reported. Compare the invoice with the corresponding plan.",
+  "Service line missing":
+    "Add the missing service charge before comparing totals.",
+  "Shared account in later window":
+    "The later account covers several records. Separate the charges by workflow.",
+  "Partial service window":
+    "Only part of the period is covered. Check the dates and include the full period.",
+  "Demand or successful outcomes changed or unavailable":
+    "Request counts or successful outcomes differ or are missing. Compare periods with the same workload and results.",
+};
+
+function explanation(reason, r, c) {
+  const { m, index } = c;
+  const old = index.get(r.id);
+  if (reason === "Service line differs from recorded charge") {
+    return `The invoice shows ${m(r.service)} for service, ${m(Math.abs(r.residual))} ${r.residual > 0 ? "above" : "below"} the usage record. ${recovery[reason]}`;
+  }
+  if (
+    reason === "Demand or successful outcomes changed or unavailable" &&
+    r.volumeAdjusted != null &&
+    r.requests !== old.requests
+  ) {
+    return `Requests changed from ${n(old.requests)} to ${n(r.requests)}. At the original prices, that workload would cost ${m(r.volumeAdjusted)}${r.volumeAdjusted === r.service ? ", matching the invoiced service charge" : " in service charges"}. Compare similar workloads before judging the plan.`;
+  }
+  return recovery[reason] || esc(reason);
+}
+
+export function invoiceIssue(c, b) {
+  const first = b.rows.find((r) => r.reasons.length);
+  return first
+    ? `${esc(first.workflow)} · ${explanation(first.reasons[0], first, c)}`
+    : "";
+}
+
 function workflow(c, r) {
   const old = c.index.get(r.id),
     m = c.m;
-  return `<section class="panel">
-    <div class="row"><strong>${esc(r.workflow)}</strong><span>${variance(r.variance, m)}</span></div>
+  return `<section class="billWorkflow">
+    <div class="row"><h3>${esc(r.workflow)}</h3><strong>${variance(r.variance, m)}</strong></div>
     <p>${action[r.action]} · ${esc(r.owner)}</p>
-    <p>${m(r.planned)} planned including ${m(r.plannedFee)} setup · ${r.actual == null ? "No comparable bill" : m(r.actual) + " billed"}</p>
-    ${r.reasons.length ? `<p><strong>${esc(r.reasons.join(" · "))}</strong></p>` : ""}
-    ${r.volumeAdjusted != null && r.requests !== old.requests ? `<p>At ${n(r.requests)} requests, the original terms alone imply ${m(r.volumeAdjusted)} in service charges.</p>` : ""}
+    <p>${m(r.planned)} planned including ${m(r.plannedFee)} setup · ${r.actual == null ? "Bill unavailable" : m(r.actual) + " billed"}</p>
+    ${r.reasons.length ? `<p class="billIssue">${esc(r.reasons.join(" · "))}</p>` : ""}
     <details><summary>Evidence for ${esc(r.workflow)}</summary>
+    ${r.reasons.length ? `<p>${r.reasons.map((reason) => explanation(reason, r, c)).join(" ")}</p>` : ""}
     ${rows({
       "Requests, prior → later": n(old.requests) + " → " + n(r.requests),
       "Successes, prior → later": n(old.outcomes) + " → " + n(r.outcomes),
-      "Service at prior terms and later volume": m(r.volumeAdjusted),
+      "Original service": m(old.amount),
+      "Service at original prices for later demand": m(r.volumeAdjusted),
+      "Planned service before setup": m(r.planned - r.plannedFee),
       "Invoiced service": m(r.service),
-      Setup: m(r.setup),
+      "Billed setup": m(r.setup),
       Credits: m(r.credit),
       Adjustments: m(r.adjustment),
-      "Billed service less recorded service": m(r.residual),
+      "Later service billed minus usage record": m(r.residual),
     })}
-    <p class="muted">${r.implementation === "documented" ? "Operator reported this action. Execution is unverified." : "No matching implementation evidence."}</p></details>
+    <p>A dash means unavailable. ${r.implementation === "documented" ? "The operator reported this change. Execution is unverified." : "No matching implementation evidence."}</p></details>
     ${c.archive ? "" : `<a href="#owners?row=${esc(c.ref(old))}&amp;scope=selected">Review ${esc(r.owner)} →</a>`}
   </section>`;
 }
 
-function report(c, b) {
-  const m = c.m;
-  const warning =
-    b.scenario === "demand"
-      ? "Less work can lower the bill without any intervention. Check the cost at prior rates and later volume."
-      : "A billing difference alone cannot prove a saving. A shadow plan changes no real traffic.";
-  const metrics = [
-    ["Planned subset", m(b.planned), "Including setup"],
-    ["Later bill", m(b.actual), "Selected workflows"],
-    ["Comparable", b.matched + " / " + b.total, "Workflow records"],
-    ["Service residual", m(b.residual), "Billed less recorded"],
+function charges(b, fee, m) {
+  const lines = [
+    ["Service", m(b.planned - fee), m(b.service)],
+    ["Setup", m(fee), m(b.setup)],
+    ["Credits", "None planned", m(b.credit)],
+    ["Adjustments", "None planned", m(b.adjustment)],
   ];
-  return `<div class="summary">${metrics.map(([label, value, detail]) => `<div><span>${label}</span><b>${value}</b><small>${detail}</small></div>`).join("")}</div>
-    <div class="split">
+  const longAmounts = [...lines.flat(), m(b.planned), m(b.actual)].some(
+    (x) => /^[−$]/.test(x) && x.length > 9,
+  );
+  return `<table class="billCharges${longAmounts ? " longAmounts" : ""}">
+    <caption>Selected workflows only</caption>
+    <thead><tr><th scope="col">Charge</th><th scope="col">Expected</th><th scope="col">Billed</th></tr></thead>
+    <tbody>${lines.map(([name, planned, billed]) => `<tr><th scope="row">${name}</th><td>${planned}</td><td>${billed}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><th scope="row">Total</th><td>${m(b.planned)}</td><td>${m(b.actual)}</td></tr></tfoot>
+  </table>`;
+}
+
+function report(c, b) {
+  const { v, plan, m } = c;
+  const original = b.rows.reduce((sum, r) => sum + c.index.get(r.id).amount, 0);
+  const other = v.amount - original;
+  const issue = invoiceIssue(c, b);
+  const same = b.variance != null && b.actual === original && plan.net > 0;
+  const source = b.simulated
+    ? b.scenario === "upload"
+      ? "Fictional invoice · Local file"
+      : "Fictional invoice"
+    : "Imported invoice";
+  return `<div class="billGrid">
       <div>
-        <div class="kicker">${b.simulated ? "Fictional" : "Local"} · ${scenarios[b.scenario]} · ${esc(b.currency)}</div>
+        <div class="kicker">${period(b.start, b.end)} · ${source} · ${esc(b.currency)}</div>
         <h2 aria-live="polite">${variance(b.variance, m)}</h2>
-        <p>${esc(b.start)} to ${esc(b.end)} (exclusive) · UTC</p>
-        <p class="lede">${esc(b.reasons.join(" · "))}</p>
-        <p>${warning}</p>
-        <details><summary>Invoice totals and coverage</summary>
-        ${rows({ Service: m(b.service), Setup: m(b.setup), Credits: m(b.credit), Adjustments: m(b.adjustment), "Other records excluded": n(b.excluded), "Duplicate lines ignored": n(b.duplicates) })}
-        <p class="muted">Recorded ${esc(b.recorded)} · revision ${n(b.revision)} · compared as of ${esc(b.asOf)}. A dash marks unavailable evidence. Only comparable records can show drift.</p></details>
-        <button id="billExport">Save comparison JSON</button>
+        <p class="lede">${n(b.total)} selected workflow${b.total === 1 ? "" : "s"} <span>${m(b.planned)} expected · ${b.actual == null ? "Billed total unavailable" : m(b.actual) + "&nbsp;billed"}</span></p>
+        ${issue ? `<p class="billIssue">${issue}</p>` : ""}
+        ${same ? `<p>The plan projected a ${m(plan.net)} reduction from ${m(original)}. The bill matched the original total, so the same amount appears here as an overrun.</p>` : ""}
+        <p><strong>Did the plan work?</strong> Savings are unverified. A simulation changes no traffic. Confirm which changes went live and whether service quality held up.</p>
       </div>
-      <div>${b.rows.map((r) => workflow(c, r)).join("")}</div>
+      <div>
+        ${charges(b, plan.fee, m)}
+        <p class="muted">${n(b.matched)} of ${n(b.total)} comparable · ${n(b.excluded)} other records excluded${b.actual == null ? " · A dash means unavailable." : ""}</p>
+      </div>
+    </div>
+    <div class="billContext">
+      <h3>${period(v.start, v.end)} · Whole workspace</h3>
+      <p>${m(v.amount)} recorded · ${m(plan.bill)} with the plan, including setup. The estimate includes ${m(other)} outside the selected workflows.</p>
+      <details><summary>How the totals fit together</summary>
+        ${rows({
+          "Original service for selected workflows": m(original),
+          "Estimated reduction before setup": m(plan.gross),
+          "Planned setup": m(plan.fee),
+          "Estimated reduction after setup": m(plan.net),
+          "Expected cost for selected workflows": m(b.planned),
+          "Unchanged workspace costs": m(other),
+          "Workspace estimate": m(plan.bill),
+        })}
+        <p>The plan reuses original demand. The later bill covers only the selected workflows. It includes invoiced service, setup, credits and adjustments. We show a difference from plan only if all selected records are comparable.</p>
+      </details>
+    </div>
+    <h2>By workflow</h2>
+    <div class="billGrid">${b.rows.map((r) => workflow(c, r)).join("")}</div>
+    <div class="billTools">
+      <details><summary>Invoice totals and coverage</summary>
+        ${rows({
+          Invoice: scenarios[b.scenario],
+          "Service billed minus later usage records": m(b.residual),
+          "Other records excluded": n(b.excluded),
+          "Duplicate lines ignored": n(b.duplicates),
+          "Service dates (UTC, end excluded)": b.start + " to " + b.end,
+          Recorded: b.recorded,
+          Revision: n(b.revision),
+          "Compared on": b.asOf,
+        })}
+        <p>A dash means unavailable. The service check compares invoice lines with usage records for the same dates. It excludes setup, credits and adjustments.</p>
+      </details>
+      <button id="billExport">Save comparison JSON</button>
     </div>`;
 }
 
 export function bill(c, root) {
   const { v, plan, strategy, settings } = c;
-  root.innerHTML = `<div class="kicker">${when(v)}</div>
-    <h1>Check the next bill</h1>
-    ${c.archive ? `<p><strong>Read-only · approval v${c.archive.version} · ${date(c.archive.at)}</strong><br>Original shadow estimate, even if expired or rolled back. This does not establish implementation.</p>` : ""}
-    <p class="lede">${plan?.items.length ? "Comparing " + n(plan.items.length) + (plan.items.length === 1 ? " changed workflow" : " changed workflows") + " from the " + c.m(plan.bill) + " workspace plan." : "Compare only the workflows in your selected plan."} <a href="#opportunities">Return to plan →</a></p>`;
-  if (!plan?.items.length) {
-    root.insertAdjacentHTML(
-      "beforeend",
-      "<p>Choose a plan that changes at least one workflow first.</p>",
-    );
-    return;
-  }
-  root.insertAdjacentHTML(
-    "beforeend",
-    `
-    <div class="row">
+  root.classList.add("invoice");
+  root.innerHTML = `<div class="row">
+      <div class="kicker">${esc(v.workspace)} · ${v.simulated ? "Demo data" : v.source === "synthetic-import" ? "Local import · synthetic example" : "Local import"}</div>
+      <a href="#opportunities">Return to plan →</a>
+    </div>
+    <div class="row billTop">
+      <h1>Check the next bill</h1>
       ${
-        v.simulated
+        v.simulated && plan?.items.length
           ? `<label>Replay <select id="billScenario">
         <option value="" disabled>Choose a scenario</option>
+        <option value="upload" disabled hidden>Local file</option>
         ${Object.entries(scenarios)
           .filter(([k]) => k !== "upload")
           .map(([k, name]) => `<option value="${k}">${name}</option>`)
           .join("")}</select></label>`
           : ""
       }
-      <button id="billReset">Reset comparison</button>
     </div>
-    <details id="billUpload" ${v.simulated ? "" : "open"}>
-      <summary>Compare a local invoice file</summary>
-      <p>Use a de-identified follow-1 JSON file for the adjacent period. ${v.simulated ? "Use fictional evidence only." : ""} Keep names, secrets and conversation text out. Validation runs locally.</p>
-      <label>Follow-up file <input type="file" id="billFile" accept=".json,application/json"></label>
-      <div id="billPreview"></div>
-    </details>
-    <p id="billError" role="alert"></p>
+    ${c.archive ? `<p><strong>Read-only · approval v${c.archive.version} · ${date(c.archive.at)}</strong><br>Original simulation estimate, even if expired or rolled back. Approval does not confirm implementation.</p>` : ""}`;
+  if (!plan?.items.length) {
+    root.insertAdjacentHTML(
+      "beforeend",
+      "<p>There are no selected changes to compare. Return to the plan and choose at least one workflow.</p>",
+    );
+    return;
+  }
+  root.insertAdjacentHTML(
+    "beforeend",
+    `
     <div id="billProgress" role="status"></div>
-    <div id="billResult"></div>`,
+    <p id="billError" role="alert"></p>
+    <div id="billResult"></div>
+    <div class="billTools">
+      <details id="billUpload" ${v.simulated ? "" : "open"}>
+        <summary>Compare a local invoice file</summary>
+        <p>Choose a follow-1 JSON file for the period starting ${esc(v.end)} UTC. Match the original workspace, source and ${esc(v.currency)} currency. Use a later revision. ${v.simulated ? "Use fictional data only." : ""} Omit names, secrets and conversation text. Validation runs locally.</p>
+        <label>Follow-up file <input type="file" id="billFile" accept=".json,application/json"></label>
+        <div id="billPreview"></div>
+      </details>
+      <button id="billReset">Reset comparison</button>
+    </div>`,
   );
   const el = (id) => root.querySelector("#bill" + id);
   const result = el("Result"),
@@ -124,9 +234,7 @@ export function bill(c, root) {
     strategy === c.strategy &&
     settings === c.settings;
   function sync() {
-    if (select)
-      select.value =
-        c.follow?.scenario === "upload" ? "" : c.follow?.scenario || "";
+    if (select) select.value = c.follow?.scenario || "";
   }
   function render(b) {
     preview.replaceChildren();
@@ -135,7 +243,7 @@ export function bill(c, root) {
     sync();
     result.innerHTML = b
       ? report(c, b)
-      : "<p>Select a scenario or supply a follow-up file to compare charges.</p>";
+      : `<p>${v.simulated ? "Select a scenario or upload a local invoice" : "Upload a local invoice"} to compare the ${period(v.start, v.end)} plan with the next bill.</p>`;
     progress.textContent = "";
     if (b)
       el("Export").onclick = () => {
@@ -168,8 +276,11 @@ export function bill(c, root) {
   async function load(scenario, file) {
     const id = ++generation;
     preview.replaceChildren();
-    progress.textContent = "Checking the next window…";
+    progress.textContent = file
+      ? "Checking the local invoice…"
+      : "Checking the next bill…";
     error.textContent = "";
+    (file ? preview : result).before(error);
     try {
       const payload = { scenario };
       if (file) {
@@ -188,16 +299,20 @@ export function bill(c, root) {
       sync();
       progress.textContent = "File checked. Preview ready.";
       preview.innerHTML = `<div class="panel"><h2>Invoice preview</h2>
-        <p>${b.simulated ? "Fictional · " : ""}${esc(b.start)} to ${esc(b.end)} exclusive · ${b.matched} of ${b.total} comparable · ${c.m(b.actual)} billed</p>
-        <p>${esc(b.reasons.join(" · "))}</p>
+        <p>${b.simulated ? "Fictional · " : ""}${period(b.start, b.end)} · ${b.matched} of ${b.total} selected workflows comparable · ${b.actual == null ? "Billed total unavailable" : c.m(b.actual) + " billed"}</p>
+        <p>${invoiceIssue(c, b)}</p>
         <p>Use this comparison in reports until you reset or change plans.</p>
         <div class="inline"><button class="primary" id="billApply">Use comparison</button>
         <button id="billDismiss">Discard</button></div></div>`;
+      if (el("Upload").open && document.activeElement === el("File"))
+        el("Apply").focus();
       el("Apply").onclick = () => {
         if (valid(id)) {
           render(b);
           el("Upload").open = false;
-          el("Upload").querySelector("summary").focus();
+          const title = result.querySelector("h2");
+          title.tabIndex = -1;
+          title.focus();
         }
       };
       el("Dismiss").onclick = () => {
@@ -209,13 +324,17 @@ export function bill(c, root) {
       if (!valid(id)) return;
       sync();
       progress.textContent = "";
-      error.textContent =
-        "Comparison unchanged. Check the file format, source, currency, service dates and revision. Reload if the plan has expired.";
+      error.textContent = file
+        ? "File rejected. Comparison unchanged. Use valid follow-1 JSON up to 16 MB. Check the workspace, source, currency, service dates and revision, then choose the corrected file."
+        : "Could not check this invoice. Comparison unchanged. Try another scenario or reopen the original data if your session expired.";
+      if (file && el("Upload").open) error.scrollIntoView({ block: "nearest" });
     }
   }
   el("Reset").onclick = () => {
     generation++;
     render(null);
+    if (!select) el("Upload").open = true;
+    (select || el("File")).focus();
   };
   el("File").onchange = (e) => {
     const file = e.target.files[0];
