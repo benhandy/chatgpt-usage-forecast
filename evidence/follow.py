@@ -101,7 +101,7 @@ def _measure(old, item, row, lines, implementation, blocked):
     result['residual'] = _bounded(lines['service'] - _micros(row['amount']))
     if result['residual']:
         result['reasons'].append('Service line differs from recorded charge')
-    if not result['reasons'] and row['requests'] is not None:
+    if not result['reasons'] and row['requests'] is not None and old.get('assumptions'):
         # A volume-only reference holds original nonlinear terms fixed.
         baseline = price(row, old['assumptions'], 'hold')['before']
         if baseline <= LIMIT:
