@@ -272,3 +272,28 @@ class Protocol(unittest.TestCase):
         self.assertEqual(len(set(HELD_OUT)),20)
         self.assertFalse(set(HELD_OUT)&{DEMO,*DEVELOPMENT})
         self.assertEqual(digest(protocol()),digest(protocol()))
+
+from lab.runner import save, read, annual
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+
+class Storage(unittest.TestCase):
+    def test_integrity(self):
+        with TemporaryDirectory() as folder:
+            p=Path(folder)/'file'
+            save(p,{'n':1})
+            self.assertEqual(read(p),{'n':1})
+            p.write_text('{}')
+            with self.assertRaises(ValueError):
+                read(p)
+
+    def test_resume(self):
+        with TemporaryDirectory() as folder, patch('lab.runner.year',return_value=[1]*72) as compute:
+            annual(1,Path(folder))
+            annual(1,Path(folder))
+            self.assertEqual(compute.call_count,1)
+            next(Path(folder).glob('*.json')).write_text('corrupt')
+            annual(1,Path(folder))
+            self.assertEqual(compute.call_count,2)
