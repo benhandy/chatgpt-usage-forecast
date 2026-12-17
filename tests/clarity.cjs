@@ -96,6 +96,8 @@ const out = process.env.SHOTS;
     await p.click('[data-proof="triage"]');
     await see("dialog", "99/100 quality checks passed");
     await see("dialog", "No critical failures flagged in these pairs.");
+    await see("dialog", "on Swift v2 vs 100/100 on Atlas v4");
+    await see("dialog", "missed 1 check");
     await see("dialog", "6,000 switched · 300 fallbacks");
     await see("dialog", "2,000 protected calls");
     await p.keyboard.press("Escape");
@@ -247,7 +249,7 @@ const out = process.env.SHOTS;
       await first.locator("summary").tap();
       await readable(".alternative");
       await see(".alternative:first-child table", "$459");
-      await see(".alternative:first-child table", "$181 short");
+      await see(".alternative:first-child table", "$181 over target");
       if (width <= 390) {
         assert((await p.locator("#close").boundingBox()).y >= 0);
         await first
