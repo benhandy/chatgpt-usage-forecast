@@ -34,27 +34,31 @@ async function layout(page, state) {
 }
 
 async function artwork(page) {
-  const art = page.locator("#art:enabled");
-  const pressed = async value => assert.equal(await art.getAttribute("aria-pressed"), String(value));
-  const frame = () => art.locator("canvas").evaluate(canvas =>
-    new Promise(resolve => requestAnimationFrame(() => resolve(canvas.toDataURL()))));
+  const button = page.locator("#explore");
+  const mark = page.locator("#art .emblem");
+  const pressed = async value => {
+    assert.equal(await button.getAttribute("aria-pressed"), String(value));
+    assert.equal(await mark.evaluate(el => +getComputedStyle(el).opacity), Number(value),
+      "With reduced motion the mark changes immediately");
+  };
+  await button.waitFor();
   await pressed(false);
-  const closed = await frame();
-  await art.press("Enter");
+  await button.press("Enter");
   await pressed(true);
-  assert((await frame()) !== closed, "The reduced-motion still did not change");
+  const start = await mark.boundingBox();
+  await button.press("ArrowRight");
+  assert((await mark.boundingBox()).x > start.x);
   await page.keyboard.press("Escape");
   await pressed(false);
-  assert((await frame()) === closed, "The drawing did not return to rest");
-  assert(await art.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none"));
-  await art.press("Space");
+  assert(await button.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none"));
+  await button.press("Space");
   await pressed(true);
-  await art.click();
+  await button.click();
   await pressed(false);
   await page.setViewportSize({ width: 390, height: 844 });
-  await art.tap();
+  await button.tap();
   await pressed(true);
-  await art.tap();
+  await button.tap();
   await pressed(false);
   await page.setViewportSize(screen);
 }
@@ -63,27 +67,32 @@ async function motion(browser) {
   const p = await browser.newPage({ viewport: screen });
   await p.clock.install();
   await p.addInitScript(() => {
-    window.strokes = 0;
-    const stroke = CanvasRenderingContext2D.prototype.stroke;
-    CanvasRenderingContext2D.prototype.stroke = function (...args) {
-      strokes++;
-      return stroke.apply(this, args);
-    };
+    window.framesDrawn = 0;
+    const request = window.requestAnimationFrame;
+    window.requestAnimationFrame = callback => request(t => {
+      framesDrawn++;
+      callback(t);
+    });
   });
   await p.goto(base + "/home");
-  const frame = () => p.locator("#art canvas").evaluate(canvas => canvas.toDataURL());
-  await p.clock.runFor(1500);
-  const rest = await frame();
-  await p.hover("#art");
+  await p.locator("#explore").waitFor();
+  const opacity = () => p.locator("#art .emblem").evaluate(mark => +getComputedStyle(mark).opacity);
+  assert.equal(await opacity(), 0);
+  const hint = await p.locator(".cue").evaluateHandle(el => el.firstChild);
+  await p.hover("#explore");
   await p.clock.runFor(1200);
-  assert((await frame()) !== rest, "Hover had no effect");
+  assert.equal(await opacity(), 1);
+  assert(await hint.evaluate(node => node.isConnected), "Hover replaced an unchanged text node");
+  const settled = await p.evaluate(() => framesDrawn);
+  assert(settled > 0);
+  await p.clock.runFor(500);
+  assert.equal(await p.evaluate(() => framesDrawn), settled);
   await p.mouse.move(10, 10);
   await p.clock.runFor(1200);
-  assert((await frame()) === rest, "Hover did not reverse");
-  const count = await p.evaluate(() => strokes);
-  assert(count > 0);
+  assert.equal(await opacity(), 0);
+  const count = await p.evaluate(() => framesDrawn);
   await p.clock.runFor(500);
-  assert.equal(await p.evaluate(() => strokes), count, "The settled canvas is still drawing");
+  assert.equal(await p.evaluate(() => framesDrawn), count, "The empty case is still animating");
   await p.close();
 }
 
@@ -91,12 +100,17 @@ async function fallback(browser) {
   for (const javaScriptEnabled of [false, true]) {
     const p = await browser.newPage({ javaScriptEnabled, forcedColors: "active" });
     if (javaScriptEnabled)
-      await p.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+      await p.addInitScript(() => { HTMLImageElement.prototype.decode = () => Promise.reject(new Error("Decoder unavailable")); });
     await p.goto(base + "/home");
-    assert(await p.locator("#art img").isVisible());
-    assert(await p.locator("#art img").evaluate(img => img.naturalWidth > 0));
-    assert(await p.isDisabled("#art"));
+    for (const layer of [".interior", ".glass"]) {
+      assert(await p.locator("#art " + layer).isVisible());
+      assert(await p.locator("#art " + layer).evaluate(img => img.naturalWidth > 0));
+    }
+    assert(await p.locator("#explore").isHidden());
+    assert(await p.locator(".emblem").isHidden());
     assert.equal(await p.getAttribute("#intro .primary", "href"), "/workspace");
+    await p.locator("#intro .primary").click();
+    assert.equal(p.url(), base + "/workspace");
     await p.close();
   }
 }
@@ -150,7 +164,7 @@ async function fallback(browser) {
       assert.equal(await page.locator("form, input, table, [role=toolbar]").count(), 0);
       assert.deepEqual(await page.evaluate(() => exposures), []);
       for (const request of requests.splice(0))
-        assert.match(request, /^GET \/(home|mark\.svg|inter\.woff2|home\/(home\.css|fold\.(svg|js)))$/);
+        assert.match(request, /^GET \/(home|mark\.svg|inter\.woff2|home\/(home\.css|(geometry|vitrine)\.js|(interior|glass)\.webp))$/);
     };
     const empty = async () => {
       await p.waitForSelector("#manual");

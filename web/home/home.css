@@ -27,14 +27,22 @@ p { font-size: clamp(16px, 1.35vw, 21px); line-height: 1.48; color: #53534f; max
 .primary { display: inline-flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 19px; background: #161616; color: #fff; border-radius: 6px }
 .primary:hover { background: #393936 }
 .primary:focus-visible { outline-color: #161616 }
-#art { display: block; position: relative; background: none; border: 0; padding: 0; width: 100%; aspect-ratio: 610/520 }
-#art:not(:disabled) { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
-#art :is(canvas,img) { position: absolute; inset: 0; width: 100%; height: 100% }
-.cue { position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 480; color: #63635f; letter-spacing: 0 }
-.cue::before { content: '↕'; margin-right: 6px }
-#art[aria-pressed=true] .cue::before { content: '✓' }
-#art:focus-visible { outline-offset: 15px }
-#art:disabled .cue { display: none }
+#art {
+  position: relative; width: 100%; aspect-ratio: 610/520; margin: 0;
+  user-select: none; -webkit-user-select: none; forced-color-adjust: none;
+}
+#art img, #explore { position: absolute; inset: 0; width: 100%; height: 100% }
+#art .emblem { inset: 0 auto auto 0; height: auto; opacity: 0 }
+#explore {
+  border: 0; padding: 0; background: transparent; touch-action: pan-y pinch-zoom;
+  -webkit-tap-highlight-color: transparent;
+}
+#explore:focus-visible { outline: 2px solid #161616; outline-offset: 4px }
+.cue {
+  position: absolute; top: 87%; left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font-size: 12px; font-weight: 480; color: #63635f;
+  letter-spacing: 0; padding: 12px 8px; cursor: pointer;
+}
 #example, footer { border-top: 1px solid #d7d6d0 }
 #example { padding-block: clamp(80px, 12vw, 175px); outline: 0 }
 #example h2 { font-size: clamp(37px, 4vw, 62px); margin-bottom: 0 }
@@ -70,5 +78,5 @@ footer .brand { font-size: 18px; gap: 7px }
 }
 @media(forced-colors: active) {
   .primary { border: 1px solid }
-  #art canvas { background: #f7f6f2; forced-color-adjust: none }
+  #explore:focus-visible { outline-color: CanvasText }
 }
