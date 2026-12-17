@@ -83,14 +83,19 @@ def preview(path, spec, *, now=None):
         version, receipt, status, _ = latest(db, spec['scope'])
         check(effective(receipt, status, stamp, spec['evidence']) != 'active',
               'Pause the active shadow rule first.')
-        db.execute('''CREATE TABLE IF NOT EXISTS shadow_quotes (
-            id TEXT PRIMARY KEY, version INTEGER, offer TEXT, expires INTEGER, until INTEGER)''')
-        db.execute('DELETE FROM shadow_quotes WHERE expires<=?', (stamp,))
-        token = secrets.token_hex(24)
-        expires, until = stamp + PREVIEW_SECONDS, stamp + RULE_SECONDS
-        db.execute('INSERT INTO shadow_quotes VALUES (?,?,?,?,?)',
-                   (digest(token), version, digest([FORMAT, spec]), expires, until))
-        return dict(token=token, expires=expires, version=version, ruleUntil=until, spec=spec)
+        return quote(db, spec, version, stamp, FORMAT)
+
+
+def quote(db, spec, version, stamp, schema):
+    """Commit only a digest. The caller rebuilds the exact quote before activation."""
+    db.execute('''CREATE TABLE IF NOT EXISTS shadow_quotes (
+        id TEXT PRIMARY KEY, version INTEGER, offer TEXT, expires INTEGER, until INTEGER)''')
+    db.execute('DELETE FROM shadow_quotes WHERE expires<=?', (stamp,))
+    token = secrets.token_hex(24)
+    expires, until = stamp + PREVIEW_SECONDS, stamp + RULE_SECONDS
+    db.execute('INSERT INTO shadow_quotes VALUES (?,?,?,?,?)',
+               (digest(token), version, digest([schema, spec]), expires, until))
+    return dict(token=token, expires=expires, version=version, ruleUntil=until, spec=spec)
 
 
 def record(db, scope, version, stamp, operation, receipt, status, quote=None):
@@ -108,41 +113,64 @@ def approve(path, spec, token, *, now=None):
         version, previous, status, last = latest(db, scope)
         if key == last and previous['spec'] == spec:
             return view(db, scope, stamp, spec['evidence'])
-        stale = 'Preview expired or changed. Review the latest evidence.'
-        check(db.execute("SELECT 1 FROM sqlite_master WHERE name='shadow_quotes'").fetchone(), stale)
-        row = db.execute('SELECT version, offer, expires, until FROM shadow_quotes WHERE id=?', (key,)).fetchone()
-        check(row and row[0] == version and row[1] == digest([FORMAT, spec]) and row[2] > stamp, stale)
-        prior_status = effective(previous, status, stamp, spec['evidence'])
-        check(prior_status != 'active', 'Conflicting active shadow rule.')
-        receipt = dict(schema=FORMAT, mode='shadow', spec=spec, version=version+1, at=stamp,
-                       ruleUntil=row[3], replay=replay(spec),
-                       previous=previous['version'] if prior_status == 'paused' else None)
-        receipt['digest'] = digest(receipt)
-        record(db, scope, version+1, stamp, 'approve', receipt, 'active', key)
-        db.execute('DELETE FROM shadow_quotes WHERE id=?', (key,))
+        until = consume(db, key, spec, version, stamp, FORMAT)
+        activate(db, spec, version, stamp, until, key)
         return view(db, scope, stamp, spec['evidence'])
+
+
+def consume(db, key, spec, version, stamp, schema):
+    stale = 'Preview expired or changed. Review the latest evidence.'
+    check(db.execute("SELECT 1 FROM sqlite_master WHERE name='shadow_quotes'").fetchone(), stale)
+    row = db.execute('SELECT version, offer, expires, until FROM shadow_quotes WHERE id=?', (key,)).fetchone()
+    check(row and row[0] == version and row[1] == digest([schema, spec]) and row[2] > stamp, stale)
+    db.execute('DELETE FROM shadow_quotes WHERE id=?', (key,))
+    return row[3]
+
+
+def activate(db, spec, version, stamp, until, key=None, *, portfolio=None):
+    """Append a replay in the caller's write transaction."""
+    scope = spec['scope']
+    current, previous, status, _ = latest(db, scope)
+    check(current == version, 'Rule changed. Preview again.')
+    prior_status = effective(previous, status, stamp, spec['evidence'])
+    check(prior_status != 'active', 'Conflicting active shadow rule.')
+    receipt = dict(schema=FORMAT, mode='shadow', spec=spec, version=version+1, at=stamp,
+                   ruleUntil=until, replay=replay(spec),
+                   previous=previous['version'] if prior_status == 'paused' else None)
+    if portfolio is not None:
+        receipt['portfolio'] = portfolio
+    receipt['digest'] = digest(receipt)
+    record(db, scope, version+1, stamp, 'approve', receipt, 'active', key)
+    return receipt
 
 
 def change(path, scope, version, operation, evidence=None, *, now=None):
     with transaction(path) as db:
         stamp = clock(now)
-        current, receipt, status, _ = latest(db, scope)
-        check(type(version) is int and version == current, 'Rule changed. Refresh before editing.')
-        status = effective(receipt, status, stamp, evidence)
-        check(status in ('active', 'paused'), 'No current rule to update.')
-        if operation == 'pause':
-            check(status == 'active', 'Rule is already paused.')
-            status = 'paused'
-        else:
-            check(operation == 'rollback', 'Unsupported rule action.')
-            prior = receipt['previous']
-            receipt = None
-            if prior:
-                row = db.execute('SELECT receipt FROM shadow_events WHERE scope=? AND version=?',
-                                 (scope, prior)).fetchone()
-                candidate = decode(row[0], scope, 'active')
-                if effective(candidate, 'active', stamp, evidence) == 'active':
-                    receipt = candidate
-            status = 'active' if receipt else 'none'
-        record(db, scope, current+1, stamp, operation, receipt, status)
+        transition(db, scope, version, operation, evidence, stamp)
         return view(db, scope, stamp, evidence)
+
+
+def transition(db, scope, version, operation, evidence, stamp):
+    current, receipt, status, _ = latest(db, scope)
+    check(type(version) is int and version == current, 'Rule changed. Refresh before editing.')
+    status = effective(receipt, status, stamp, evidence)
+    check(status in ('active', 'paused'), 'No current rule to update.')
+    if operation == 'pause':
+        check(status == 'active', 'Rule is already paused.')
+        status = 'paused'
+    else:
+        check(operation == 'rollback', 'Unsupported rule action.')
+        prior = receipt['previous']
+        # Portfolio rollback must not enable a rule that was paused before
+        # approval, even if an owner rolls back just one member individually.
+        restore = 'paused' if 'portfolio' in receipt else 'active'
+        receipt = None
+        if prior:
+            row = db.execute('SELECT receipt FROM shadow_events WHERE scope=? AND version=?',
+                             (scope, prior)).fetchone()
+            candidate = decode(row[0], scope, 'active')
+            if effective(candidate, 'active', stamp, evidence) == 'active':
+                receipt = candidate
+        status = restore if receipt else 'none'
+    record(db, scope, current+1, stamp, operation, receipt, status)
