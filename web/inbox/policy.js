@@ -37,9 +37,21 @@ function proposal(r, m) {
     );
     return `<p class="lede">Keep the current approach.</p><p>${esc(r.reasons.join(" · "))}</p>${lost ? `<p>A model switch would leave the service bill unchanged at ${m(lost.after)}. Setup adds ${m(lost.fee)}. ${r.assumptions?.pool ? `This contract includes ${n(r.assumptions.pool)} units.` : ""} The switch would ${lost.freed >= 0 ? "free" : "require an extra"} ${n(Math.abs(lost.freed))} units.</p>` : ""}<p>${handoff(r)}</p>`;
   }
-  return `<p class="lede">${p.skipped ? "Skip " + n(p.skipped) + " proven duplicates. " : ""}${p.routed ? "Route " + n(p.routed) + " calls to " + esc(r.candidate) + "." : ""}</p>
+  return `<p class="lede">${p.skipped ? "Skip " + n(p.skipped) + " calls marked as duplicates. " : ""}${p.routed ? "Route " + n(p.routed) + " calls to " + esc(r.candidate) + "." : ""}</p>
  ${bars(r.amount, p.after + p.fee, m)}
  ${rows({ "Net benefit": m(p.net), "Protected calls": n(r.protected), "Fallback calls": n(p.fallbacks), "All-in per success": r.outcomes ? m((p.after + p.fee) / r.outcomes) : "Unavailable" })}`;
+}
+function checks(r, selected, q) {
+  const picked = selected?.items.find((item) => item.id === r.id);
+  const duplicate = picked?.skipped
+    ? `<p><strong>Check ${n(picked.skipped)} duplicates</strong> against business IDs with ${esc(r.owner || "the owner")}. Confirm every distinct outcome is preserved.</p>`
+    : "";
+  if (!q) return duplicate;
+  const model = `${quality(r)}
+ <p>${esc(q.dataset)} · ${esc(q.evaluator)} · ${r.tested}. At least 40 pairs, ${q.floor}% pass rate, ≤2 points lost, p95 ≤${q.ceiling} ms and no critical failures.</p>`;
+  return duplicate + (picked?.routed
+    ? model
+    : `<details><summary>Model checks · outside the selected plan</summary>${model}</details>`);
 }
 export function evidence(v, r, selected) {
   const m = currency(v.currency),
@@ -50,6 +62,7 @@ export function evidence(v, r, selected) {
     "Workflow evidence",
     `<div class="kicker">${when(v)}</div><h3>${label(r)} · ${esc(r.attribution)}</h3>
  ${r.pick ? context(r, selected, m) : proposal(r, m)}
+ ${checks(r, selected, q)}
  ${location.hash.startsWith("#usage") ? `<a href="#opportunities?row=${ref(v, r)}">Inspect decision →</a>` : ""}
  <p>${esc([r.provider, r.product, r.model || "Unknown model", r.team || "No team", r.owner || "No owner"].join(" · "))}</p>
  ${rows({ "Service cost": m(r.amount), "Billed units": n(r.units) + " " + (r.unit || ""), "Cached / uncached": n(r.cached) + " / " + n(r.uncached), "Requests / distinct successes": n(r.requests) + " / " + n(r.outcomes), "Cost per success": r.outcomes ? m(r.amount / r.outcomes) : "Unavailable", "Failures / retries": n(r.failures) + " / " + n(r.retries), "Duplicates / route overlap": n(r.duplicates) + " / " + n(r.overlap), "Eligible / protected": n(r.eligible) + " / " + n(r.protected), "Latency (ms)": n(r.latency_ms) })}
@@ -69,7 +82,7 @@ export function evidence(v, r, selected) {
  <p>${t.rollout}% adoption after ${t.activationDays} days. Setup ${m(t.routeFee)} to route, ${m(t.cleanFee)} to deduplicate. Unchanged retry traffic stays in the bill.</p>`
      : ""
  }
- </details>${q ? quality(r) : ""}${q ? `<p>${esc(q.dataset)} · ${esc(q.evaluator)} · ${r.tested}. At least 40 pairs, ${q.floor}% pass rate, ≤2 points lost, p95 ≤${q.ceiling} ms and no critical failures.</p>` : ""}
+ </details>
  <p class="muted">Retry reduction, new caching and batch discounts excluded. The record cannot prove safe retries, reusable inputs or delivery deadlines.</p>`,
   );
 }

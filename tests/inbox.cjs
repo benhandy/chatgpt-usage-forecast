@@ -123,7 +123,7 @@ const { chromium } = require("playwright"),
     await see("1,500 would skip");
     await p.keyboard.press("Escape");
     await p.click('[data-row="digest"]');
-    await see("1,200 proven duplicates");
+    await see("1,200 calls marked as duplicates");
     await click("Brief & export ↗");
     await view("finance");
     const evidence = JSON.parse(await snap("Evidence JSON"));
