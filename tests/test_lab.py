@@ -41,3 +41,29 @@ class Contracts(unittest.TestCase):
         self.assertEqual(total([1200,1000,1100])-total([1000,1000,1100]), 1000)
         self.assertEqual(total([900]*3), total([800]*3))
         self.assertEqual(total([3500,100,100]), 3500)
+
+from lab.world import generate, EVENTS, DEFAULT
+
+
+class World(unittest.TestCase):
+    def test_calendar_and_seeds(self):
+        a = generate(1, 0, 2, [], 2024)
+        self.assertEqual(len(a['truth']), 29)
+        self.assertEqual(len(a['stream']), 85)
+        generate(1, 3, 3)
+        self.assertEqual(a, generate(1, 0, 2, [], 2024))
+        self.assertNotEqual(a, generate(2, 0, 2, [], 2024))
+
+    def test_all_incidents(self):
+        for kind in EVENTS:
+            w = generate(2, 0, 4, [dict(kind=kind, start=10, days=2, strength=200)])
+            self.assertEqual(len(w['truth']), 30)
+            if kind == 'Missing feed':
+                self.assertEqual(len(w['stream']),84)
+            if kind == 'Correction':
+                self.assertEqual(len(w['stream']),88)
+
+    def test_holiday_volume(self):
+        def total(month):
+            return sum(r['outcomes'] for r in generate(5,2,month,[])['truth'])
+        self.assertGreater(total(11), total(9))
