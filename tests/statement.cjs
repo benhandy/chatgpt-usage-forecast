@@ -25,6 +25,15 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     await p.waitForSelector("#planPreview");
     await p.evaluate(() => document.fonts.ready);
 
+    // The downside strategy can prefer no action even when another plan fits.
+    const notice = await p.evaluate(async () => {
+      const { planNotice } = await import("/inbox/plan.js");
+      return planNotice({ result: { status: "ok" }, settings: { budget: 7900000000, reserve: 0 },
+        v: { amount: 7940000000 }, plan: { items: [], headroom: -40000000 } });
+    });
+    assert.match(notice, /still leaves a gap/);
+    assert.doesNotMatch(notice, /No changes needed/);
+
     const mismatch = await p.evaluate(async () => {
       const { quality } = await import("/inbox/common.js");
       return quality({ model: "Untested", candidate: "New model", quality: {

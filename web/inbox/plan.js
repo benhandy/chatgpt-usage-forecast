@@ -329,17 +329,24 @@ function explanation(c, test) {
  <p>Protected calls stay unchanged. As planned, an estimated ${n(p.fallbacks)} calls return to the original model if the proposed model cannot handle them. Check quality and duplicate detection with each owner.</p>
  </details>`;
 }
+export function planNotice(c) {
+  const { plan: p, settings: s, v, result: r } = c;
+  if (r.status === "infeasible")
+    return "No eligible plan reaches the target. Check the target, setup limit and protected workflows.";
+  if (p.headroom < 0)
+    return "This plan still leaves a gap. Compare plans to see which meet the target.";
+  if (p.items.length) return "";
+  return v.budget == null && s.budget - s.reserve === v.amount
+    ? "Set a target to compare the options."
+    : "No changes needed. Compare plans to look for further reductions.";
+}
+
 function story(c) {
   const { m, v, plan: p, result: r, settings: s } = c;
   const test = rollout(c);
   const target = s.budget - s.reserve;
   const empty = !p.items.length;
-  const issue = r.status === "infeasible"
-    ? "No eligible plan reaches the target. Check the target, setup limit and protected workflows."
-    : empty && v.budget == null && target === v.amount
-      ? "Set a target to compare the options."
-      : empty ? "No changes needed. Compare plans to look for further reductions."
-        : p.headroom < 0 ? "This plan still leaves a gap." : "";
+  const issue = planNotice(c);
   return `<div class="decision">
     ${issue ? `<p class="warning">${issue}</p>` : ""}
     <section class="estimate" aria-label="Estimated outcome">
