@@ -1,4 +1,5 @@
 """Validate already pseudonymized evidence without retaining arbitrary source fields."""
+from bisect import bisect_left
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 import json
@@ -129,11 +130,80 @@ def validate_row(raw, meta):
     return r
 
 
+SCOPE = ('provider', 'product', 'account', 'project')
+
+
+def rules(mappings):
+    check(isinstance(mappings, list) and len(mappings) <= 10000)
+    groups = {}
+    base = set(SCOPE) | {'start', 'end'}
+    for rule in mappings:
+        check(isinstance(rule, dict) and base <= rule.keys())
+        scope = tuple(code(rule[k], k in LABELS) for k in SCOPE)
+        check(day(rule['start']) < day(rule['end']))
+        if 'basis_points' in rule:
+            weights = rule['basis_points']
+            check(rule.keys() == base | {'basis_points'} and isinstance(weights, dict)
+                  and 0 < len(weights) <= 100)
+            check(sum(count(v) for v in weights.values()) <= 10000)
+            for team in weights:
+                code(team, True)
+        else:
+            check(base | {'team'} <= rule.keys() <= base | {'team', 'owner', 'workflow'})
+            for field in rule.keys()-base:
+                code(rule[field], field in LABELS)
+        groups.setdefault(scope, []).append(rule)
+    for group in groups.values():
+        group.sort(key=lambda r: r['start'])
+        check(all(a['end'] <= b['start'] for a, b in zip(group, group[1:])),
+              'Overlapping rules for one project.')
+    return groups
+
+
+def allocate(r, groups):
+    group = groups.get(tuple(r[k] for k in SCOPE), [])
+    index = bisect_left(group, r['end'], key=lambda item: item['start'])
+    cost = money(r['amount'])
+    if not index or group[index-1]['end'] <= r['start']:
+        return 0 if r['team'] else cost
+    rule = group[index-1]
+    check(rule['start'] <= r['start'] and rule['end'] >= r['end'],
+          'Split this row at the mapping boundary.')
+    if 'basis_points' not in rule:
+        for k in ('team', 'owner', 'workflow'):
+            if k in rule:
+                check(not r[k] or r[k] == rule[k], 'Conflicting direct and mapped evidence.')
+                r[k] = rule[k]
+        r['attribution'] = 'mapped'
+        return 0
+    check(not r['team'], 'Cannot allocate a charge that already has a team.')
+    r['attribution'] = 'allocated'
+    weights = rule['basis_points']
+    target = cost * sum(weights.values()) // 10000
+    parts = {team: cost*w//10000 for team, w in weights.items()}
+    order = sorted(weights, key=lambda t: (-(cost*weights[t] % 10000), t))
+    for team in order[:target - sum(parts.values())]:
+        parts[team] += 1
+    r['allocation'] = {team: display(parts[team]) for team in sorted(parts)}
+    return cost - target
+
+
+def coverage(meta, rows):
+    first, through = date.fromisoformat(meta['start']), date.fromisoformat(meta['end'])
+    next_day, represented = first, 0
+    for r in sorted(rows, key=lambda x: x['start']):
+        start, end = date.fromisoformat(r['start']), date.fromisoformat(r['end'])
+        represented += max(0, (end-max(next_day, start)).days)
+        next_day = max(end, next_day)
+    return dict(days=(through-first).days, represented=represented)
+
+
 def normalize(data):
     meta = header(data)
-    check({'rows'} <= data.keys() <= HEADER | {'rows', 'statement'})
+    check({'rows'} <= data.keys() <= HEADER | {'rows', 'statement', 'mappings'})
     check(isinstance(data['rows'], list) and 0 < len(data['rows']) <= 100000,
           'Expected one to 100,000 rows.')
+    groups = rules(data.get('mappings', []))
     rows, seen = [], set()
     total = unallocated = 0
     for index, raw in enumerate(data['rows'], 1):
@@ -141,15 +211,14 @@ def normalize(data):
             row = validate_row(raw, meta)
             check(row['id'] not in seen, 'Duplicate source row identifier.')
             seen.add(row['id'])
+            unallocated += allocate(row, groups)
         except ValueError as exc:
             raise ValueError(f'Row {index}: {exc}') from None
         cost = money(row['amount'])
         total += cost
-        if not row['team']:
-            unallocated += cost
         rows.append(row)
     statement = money(data['statement']) if data.get('statement') is not None else None
     totals = dict(amount=display(total), unallocated=display(unallocated),
                   assigned=display(total-unallocated),
                   statement_delta=display(statement-total) if statement is not None else None)
-    return dict(meta, rows=rows, totals=totals)
+    return dict(meta, rows=rows, totals=totals, coverage=coverage(meta, rows))

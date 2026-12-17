@@ -49,3 +49,40 @@ class Metadata(unittest.TestCase):
                 loads(raw)
         self.assertEqual(outcomes([('job-1', False), ('job-1', True), ('job-1', True),
                                    ('job-2', False), ('job-3', True)]), 2)
+
+
+class Allocation(unittest.TestCase):
+    def setUp(self):
+        self.row = dict(team=None, workflow=None, actor=None, actor_type='unknown',
+                        project='shared', amount='1.000000000001')
+        self.scope = dict(start='2025-05-01', end='2025-09-01', account='a1',
+                          product='API', provider='OpenAI', project='shared')
+
+    def test_mapping_dates_and_partial_coverage(self):
+        rule = dict(self.scope, team='Ops', workflow='Triage', owner='admin')
+        result = normalize(document(self.row, mappings=[rule]))
+        self.assertEqual(result['rows'][0]['attribution'], 'mapped')
+        self.assertEqual(result['rows'][0]['owner'], 'admin')
+        self.assertIsNone(result['rows'][0]['actor'])
+        later = normalize(document(dict(self.row, start='2025-06-02'),
+                                   mappings=[dict(rule, start='2025-07-01')]))
+        self.assertEqual(later['rows'][0]['attribution'], 'unassigned')
+        self.assertEqual(later['coverage'], dict(days=30, represented=29))
+        for maps in [[rule, rule], [dict(rule, start='2025-06-02')], [dict(rule, prompt='bad')]]:
+            with self.assertRaises(ValueError):
+                normalize(document(self.row, mappings=maps))
+
+    def test_allocation_is_exact_without_splitting_usage(self):
+        shares = dict(self.scope, basis_points={'A': 2500, 'B': 2500})
+        result = normalize(document(self.row, mappings=[shares]))
+        self.assertEqual(len(result['rows']), 1)
+        self.assertEqual(result['rows'][0]['requests'], 4)
+        self.assertEqual(result['rows'][0]['attribution'], 'allocated')
+        self.assertEqual(result['rows'][0]['allocation'], {'A': '0.25', 'B': '0.25'})
+        self.assertEqual(result['totals']['unallocated'], '0.500000000001')
+        full = dict(shares, basis_points={'A': 5000, 'B': 5000})
+        result = normalize(document(self.row, mappings=[full]))
+        self.assertEqual(result['rows'][0]['allocation']['A'], '0.500000000001')
+        self.assertEqual(result['totals']['unallocated'], '0')
+        with self.assertRaises(ValueError):
+            normalize(document(self.row, mappings=[dict(shares, basis_points={'A': 10001})]))
