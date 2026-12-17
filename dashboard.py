@@ -10,7 +10,7 @@ import sqlite3
 import time
 
 from opportunities import service as inbox
-from opportunities.upload import Uploads
+from opportunities.upload import PreflightError, Uploads
 from lab.service import query as stress_query
 from decisions.service import handle as replay
 from ledger import read_ledger
@@ -213,6 +213,8 @@ class Handler(BaseHTTPRequestHandler):
                             server.compressed = cached
                         return self.reply(cached[1], compressed=True)
                     return self.reply(result)
+                except PreflightError as exc:
+                    return self.reply({"error": "File rejected.", "hint": exc.hint}, 400)
                 except (KeyError, ValueError, TypeError, UnicodeError, AttributeError, IndexError,
                         ArithmeticError, OSError, RecursionError, sqlite3.Error):
                     return self.reply({"error": "Unavailable evidence or expired decision. Check the input and refresh."}, 400)

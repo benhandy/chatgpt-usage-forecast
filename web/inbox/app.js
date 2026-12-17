@@ -137,7 +137,9 @@ async function init(upload = null) {
   const old = ctx?.upload;
   ctx = next;
   useSource(upload);
-  if (old && old !== upload) await api({ op: "forget", upload: old });
+  // Retiring an old session must never invalidate the replacement. Unused tokens expire.
+  if (old && old !== upload)
+    await api({ op: "forget", upload: old }).catch(() => {});
   $("brief").disabled = false;
   $("brief").onclick = () => finance(ctx);
   history.replaceState(null, "", upload || old ? "/inbox" : location.href);

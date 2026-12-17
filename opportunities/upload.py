@@ -4,6 +4,7 @@ import secrets
 from time import monotonic
 
 from evidence.ingest import check
+from .import_feedback import PreflightError, hint
 
 
 class Uploads:
@@ -54,14 +55,24 @@ class Uploads:
     def preflight(self, raw):
         from .service import snapshot, dispatch, utc
         check(isinstance(raw, str))
-        content = raw.encode('utf-8')
-        check(0 < len(content) <= 16_000_000)
+        if not raw.strip():
+            raise PreflightError('The file is empty. Choose a complete spend-1 JSON document.')
+        try:
+            content = raw.encode('utf-8')
+        except UnicodeError:
+            raise PreflightError('Save the JSON document as UTF-8 and try again.') from None
+        if len(content) > 16_000_000:
+            raise PreflightError('The file exceeds 16 MB. Use at most 16,000,000 bytes.')
         self._expire()
-        v = snapshot(content, utc().date().isoformat(), False)
-        dispatch(None, {'op':'list'}, v)
+        try:
+            v = snapshot(content, utc().date().isoformat(), False)
+            dispatch(None, {'op':'list'}, v)
+        except (ValueError, TypeError) as error:
+            raise PreflightError(hint(raw, error)) from None
         key = secrets.token_urlsafe(32)
         self._store(self.pending, key, (monotonic(), content))
-        return dict(upload=key, records=len(v['rows']),
+        return dict(upload=key, records=len(v['rows']), budget=v['budget'],
+                    missing_owner=sum(not r['owner'] for r in v['rows']),
                     eligible=sum(r['pick'] is not None for r in v['rows']),
                     owned=sum(r['amount'] for r in v['rows'] if r['owner']),
                     stale=any('Stale or future evidence' in r['reasons'] for r in v['rows']),
