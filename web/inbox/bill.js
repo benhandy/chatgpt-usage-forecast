@@ -1,5 +1,5 @@
 import { esc, save } from "/decisions/ui.js";
-import { action, rows, n, when } from "./common.js";
+import { date, action, rows, n, when } from "./common.js";
 
 const scenarios = {
   matched: "Same demand",
@@ -38,7 +38,7 @@ function workflow(c, r) {
       "Billed service less recorded service": m(r.residual),
     })}
     <p class="muted">${r.implementation === "documented" ? "Operator reported this action. Execution is unverified." : "No matching implementation evidence."}</p></details>
-    <a href="#owners?row=${esc(c.ref(old))}">Review ${esc(r.owner)} →</a>
+    ${c.archive ? "" : `<a href="#owners?row=${esc(c.ref(old))}">Review ${esc(r.owner)} →</a>`}
   </section>`;
 }
 
@@ -75,6 +75,7 @@ export function bill(c, root) {
   const { v, plan, strategy, settings } = c;
   root.innerHTML = `<div class="kicker">${when(v)}</div>
     <h1>Check the next bill</h1>
+    ${c.archive ? `<p><strong>Read-only · approval v${c.archive.version} · ${date(c.archive.at)}</strong><br>Original shadow estimate, even if expired or rolled back. This does not establish implementation.</p>` : ""}
     <p class="lede">${plan?.items.length ? "Comparing " + n(plan.items.length) + (plan.items.length === 1 ? " changed workflow" : " changed workflows") + " from the " + c.m(plan.bill) + " workspace plan." : "Compare only the workflows in your selected plan."} <a href="#opportunities">Return to plan →</a></p>`;
   if (!plan?.items.length) {
     root.insertAdjacentHTML(
@@ -151,6 +152,7 @@ export function bill(c, root) {
               start: v.start,
               end: v.end,
               recorded: v.recorded,
+              approval: c.archive?.digest,
               strategy,
               settings,
               plan,

@@ -117,7 +117,7 @@ const { chromium } = require("playwright"),
     await p.keyboard.press("Escape");
     await p.click('[data-row="digest"]');
     await see("1,200 proven duplicates");
-    await click("Finance brief ↗");
+    await click("Brief & export ↗");
     await view("finance");
     const evidence = JSON.parse(await snap("Evidence JSON"));
     const cli = JSON.parse(execFileSync("python3", ["-m", "opportunities"]));
@@ -163,7 +163,7 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await click("Inspect pseudonyms");
     await see("p-72");
     await view("actors");
-    await click("Finance brief ↗");
+    await click("Brief & export ↗");
     assert.ok(!(await snap("Evidence JSON")).includes("p-72"));
     await p.keyboard.press("Escape");
     await click("Hide pseudonyms");
@@ -269,8 +269,11 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
         return route.fulfill({
           json: { receipt: null, status: "none", history: [], version: 0 },
         });
-      if (op === "archive") return route.fulfill({json:{saved:null}});
-      if (op === "overview") return route.fulfill({json:{plans:{fewest:null},status:"limited"}});
+      if (op === "archive") return route.fulfill({ json: { saved: null } });
+      if (op === "overview")
+        return route.fulfill({
+          json: { plans: { fewest: null }, status: "limited" },
+        });
       if (op === "show" || op === "choice")
         return route.fulfill({
           json: {
@@ -284,7 +287,7 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
       return route.abort();
     });
     await p.reload();
-    await click("Finance brief ↗");
+    await click("Brief & export ↗");
     assert.ok((await snap("Save CSV")).includes("'=SUM(1,1)"));
     await p.keyboard.press("Escape");
     await nav("All workflow decisions →");
@@ -300,7 +303,7 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await click("Next");
     await click("Previous");
     await p.keyboard.press("Escape");
-    await click("1 record");
+    await click("View evidence");
     await nav("Inspect decision →");
     await p.waitForSelector('[data-row="Atlas"][aria-pressed="true"]');
     assert.ok(!p.url().includes("Atlas"));

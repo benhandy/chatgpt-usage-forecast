@@ -22,7 +22,8 @@ export function importer(c, init) {
   dialog.addEventListener("close", discard, { once: true });
   if ($("original"))
     $("original").onclick = async () => {
-      location.reload();
+      await init();
+      close();
     };
   file.onchange = async () => {
     discard();
@@ -36,7 +37,7 @@ export function importer(c, init) {
       token = pre.upload;
       if (!container.isConnected || !dialog.open) return discard();
       const m = currency(pre.currency);
-      container.innerHTML = `<h3>Check before opening</h3>${rows({ "Period (end exclusive)": pre.start + " to " + pre.end, "Service charges": m(pre.amount), "With owner": m(pre.owned), Coverage: pre.coverage.represented + " / " + pre.coverage.days + " days", Unallocated: pre.totals.unallocated, "Statement difference": pre.totals.statement_delta, "Eligible records": pre.eligible + " / " + pre.records })}
+      container.innerHTML = `<h3>Check before opening</h3><p>${esc(pre.currency)} · Service spend · recorded ${esc(pre.recorded)} · revision ${pre.revision}</p>${rows({ "Period (end exclusive)": pre.start + " to " + pre.end, "Service charges": m(pre.amount), "With owner": m(pre.owned), Coverage: pre.coverage.represented + " / " + pre.coverage.days + " days", Unallocated: pre.totals.unallocated, "Statement difference": pre.totals.statement_delta, "Eligible records": pre.eligible + " / " + pre.records })}
  <p>${pre.stale ? "Stale evidence. " : ""}${pre.eligible ? "Only supported changes can be rehearsed." : "Exploration only. Check coverage, terms, quality and statement totals."}</p>
  <button id="useFile" class="primary">Open validated source</button>`;
       $("useFile").onclick = async (e) => {

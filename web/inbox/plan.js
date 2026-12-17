@@ -15,8 +15,12 @@ export const names = {
   fewest: "Fewest changes",
   largest: "Largest reduction",
   downside: "Downside protection",
-  alternative: "Next fit",
+  alternative: "Next best fit",
 };
+export const strategyLabel = (c, k = c.strategy) =>
+  c.result.status === "infeasible" && k === "fewest"
+    ? "Closest achievable"
+    : names[k];
 const meaning = {
   fewest:
     "Minimize changed workflows, then setup cost. Higher net benefit breaks a tie.",
@@ -50,7 +54,7 @@ export function workspace(v) {
       op,
       snapshot: [v.fingerprint, v.current],
       constraints: ctx.settings,
-      ...(ctx.upload ? { upload: ctx.upload } : {}),
+      upload: ctx.upload,
       ...(op === "plan" ? {} : { strategy: ctx.strategy }),
       ...fields,
     });
@@ -185,7 +189,7 @@ function stress(c) {
   ];
   modal(
     "What could break this plan?",
-    `<p>${meaning[c.strategy]}</p>
+    `<p>${c.result.status === "infeasible" && c.strategy === "fewest" ? "No fit. Showing the largest available reduction." : meaning[c.strategy]}</p>
  ${tab(
    ["One change at a time", "Net benefit", "After reserve"],
    Object.entries(p.stress).map(([k, x], i) => [
@@ -203,7 +207,7 @@ function stress(c) {
      .map(([k, title]) => {
        const a = r.plans[k];
        return [
-         title,
+         strategyLabel(c, k),
          n(a.items.length),
          m(a.fee),
          m(a.net),
@@ -218,7 +222,7 @@ function preview(c, q, commit) {
   const { index, m, plan: p, strategy } = c;
   modal(
     "Preview impact",
-    `<div class="kicker">Local simulation · ${names[strategy]}</div>
+    `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
  <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${esc(p.worstScenario)} leaves ${balance(p.worstHeadroom, m)}.</p>
  <p>All ${n(p.protected)} protected calls bypass changes. Shadow approval has no effect on real traffic, spending or provider settings.</p>
  ${p.items
@@ -253,7 +257,7 @@ function state(c, el, s, refresh) {
     `<a href="#opportunities?row=${c.ref(index.get(id))}">${label(index.get(id))}</a>`;
   el.innerHTML = `${
     receipt
-      ? `<p><strong>Shadow ${esc(s.status)}</strong> · v${receipt.version} · ${esc(names[receipt.spec.strategy])}</p>
+      ? `<p><strong>Shadow ${esc(s.status)}</strong> · v${receipt.version} · ${esc(receipt.spec.strategy === "fewest" && receipt.spec.plan.headroom < 0 ? "Closest achievable" : names[receipt.spec.strategy])}</p>
  <small>${n(receipt.rules.length)} simulated rules · expires ${date(receipt.ruleUntil)}. No production effect.</small>`
       : ""
   }
@@ -270,6 +274,11 @@ function state(c, el, s, refresh) {
     if (!el.isConnected) return;
     close();
     state(c, el, next, refresh);
+    if (op === "rollback")
+      el.insertAdjacentHTML(
+        "afterbegin",
+        "<p><strong>Plan rolled back.</strong> Prior rule state restored.</p>",
+      );
     el.focus();
   };
   if ($("planPreview"))
@@ -333,15 +342,15 @@ export async function overview(c, root, refresh) {
          .filter(([k]) => r.plans[k])
          .map(
            ([k, t]) =>
-             `<button id="${k}" aria-pressed="${k === strategy}">${t}</button>`,
+             `<button id="${k}" aria-pressed="${k === strategy}">${strategyLabel(c, k)}</button>`,
          )
          .join("")}</div>
  <div class="planGrid"><div><div class="kicker">If this period repeated</div>
  <h2>${r.status === "infeasible" ? "No eligible plan reaches the target." : p.items.length ? balance(p.headroom, m) + "." : p.headroom < 0 ? "No tested change improves the downside." : "No changes needed."}</h2>
- <p>${r.status === "infeasible" || (!p.items.length && p.headroom < 0) ? balance(p.headroom, m) + " with this selection. " : ""}${meaning[strategy]}</p>
+ <p>${r.status === "infeasible" || (!p.items.length && p.headroom < 0) ? balance(p.headroom, m) + " with this selection. " : ""}${r.status === "infeasible" && strategy === "fewest" ? "Showing the largest available reduction after fees." : meaning[strategy]}</p>
  ${comparison(c)}
  <p><b>${p.worstHeadroom < 0 ? "At risk" : "Within tested scenarios"}</b> · ${esc(p.worstScenario)} leaves ${balance(p.worstHeadroom, m)}.</p>
- <button id="stress" class="link">Compare downside scenarios →</button></div>
+ <button id="stress" class="link">Compare plans & risks →</button></div>
  <article class="panel proposal">
  <div class="kicker">${p.items.length} workflow${p.items.length === 1 ? "" : "s"} · ${m(p.fee)} setup included</div>
  <h2>${m(p.net)} net reduction</h2>
@@ -357,7 +366,7 @@ export async function overview(c, root, refresh) {
  ${p.items.length ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}
  </article></div>
  ${strategy === "fewest" && alt ? `<p class="why">${n(r.fits)} of ${n(r.feasible)} allowed combinations fit. The next fit leaves ${m(alt.headroom)} headroom for ${m(alt.fee)} in setup.</p>` : ""}`
-     : `<article class="panel"><h2>${r.status === "limited" ? "Search bound reached" : "More evidence needed"}</h2><p>${r.status === "limited" ? "Narrow the eligible workflows. No optimality claim is possible." : "Check statement totals, source freshness, currency and contract coverage before modeling changes."}</p></article>`
+     : `<article class="panel"><h2>${r.status === "limited" ? "Search bound reached" : "More evidence needed"}</h2><p>${r.status === "limited" ? "Narrow the eligible workflows. No optimality claim is possible." : "Check statement totals, source freshness, currency and contract coverage before modeling changes."} <a href="#archive">Compare a past approval →</a></p></article>`
  }
  <div class="row closing"><div><b>${n(v.rows.length)} records · ${v.currency} ${v.totals.unallocated} unallocated</b><br><small>${v.coverage.represented}/${v.coverage.days} days · recorded ${v.recorded.slice(0, 10)} · ${v.totals.statement_delta === "0" ? "Statement matched" : "Statement missing or disputed"}</small></div>
  <a href="#opportunities?row=${c.ref(v.rows[0])}">All workflow decisions →</a></div>`;

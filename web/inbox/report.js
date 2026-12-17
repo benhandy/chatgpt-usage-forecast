@@ -1,6 +1,6 @@
 import { $, esc, tab, modal, save } from "/decisions/ui.js";
 import { action, label, when } from "./common.js";
-import { names, balance } from "./plan.js";
+import { strategyLabel, balance } from "./plan.js";
 const csvCell = (x) => {
   const s = String(x ?? "");
   return (
@@ -15,7 +15,7 @@ export function finance(c) {
   const chosen = new Map(p?.items.map((a) => [a.id, a]));
   const later = new Map(f?.rows.map((a) => [a.id, a]));
   const context = p
-    ? names[strategy]
+    ? (c.result.status === "infeasible" ? "No fit · " : "") + strategyLabel(c)
     : c.result.status === "limited"
       ? "Incomplete search"
       : "No supported plan";
@@ -30,7 +30,7 @@ export function finance(c) {
     `<article id="paper"><div class="kicker">yawn.spend · ${when(v)}</div>
  <h2>${p ? m(p.net) + " modeled reduction" : context}</h2>
  <div class="summary">${stats.map(([k, x]) => `<div><span>${k}</span><b>${x}</b></div>`).join("")}</div>
- <h3>${context} · ${p?.items.length || 0} changes</h3>
+ <h3>${c.archive ? "Historical approval v" + c.archive.version + " · " : ""}${context} · ${p?.items.length || 0} changes</h3>
  <p>${m(s.reserve)} reserve · ${s.ceiling === null ? "No setup ceiling" : m(s.ceiling) + " setup cap"} · ${s.exclude.length} exclusions · ${p ? m(p.fee) + " setup included" : "Pricing unavailable"}.</p>
  ${
    p?.items.length
@@ -65,6 +65,7 @@ export function finance(c) {
           scale: 1e6,
           view: v,
           selection: {
+            approval: c.archive?.digest,
             strategy,
             settings: s,
             plan: p,
@@ -100,6 +101,8 @@ export function finance(c) {
         "source",
         "revision",
         "method",
+        "approval_digest",
+        "worst_headroom_micros",
         "evidence",
       ],
       ...v.rows.map((r) => {
@@ -126,6 +129,8 @@ export function finance(c) {
           v.source,
           v.revision,
           c.result.version,
+          c.archive?.digest,
+          p?.worstHeadroom,
           b?.reasons.join(" · ") || r.reasons.join(" · "),
         ];
       }),

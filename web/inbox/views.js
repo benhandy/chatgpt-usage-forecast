@@ -121,7 +121,7 @@ export function usage(v, root, memory = {}) {
             esc(g.name),
             ["Mixed", "Unknown"].includes(g.unit) ? "—" : n(g.units),
             m(g.amount),
-            `<button data-drill="${i}">${g.rows.length} ${g.rows.length === 1 ? "record" : "records"}</button>`,
+            `<button data-drill="${i}">${g.rows.length === 1 ? "View evidence" : g.rows.length + " records"}</button>`,
           ]),
         ) +
         `<div class="inline">${offset ? '<button id="prev">Previous</button>' : ""}${offset + 25 < grouped.length ? '<button id="next">Next</button>' : ""}</div>`
@@ -163,11 +163,13 @@ export function usage(v, root, memory = {}) {
   }
   const reset = () => {
     offset = 0;
+    memory.position = null;
     render();
   };
   $("filters").onclick = () => {
     const menu = $("dimensions");
     menu.hidden = !menu.hidden;
+    memory.open = !menu.hidden;
     $("filters").setAttribute("aria-expanded", String(!menu.hidden));
   };
   $("search").oninput = reset;
@@ -202,6 +204,7 @@ export function usage(v, root, memory = {}) {
       : "Only complete records within the dates are included.";
     reset();
   };
+  if (memory.open) $("filters").click();
   if (memory.values)
     for (const [k, x] of Object.entries(memory.values)) $(k).value = x;
   offset = memory.offset || 0;
@@ -222,7 +225,7 @@ export function usage(v, root, memory = {}) {
 export async function owners(v, root, r, c) {
   const m = currency(v.currency);
   root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Owner reviews</h1>
- <p class="lede">Decisions stay local. ${c.plan?.items.length ? '<a href="#follow">Check the next bill →</a>' : ""}</p>
+ <p class="lede">Decisions stay local. <a href="#archive">Compare a past approval →</a>  ${c.plan?.items.length ? '<a href="#follow">Check the next bill →</a>' : ""}</p>
  <label>Review scope <select id="scope"><option>Selected plan</option><option>Standalone workflow</option></select></label>
  <div class="split"><section><label class="selectrow">Workflow record<select id="ownerRow"></select></label><div id="metrics"></div></section><section class="panel" id="review"></section></div>`;
   const fill = (term = "") => {
@@ -291,6 +294,10 @@ export async function owners(v, root, r, c) {
  <div class="inline">${act ? `<button class="primary" id="transition">${act[1]}</button>` : ""}<a href="#opportunities?row=${ref(v, r)}">View workflow →</a></div>`;
     if (act) $("transition").onclick = async () => show(act[0], o.version);
   };
-  $("scope").onchange = () => show("show");
+  $("scope").selectedIndex = c.scope || 0;
+  $("scope").onchange = () => {
+    c.scope = $("scope").selectedIndex;
+    return show("show");
+  };
   await show("show");
 }

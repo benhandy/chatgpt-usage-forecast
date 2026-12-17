@@ -48,6 +48,7 @@ async function inbox(v, root, r) {
 }
 let ctx;
 const nav = async (focus) => {
+  if (ctx) $("brief").onclick = () => finance(ctx);
   const [page, params] = location.hash.slice(1).split("?");
   const key = !page || page === "main" ? "opportunities" : page;
   close();
@@ -56,7 +57,7 @@ const nav = async (focus) => {
   $("main").replaceChildren(root);
   for (const a of document.querySelectorAll("nav a")) {
     a.removeAttribute("aria-current");
-    if (a.hash === "#" + (key === "follow" ? "owners" : key))
+    if (a.hash === "#" + (["follow", "archive"].includes(key) ? "owners" : key))
       a.setAttribute("aria-current", "page");
   }
   if (key === "study") return study(root, api);
@@ -68,8 +69,52 @@ const nav = async (focus) => {
     : id
       ? v.rows[Number(id.split("-")[1])]
       : null;
-  const record = r && ref(v, r) === id ? r : v.rows[0];
+  if (id !== null && (!r || ref(v, r) !== id)) {
+    root.innerHTML =
+      '<h1>Workflow unavailable</h1><p>This link does not match the current source. <a href="#usage">Find the workflow in Explore →</a></p>';
+    return;
+  }
+  const record = r || v.rows[0];
   if (key === "usage") return usage(v, root, ctx.explore);
+  if (key === "archive") {
+    $("brief").disabled = true;
+    try {
+      const snapshot = [v.fingerprint, v.current];
+      const { saved } = await api({ op: "archive", snapshot });
+      if (!root.isConnected) return;
+      if (!saved) {
+        root.innerHTML =
+          '<h1>No past approval found</h1><p>Reopen the original file on the machine where you approved the plan. <a href="#owners">Back to reviews →</a></p>';
+        return;
+      }
+      const original = {
+        ...ctx,
+        settings: saved.constraints,
+        plan: saved.plan,
+        strategy: saved.strategy,
+        follow: null,
+        archive: saved,
+        result: {
+          status:
+            saved.plan.headroom < 0 && saved.strategy === "fewest"
+              ? "infeasible"
+              : "archived",
+          version: saved.pricing,
+        },
+        request: (_, payload) =>
+          api({
+            op: "archived-follow",
+            ...payload,
+            snapshot,
+            digest: saved.digest,
+          }),
+      };
+      $("brief").onclick = () => finance(original);
+      return bill(original, root);
+    } finally {
+      $("brief").disabled = false;
+    }
+  }
   if (key === "follow") return bill(ctx, root);
   if (key === "owners") return owners(v, root, record, ctx);
   if (id) return inbox(v, root, record);
@@ -80,7 +125,7 @@ const nav = async (focus) => {
 async function init(upload = null) {
   const v = await api({ op: "list", ...(upload ? { upload } : {}) });
   const next = workspace(v);
-  next.upload = upload;
+  next.upload = upload || undefined;
   next.ref = (r) => ref(v, r);
   next.evidence = (r) => evidence(v, r);
   next.explore = {};
