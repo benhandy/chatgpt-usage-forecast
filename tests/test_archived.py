@@ -1,5 +1,6 @@
 """Historical comparisons must not turn into approvals or repricing."""
 import copy
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -7,7 +8,7 @@ import unittest
 
 from opportunities.fixtures import demo
 from opportunities.service import book
-from shadow import archived, portfolio
+from shadow import archived, portfolio, registry
 
 
 class ApprovedHistory(unittest.TestCase):
@@ -83,7 +84,7 @@ class ApprovedHistory(unittest.TestCase):
         member['amount'] += 1
         with self.assertRaises(ValueError):
             archived.load(self.db, changed)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("UPDATE shadow_events SET receipt='{}' WHERE scope=?",
                        (member['scope'],))
         with self.assertRaises(ValueError):
@@ -93,8 +94,34 @@ class ApprovedHistory(unittest.TestCase):
         self.approve()
         self.op('rollback', version=1)
         last = self.approve()
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute('UPDATE shadow_events SET receipt=? WHERE scope=? AND version=?',
                        ('{}', last['spec']['scope'], last['version']))
         with self.assertRaises(ValueError):
             archived.load(self.db, self.old)
+
+    def test_selection_totals_checked_even_with_new_checksums(self):
+        receipt = self.approve()
+        spec = receipt['spec']
+        spec['plan']['net'] += 1
+        selection = {k:v for k, v in spec.items() if k not in ('selection', 'current')}
+        selection['items'] = [{k:v for k, v in m.items() if k != 'version'} for m in spec['items']]
+        spec['selection'] = registry.digest(selection)
+        receipt.pop('digest')
+        receipt['digest'] = registry.digest(receipt)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute('UPDATE shadow_events SET receipt=? WHERE scope=?',
+                       (registry.encode(receipt), spec['scope']))
+        with self.assertRaises(ValueError):
+            archived.load(self.db, self.view)
+
+    def test_no_fallback_to_more_recent_but_unrelated_revision(self):
+        first = self.approve()
+        self.op('rollback', version=1)
+        next_data = demo()
+        next_data['evidence']['revision'] += 1
+        self.view = dict(book(next_data, '2025-07-01'), simulated=False)
+        later = self.approve()
+        self.assertNotEqual(later['digest'], first['digest'])
+        self.assertEqual(archived.load(self.db, self.old)['digest'], first['digest'])
+        self.assertEqual(archived.load(self.db, self.view)['digest'], later['digest'])
