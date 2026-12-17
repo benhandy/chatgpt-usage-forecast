@@ -39,6 +39,26 @@ class ApprovedHistory(unittest.TestCase):
     def approve(self):
         return self.op('approve', token=self.op('preview')['token'])['receipt']
 
+    def test_historical_http_boundary(self):
+        from opportunities.service import dispatch
+        view = dict(self.view,simulated=True)
+        self.view = view
+        snapshot = [view['fingerprint'],view['current']]
+        request = dict(op='archive',snapshot=snapshot)
+        self.assertIsNone(dispatch(self.db,request,view)['saved'])
+        receipt = self.approve()
+        self.op('rollback',version=1)
+        saved = dispatch(self.db,request,view)['saved']
+        self.assertEqual(saved['digest'],receipt['digest'])
+        follow = dict(request,op='archived-follow',digest=saved['digest'],scenario='matched')
+        result = dispatch(self.db,follow,view)
+        self.assertEqual(result['planned'],1268000000)
+        self.assertEqual(result['variance'],652000000)
+        for kwargs in (dict(plan={}),dict(snapshot=[]),dict(digest='other'),dict(raw='{}')):
+            with self.assertRaises(ValueError):
+                dispatch(self.db,dict(follow,**kwargs),view)
+        self.assertEqual(self.op('state')['status'],'none')
+
     def test_none_on_missing_or_unapproved_database(self):
         self.assertIsNone(archived.load(self.db, self.view))
         self.assertFalse(self.db.exists())

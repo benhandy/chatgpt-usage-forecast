@@ -107,6 +107,18 @@ def dispatch(path,request,v):
     op=request['op']
     if not v['simulated']:
         check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
+    if op in ('archive', 'archived-follow'):
+        from shadow.archived import load
+        from evidence.follow import compare
+        check(request['snapshot'] == [v['fingerprint'],v['current']])
+        saved = load(path,v)
+        if op == 'archive':
+            check(request.keys() == {'op','snapshot'})
+            return {'saved':saved}
+        check(saved and request.keys() == {'op','snapshot','digest','scenario'} |
+              ({'raw'} if request.get('scenario') == 'upload' else set()))
+        check(saved['digest'] == request['digest'])
+        return compare(v,saved['plan'],request['scenario'],request.get('raw'))
     if op in ('plan','follow','choice','overview') or (isinstance(op,str) and op.startswith('bundle-')):
         from .decision import decision
         return decision(path,v,request)
