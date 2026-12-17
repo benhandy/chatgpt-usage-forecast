@@ -78,17 +78,23 @@ def state(path, scope, evidence=None, *, now=None):
         return view(db, scope, clock(now), evidence)
 
 
-def preview(path, spec, *, now=None):
+def preview(path, spec, *, now=None, review=None):
     spec = validate(spec)
     with transaction(path) as db:
         stamp = clock(now)
         version, receipt, status, _ = latest(db, spec['scope'])
         check(effective(receipt, status, stamp, spec['evidence']) != 'active',
               'Pause the active shadow rule first.')
-        return quote(db, spec, version, stamp, FORMAT)
+        return quote(db, spec, version, stamp, FORMAT, review=review)
 
 
-def quote(db, spec, version, stamp, schema):
+def _quote_key(token, review):
+    # Keep existing quotes valid. A rule reviewed inside a plan also binds
+    # that context, even if an independent review would yield the same rule.
+    return digest(token if review is None else [token, review])
+
+
+def quote(db, spec, version, stamp, schema, *, review=None):
     """Commit only a digest. The caller rebuilds the exact quote before activation."""
     db.execute('''CREATE TABLE IF NOT EXISTS shadow_quotes (
         id TEXT PRIMARY KEY, version INTEGER, offer TEXT, expires INTEGER, until INTEGER)''')
@@ -96,7 +102,7 @@ def quote(db, spec, version, stamp, schema):
     token = secrets.token_hex(24)
     expires, until = stamp + PREVIEW_SECONDS, stamp + RULE_SECONDS
     db.execute('INSERT INTO shadow_quotes VALUES (?,?,?,?,?)',
-               (digest(token), version, digest([schema, spec]), expires, until))
+               (_quote_key(token, review), version, digest([schema, spec]), expires, until))
     return dict(token=token, expires=expires, version=version, ruleUntil=until, spec=spec)
 
 
@@ -105,11 +111,11 @@ def record(db, scope, version, stamp, operation, receipt, status, quote=None):
                (scope, version, operation, stamp, encode(receipt), status, quote))
 
 
-def approve(path, spec, token, *, now=None):
+def approve(path, spec, token, *, now=None, review=None):
     spec = validate(spec)
     scope = spec['scope']
     check(isinstance(token, str) and len(token) == 48, 'Invalid preview token.')
-    key = digest(token)
+    key = _quote_key(token, review)
     with transaction(path) as db:
         stamp = clock(now)
         version, previous, status, last = latest(db, scope)

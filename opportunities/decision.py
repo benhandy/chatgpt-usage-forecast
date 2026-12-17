@@ -52,6 +52,29 @@ def included_work(view):
     return largest
 
 
+def _member(path, view, constraints, strategy, plan, fields):
+    """Reprice the selected action alone. The workflow's best offer can differ."""
+    from shadow import registry
+    from shadow.portfolio import selection
+
+    preview = fields['op'] == 'bundle-member-preview'
+    check(fields.keys() == ({'op', 'id'} if preview else {'op', 'id', 'token'}))
+    rows = {r['id']: r for r in view['rows']}
+    selected = selection(view, rows, constraints, strategy, plan, VERSION)
+    member = next((m for m in selected['items'] if m['id'] == fields['id']), None)
+    check(member is not None, 'This workflow is outside the selected plan.')
+    row = rows[member['id']]
+    spec = member['spec']
+    item = price(row, row['assumptions'], spec['action'])
+    check(dict(item, id=row['id'], protected=row['protected']) in plan['items'],
+          'The selected change no longer matches its price.')
+    review = [selected, view['current'], member['id']]
+    if preview:
+        quote = registry.preview(path, spec, review=review)
+        return dict(quote, item=item, bill=view['amount'] - item['net'])
+    return registry.approve(path, spec, fields['token'], review=review)
+
+
 def decision(path, view, request):
     op = request['op']
     constraints = request['constraints']
@@ -85,6 +108,8 @@ def decision(path, view, request):
                                  else {'op','scenario'}))
         check(plan and plan['items'])
         return compare(view,plan,fields['scenario'],fields.get('raw'))
+    if op in ('bundle-member-preview', 'bundle-member-approve'):
+        return _member(path, view, constraints, strategy, plan, fields)
     check(op in ('bundle-state','bundle-preview','bundle-approve','bundle-pause','bundle-rollback'))
     from shadow.portfolio import handle
     fields['op'] = op[7:]
