@@ -91,3 +91,9 @@ class Providers(unittest.TestCase):
         raw['cost']['data'][0]['group'].update(actor=dict(name='private'))
         with self.assertRaises(ValueError):
             convert(raw)
+
+    def test_claude_total_includes_output(self):
+        data = claude()
+        data['usage']['data'][0]['usage']['output_tokens'] = 9000
+        with self.assertRaises(ValueError):
+            convert(data)

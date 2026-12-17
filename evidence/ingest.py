@@ -36,7 +36,8 @@ def loads(text):
 def code(value, label=False):
     pattern = r'[A-Za-z0-9][ A-Za-z0-9_.-]{0,63}' if label else r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}'
     check(isinstance(value, str) and re.fullmatch(pattern, value) and value.strip() == value
-          and not value.lower().startswith(('sk-', 'sk_', 'bearer ', 'ghp_', 'github_pat_', 'akia')),
+          and not re.search(r'(^|[ ._-])(sk[-_]|bearer[ ._-]|gh[pousr]_|github_pat_|akia|xox[baprs]-)',
+                            value.lower()),
           'Expected a short, non-sensitive identifier.')
     return value
 
@@ -117,11 +118,15 @@ def validate_row(raw, meta):
         if r[k] is not None:
             count(r[k])
     check((r['unit'] is None) == (r['units'] is None))
-    if r['units'] is not None:
+    if r['units'] is None:
+        check(r['cached'] is None and r['uncached'] is None)
+    else:
         check(sum(r[k] or 0 for k in ('cached', 'uncached')) <= r['units'])
     if r['requests'] is not None:
         for k in ('outcomes', 'retries', 'failures'):
             check((r[k] or 0) <= r['requests'])
+        check((r['outcomes'] or 0) + max(r['failures'] or 0, r['retries'] or 0) <= r['requests'],
+              'Distinct successes exceed available attempts.')
         movable = (r['eligible'] or 0) + (r['duplicates'] or 0) - (r['overlap'] or 0)
         check(movable + (r['protected'] or 0) <= r['requests'], 'Inconsistent traffic counts.')
     if r['overlap'] is not None:

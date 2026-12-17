@@ -150,3 +150,12 @@ class Commands(unittest.TestCase):
             result = subprocess.run(cli+[str(path)], capture_output=True)
             self.assertNotIn(b'mustNeverPrintThis', result.stderr + result.stdout)
             self.assertEqual(result.returncode, 2)
+
+
+class PrivacyAndCounts(unittest.TestCase):
+    def test_nested_tokens_and_impossible_quantities(self):
+        for change in (dict(actor='svc-sk-proj-synthetic'),
+                       dict(workflow='Owner sk-proj-synthetic'), dict(cached=888),
+                       dict(uncached=2), dict(failures=4), dict(outcomes=4, retries=1)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                normalize(document(change))
