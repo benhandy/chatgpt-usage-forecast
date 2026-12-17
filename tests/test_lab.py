@@ -107,3 +107,20 @@ class Forecasts(unittest.TestCase):
         a = generate(2,3,7,[])
         b = generate(2,3,7,[dict(kind='Rate hike',start=18,days=8,strength=250)])
         self.assertEqual(forecasts(snapshot(a,17)),forecasts(snapshot(b,17)))
+
+from lab.policy import recommend
+
+
+class Options(unittest.TestCase):
+    def test_budget_and_guards(self):
+        w = generate(3,0,2,[])
+        self.assertEqual(recommend(snapshot(w,10,controls={'budget':200}))['pick'],'hold')
+        result = recommend(snapshot(w,10,controls={'floor':100}))
+        self.assertNotIn('route', [x['key'] for x in result['choices']])
+        self.assertEqual(recommend(snapshot(w,27))['pick'],'hold')
+        self.assertIsNone(recommend(snapshot(w,5))['pick'])
+
+    def test_same_baseline(self):
+        for company in range(6):
+            v=snapshot(generate(9,company,5,[]),11)
+            self.assertEqual(recommend(v)['forecast'],forecasts(v)['Recent'])
