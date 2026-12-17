@@ -1,0 +1,640 @@
+{
+  "companies": {
+    "Cedar Research": {
+      "Buffer": {
+        "benefit": 27677650,
+        "cost": 77803125,
+        "exposure": 30131895,
+        "fits": 34,
+        "harmful": 5,
+        "misses": 18
+      },
+      "Challenger": {
+        "benefit": 29821420,
+        "cost": 75659355,
+        "exposure": 28097090,
+        "fits": 36,
+        "harmful": 5,
+        "misses": 16
+      },
+      "Confirmation": {
+        "benefit": 26343245,
+        "cost": 79137530,
+        "exposure": 31512175,
+        "fits": 29,
+        "harmful": 4,
+        "misses": 15
+      },
+      "Incumbent": {
+        "benefit": 27677650,
+        "cost": 77803125,
+        "exposure": 30131895,
+        "fits": 34,
+        "harmful": 5,
+        "misses": 18
+      },
+      "None": {
+        "benefit": 0,
+        "cost": 105480775,
+        "exposure": 57561335,
+        "fits": 0,
+        "harmful": 0,
+        "misses": 0
+      },
+      "Threshold": {
+        "benefit": 5613880,
+        "cost": 99866895,
+        "exposure": 52000085,
+        "fits": 8,
+        "harmful": 5,
+        "misses": 5
+      }
+    },
+    "Fieldwork Studio": {
+      "Buffer": {
+        "benefit": 69383132,
+        "cost": 115166230,
+        "exposure": 25574940,
+        "fits": 232,
+        "harmful": 2,
+        "misses": 108
+      },
+      "Challenger": {
+        "benefit": 84985222,
+        "cost": 99564140,
+        "exposure": 13143782,
+        "fits": 233,
+        "harmful": 3,
+        "misses": 65
+      },
+      "Confirmation": {
+        "benefit": 69183732,
+        "cost": 115365630,
+        "exposure": 25698394,
+        "fits": 220,
+        "harmful": 3,
+        "misses": 103
+      },
+      "Incumbent": {
+        "benefit": 69006990,
+        "cost": 115542372,
+        "exposure": 26046800,
+        "fits": 231,
+        "harmful": 3,
+        "misses": 106
+      },
+      "None": {
+        "benefit": 0,
+        "cost": 184549362,
+        "exposure": 87124920,
+        "fits": 0,
+        "harmful": 0,
+        "misses": 0
+      },
+      "Threshold": {
+        "benefit": 20610168,
+        "cost": 163939194,
+        "exposure": 67784046,
+        "fits": 54,
+        "harmful": 2,
+        "misses": 47
+      }
+    },
+    "Harbor Services": {
+      "Buffer": {
+        "benefit": 9782348,
+        "cost": 122351515,
+        "exposure": 419195,
+        "fits": 191,
+        "harmful": 2,
+        "misses": 15
+      },
+      "Challenger": {
+        "benefit": 11931505,
+        "cost": 120202358,
+        "exposure": 168719,
+        "fits": 199,
+        "harmful": 0,
+        "misses": 9
+      },
+      "Confirmation": {
+        "benefit": 5153253,
+        "cost": 126980610,
+        "exposure": 1185570,
+        "fits": 122,
+        "harmful": 3,
+        "misses": 46
+      },
+      "Incumbent": {
+        "benefit": 5219826,
+        "cost": 126914037,
+        "exposure": 1248001,
+        "fits": 137,
+        "harmful": 2,
+        "misses": 50
+      },
+      "None": {
+        "benefit": 0,
+        "cost": 132133863,
+        "exposure": 4204143,
+        "fits": 0,
+        "harmful": 0,
+        "misses": 0
+      },
+      "Threshold": {
+        "benefit": 737396,
+        "cost": 131396467,
+        "exposure": 3530916,
+        "fits": 0,
+        "harmful": 12,
+        "misses": 0
+      }
+    },
+    "Northstar Support": {
+      "Buffer": {
+        "benefit": 11194972,
+        "cost": 100754542,
+        "exposure": 918101,
+        "fits": 186,
+        "harmful": 1,
+        "misses": 25
+      },
+      "Challenger": {
+        "benefit": 14935472,
+        "cost": 97014042,
+        "exposure": 681569,
+        "fits": 212,
+        "harmful": 0,
+        "misses": 16
+      },
+      "Confirmation": {
+        "benefit": 8159831,
+        "cost": 103789683,
+        "exposure": 1217240,
+        "fits": 144,
+        "harmful": 2,
+        "misses": 43
+      },
+      "Incumbent": {
+        "benefit": 8116043,
+        "cost": 103833471,
+        "exposure": 1506399,
+        "fits": 151,
+        "harmful": 1,
+        "misses": 44
+      },
+      "None": {
+        "benefit": 0,
+        "cost": 111949514,
+        "exposure": 5837166,
+        "fits": 0,
+        "harmful": 0,
+        "misses": 0
+      },
+      "Threshold": {
+        "benefit": 1381121,
+        "cost": 110568393,
+        "exposure": 4549840,
+        "fits": 1,
+        "harmful": 13,
+        "misses": 1
+      }
+    },
+    "Orchard Commerce": {
+      "Buffer": {
+        "benefit": 80038270,
+        "cost": 741714008,
+        "exposure": 42362048,
+        "fits": 152,
+        "harmful": 1,
+        "misses": 13
+      },
+      "Challenger": {
+        "benefit": 89536472,
+        "cost": 732215806,
+        "exposure": 41411402,
+        "fits": 153,
+        "harmful": 0,
+        "misses": 5
+      },
+      "Confirmation": {
+        "benefit": 58528042,
+        "cost": 763224236,
+        "exposure": 44700980,
+        "fits": 101,
+        "harmful": 0,
+        "misses": 15
+      },
+      "Incumbent": {
+        "benefit": 59663050,
+        "cost": 762089228,
+        "exposure": 43445880,
+        "fits": 107,
+        "harmful": 0,
+        "misses": 22
+      },
+      "None": {
+        "benefit": 0,
+        "cost": 821752278,
+        "exposure": 90272652,
+        "fits": 0,
+        "harmful": 0,
+        "misses": 0
+      },
+      "Threshold": {
+        "benefit": 11284356,
+        "cost": 810467922,
+        "exposure": 79819918,
+        "fits": 0,
+        "harmful": 1,
+        "misses": 0
+      }
+    },
+    "Relay Systems": {
+      "Buffer": {
+        "benefit": 16649566,
+        "cost": 107730466,
+        "exposure": 2394053,
+        "fits": 203,
+        "harmful": 1,
+        "misses": 34
+      },
+      "Challenger": {
+        "benefit": 17809466,
+        "cost": 106570566,
+        "exposure": 2110733,
+        "fits": 210,
+        "harmful": 1,
+        "misses": 27
+      },
+      "Confirmation": {
+        "benefit": 14211354,
+        "cost": 110168678,
+        "exposure": 2846534,
+        "fits": 185,
+        "harmful": 2,
+        "misses": 59
+      },
+      "Incumbent": {
+        "benefit": 14569011,
+        "cost": 109811021,
+        "exposure": 2752299,
+        "fits": 190,
+        "harmful": 2,
+        "misses": 57
+      },
+      "None": {
+        "benefit": 0,
+        "cost": 124380032,
+        "exposure": 13786090,
+        "fits": 0,
+        "harmful": 0,
+        "misses": 0
+      },
+      "Threshold": {
+        "benefit": 2637886,
+        "cost": 121742146,
+        "exposure": 11169114,
+        "fits": 1,
+        "harmful": 4,
+        "misses": 1
+      }
+    }
+  },
+  "gates": {
+    "All-in cost did not increase": true,
+    "Exposure per projected fit did not increase": true,
+    "Fixed cohort exposure decreased": true,
+    "No additional harmful cases": true,
+    "No additional uncovered cycles": true,
+    "P95 exposure did not increase": true,
+    "Protected outcomes preserved": true,
+    "Retained at least 90% of projected fit count": true,
+    "Routed quality stayed within guard": true,
+    "Total exposure decreased": true
+  },
+  "n": 1440,
+  "original": {
+    "fits": 847,
+    "missExposure": 32941049,
+    "misses": 279,
+    "requests": 973
+  },
+  "pairedDeltas": {
+    "814501": {
+      "cost": -2893146,
+      "exposure": -806534,
+      "fixedExposure": -806534,
+      "harmful": 0
+    },
+    "814502": {
+      "cost": -2242300,
+      "exposure": -623432,
+      "fixedExposure": -403272,
+      "harmful": 0
+    },
+    "814503": {
+      "cost": -3890544,
+      "exposure": -1405263,
+      "fixedExposure": -1405263,
+      "harmful": 0
+    },
+    "814504": {
+      "cost": -3034787,
+      "exposure": -924251,
+      "fixedExposure": -924251,
+      "harmful": 0
+    },
+    "814505": {
+      "cost": -3647805,
+      "exposure": -1000866,
+      "fixedExposure": -999835,
+      "harmful": 0
+    },
+    "814506": {
+      "cost": -3005645,
+      "exposure": -1213488,
+      "fixedExposure": -1213488,
+      "harmful": -1
+    },
+    "814507": {
+      "cost": -2814891,
+      "exposure": -390242,
+      "fixedExposure": -383878,
+      "harmful": -1
+    },
+    "814508": {
+      "cost": -3399365,
+      "exposure": -520686,
+      "fixedExposure": -504254,
+      "harmful": 1
+    },
+    "814509": {
+      "cost": -2429500,
+      "exposure": -663103,
+      "fixedExposure": -663103,
+      "harmful": 0
+    },
+    "814510": {
+      "cost": -3455960,
+      "exposure": -706720,
+      "fixedExposure": -706720,
+      "harmful": 0
+    },
+    "814511": {
+      "cost": -3629881,
+      "exposure": -1363775,
+      "fixedExposure": -1363775,
+      "harmful": 0
+    },
+    "814512": {
+      "cost": -3090416,
+      "exposure": -1096205,
+      "fixedExposure": -1096205,
+      "harmful": -1
+    },
+    "814513": {
+      "cost": -3460727,
+      "exposure": -457764,
+      "fixedExposure": -457764,
+      "harmful": 0
+    },
+    "814514": {
+      "cost": -3491080,
+      "exposure": -1118661,
+      "fixedExposure": -1118661,
+      "harmful": 0
+    },
+    "814515": {
+      "cost": -2611066,
+      "exposure": -762508,
+      "fixedExposure": -713258,
+      "harmful": 0
+    },
+    "814516": {
+      "cost": -3693852,
+      "exposure": -1427979,
+      "fixedExposure": -1427979,
+      "harmful": 0
+    },
+    "814517": {
+      "cost": -3270529,
+      "exposure": -1576416,
+      "fixedExposure": -1576416,
+      "harmful": -1
+    },
+    "814518": {
+      "cost": -4095945,
+      "exposure": -1000089,
+      "fixedExposure": -831303,
+      "harmful": 0
+    },
+    "814519": {
+      "cost": -4232575,
+      "exposure": -2009257,
+      "fixedExposure": -2009257,
+      "harmful": 0
+    },
+    "814520": {
+      "cost": -2376973,
+      "exposure": -450740,
+      "fixedExposure": -450740,
+      "harmful": -1
+    }
+  },
+  "passed": true,
+  "policies": {
+    "Buffer": {
+      "abstentions": 1300,
+      "benefit": 214725938,
+      "blockedDays": 182,
+      "cost": 1265519886,
+      "delay3": 21590.708539167255,
+      "earlyWarnings": 1115,
+      "expired": 0,
+      "exposure": 101800232,
+      "falseWarnings": 291,
+      "fee": 13668000,
+      "fits": 998,
+      "fixedExposure": 31770032,
+      "fixedMisses": 212,
+      "fixedN": 850,
+      "harmful": 12,
+      "lost": 0,
+      "missExposure": 31826114,
+      "misses": 213,
+      "n": 1440,
+      "outcomes": 77439585,
+      "p95Exposure": 540345,
+      "quality": 96,
+      "regret": 103566.63091037404,
+      "requests": 1115,
+      "uncovered": 23,
+      "worstExposure": 1893624
+    },
+    "Challenger": {
+      "abstentions": 1124,
+      "benefit": 249019557,
+      "blockedDays": 209,
+      "cost": 1231226267,
+      "delay3": 23720.10091743119,
+      "earlyWarnings": 1158,
+      "expired": 0,
+      "exposure": 85613295,
+      "falseWarnings": 333,
+      "fee": 15648000,
+      "fits": 1043,
+      "fixedExposure": 15925019,
+      "fixedMisses": 136,
+      "fixedN": 850,
+      "harmful": 9,
+      "lost": 0,
+      "missExposure": 16133931,
+      "misses": 138,
+      "n": 1440,
+      "outcomes": 77439585,
+      "p95Exposure": 468280,
+      "quality": 96,
+      "regret": 83201.36556104445,
+      "requests": 1158,
+      "uncovered": 23,
+      "worstExposure": 1893624
+    },
+    "Confirmation": {
+      "abstentions": 1648,
+      "benefit": 181579457,
+      "blockedDays": 136,
+      "cost": 1298666367,
+      "delay3": 19098.333098094565,
+      "earlyWarnings": 948,
+      "expired": 1,
+      "exposure": 107160893,
+      "falseWarnings": 127,
+      "fee": 12072000,
+      "fits": 801,
+      "fixedExposure": 33231878,
+      "fixedMisses": 296,
+      "fixedN": 850,
+      "harmful": 14,
+      "lost": 0,
+      "missExposure": 30673728,
+      "misses": 281,
+      "n": 1440,
+      "outcomes": 77439585,
+      "p95Exposure": 536702,
+      "quality": 96,
+      "regret": 114077.63091037404,
+      "requests": 948,
+      "uncovered": 23,
+      "worstExposure": 1940580
+    },
+    "Incumbent": {
+      "abstentions": 1539,
+      "benefit": 184252570,
+      "blockedDays": 146,
+      "cost": 1295993254,
+      "delay3": 18402.805222300634,
+      "earlyWarnings": 968,
+      "expired": 0,
+      "exposure": 105131274,
+      "falseWarnings": 146,
+      "fee": 11432000,
+      "fits": 850,
+      "fixedExposure": 34980975,
+      "fixedMisses": 297,
+      "fixedN": 850,
+      "harmful": 13,
+      "lost": 0,
+      "missExposure": 34980975,
+      "misses": 297,
+      "n": 1440,
+      "outcomes": 77439585,
+      "p95Exposure": 540345,
+      "quality": 96,
+      "regret": 122123.7212420607,
+      "requests": 968,
+      "uncovered": 23,
+      "worstExposure": 1893624
+    },
+    "None": {
+      "abstentions": 661,
+      "benefit": 0,
+      "blockedDays": 0,
+      "cost": 1480245824,
+      "delay3": 0.0,
+      "earlyWarnings": 0,
+      "expired": 0,
+      "exposure": 258786306,
+      "falseWarnings": 0,
+      "fee": 0,
+      "fits": 0,
+      "fixedExposure": 128236751,
+      "fixedMisses": 706,
+      "fixedN": 850,
+      "harmful": 0,
+      "lost": 0,
+      "missExposure": 0,
+      "misses": 0,
+      "n": 1440,
+      "outcomes": 77439585,
+      "p95Exposure": 999855,
+      "quality": null,
+      "regret": 262080.10515172902,
+      "requests": 0,
+      "uncovered": 23,
+      "worstExposure": 2801944
+    },
+    "Threshold": {
+      "abstentions": 1819,
+      "benefit": 42264807,
+      "blockedDays": 0,
+      "cost": 1437981017,
+      "delay3": 5692.736062103035,
+      "earlyWarnings": 820,
+      "expired": 2,
+      "exposure": 218853919,
+      "falseWarnings": 59,
+      "fee": 4914000,
+      "fits": 64,
+      "fixedExposure": 99851939,
+      "fixedMisses": 665,
+      "fixedN": 850,
+      "harmful": 37,
+      "lost": 0,
+      "missExposure": 15572131,
+      "misses": 54,
+      "n": 1440,
+      "outcomes": 77439585,
+      "p95Exposure": 881796,
+      "quality": null,
+      "regret": 219757.85815102328,
+      "requests": 821,
+      "uncovered": 23,
+      "worstExposure": 2576536
+    }
+  },
+  "protocol": "0546aba604c8b9ab923bc5746c37dc3c2d0d3007e7952ecee649da0ee6cc1eb0",
+  "rowsHash": "fb1ea1ec21da7e6ea055a7612c83bb0a22fd595a624b9fe6f06deafd7f50d0ac",
+  "seeds": [
+    814501,
+    814502,
+    814503,
+    814504,
+    814505,
+    814506,
+    814507,
+    814508,
+    814509,
+    814510,
+    814511,
+    814512,
+    814513,
+    814514,
+    814515,
+    814516,
+    814517,
+    814518,
+    814519,
+    814520
+  ]
+}
