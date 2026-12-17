@@ -80,3 +80,43 @@ class Pricing(unittest.TestCase):
         for rollout in range(0, 101, 7):
             m = self.price(['skip', 'Swift'], rollout=rollout, demand=103)
             self.assertEqual(sum(m['byId'].values()), m['pace'])
+
+from decisions.optimizer import search, POLICY
+from unittest.mock import patch
+
+
+class Search(unittest.TestCase):
+    def solve(self, case='June', **options):
+        src = fixture(case)
+        return search(src, summarize(src), case, options)
+
+    def test_deadline(self):
+        m = self.solve()
+        self.assertEqual((m['normal'], m['unchanged'][24], m['crossing']), (1440000, 1200000, 26))
+        p = m['best']
+        self.assertEqual((p['overlap'], p['cost'], p['delay'], p['latest']), (3000, 1200000, 24000, 21))
+        self.assertEqual(self.solve(start=22)['current']['cost'], 1224000)
+        self.assertEqual(self.solve(start=24)['path'][-1], 1272000)
+
+    def test_independent_enumeration(self):
+        for start in [21, 23, 30]:
+            for goal in range(1150000, 1500000, 17001):
+                oracle = []
+                for dup in (0, 1):
+                    for route in (0, 1):
+                        day = 16800 + (900*8 if not dup else 0) + (2400+600*(1-dup))*(3 if route else 8)
+                        total = 48000*(start-1) + day*(31-start)
+                        oracle.append((max(0, total-goal), dup+route, dup+2*route, total))
+                self.assertEqual(self.solve(goal=goal, start=start)['best']['cost'], min(oracle)[-1])
+
+    def test_alternatives(self):
+        self.assertEqual(self.solve('Healthy')['current']['actions'], [])
+        self.assertEqual(self.solve('Tight budget')['current']['gap'], 100000)
+        self.assertEqual(self.solve('Quality failure')['current']['actions'], ['skip'])
+        self.assertTrue(self.solve(protect='Triage', actions=['Swift'])['changed'])
+        with patch.dict(POLICY['Swift'], fee=100, earliest=22):
+            self.assertEqual(self.solve()['current']['actions'], ['skip'])
+            self.assertEqual(self.solve(start=22)['current']['cost'], 1224100)
+        for case in ('Stale', 'Incomplete'):
+            with self.assertRaises(ValueError):
+                self.solve(case)

@@ -58,3 +58,60 @@ def reprice(days, cfg, actions, rates):
         rounded[key] += 1
     return dict(pace=total, byId=rounded, skipped=float(round(redundant*skip, 2)),
                 routed=float(round(eligible*share, 2)))
+
+
+def search(source, metrics, case, options):
+    through, spent = metrics['through'], metrics['spend']
+    check(metrics['complete'] and case != 'Stale' and through < 30, 'No current forecast.')
+    cfg = settings(source, through, options)
+    start, goal = cfg['start'], cfg['goal']
+    days = source['days'][-7:]
+    tests = evaluations(case)
+    rates = {test['model']: test['rate'] for test in tests}
+    base = reprice(days, cfg, [], rates)
+    normal = spent + base['pace']*(30-through)
+    path = list(accumulate(metrics['daily']))
+    unchanged = path + [spent + base['pace']*i for i in range(1, 31-through)]
+    choices, rejected = [], {}
+    for count in range(3):
+        for actions in combinations(POLICY, count):
+            if count == 2 and 'skip' not in actions:
+                continue
+            reasons = [r for t in tests if t['model'] in actions for r in t['reasons']]
+            profile = reprice(days, cfg, actions, rates)
+            if ('skip' in actions and not profile['skipped'] or
+                    any(a in rates for a in actions) and not profile['routed']):
+                reasons.append('No eligible volume')
+            if any(POLICY[a]['earliest'] > start for a in actions):
+                reasons.append('Too early')
+            if reasons:
+                if count == 1:
+                    rejected[actions[0]] = reasons
+                continue
+            fee = sum(POLICY[a]['fee'] for a in actions)
+            burden = sum(POLICY[a]['burden'] for a in actions)
+            reduction = base['pace']-profile['pace']
+            def total(d):
+                return normal - reduction*(31-d) + fee
+            cost = total(start)
+            latest = max((d for d in range(through+1, 31) if total(d) <= goal and
+                          all(POLICY[a]['earliest'] <= d for a in actions)), default=None)
+            choices.append(dict(profile, actions=list(actions), cost=cost, fee=fee, burden=burden,
+                                gap=max(0, cost-goal), reduction=reduction, latest=latest,
+                                delay=total(start+1)-cost if start < 30 else normal-cost))
+    def rank(p):
+        return p['gap'], len(p['actions']), p['burden'], p['cost'], p['actions']
+    choices.sort(key=rank)
+    best = choices[0]
+    selected = next((p for p in choices if cfg['actions'] is not None and
+                     set(p['actions']) == set(cfg['actions'])), best)
+    single = {p['actions'][0]: p['reduction'] for p in choices if len(p['actions']) == 1}
+    for p in choices:
+        p['overlap'] = sum(single[a] for a in p['actions'])-p['reduction']
+    plan = [v if i < start else v-selected['reduction']*(i-start+1)+selected['fee']
+            for i, v in enumerate(unchanged, 1)]
+    return dict(cfg=cfg, normal=normal, base=base, best=best, current=selected, choices=choices,
+                rejected=rejected, unchanged=unchanged, path=plan, tests=tests, policies=POLICY,
+                safe=max(0, (goal-spent)//(30-through)),
+                crossing=next((i for i, v in enumerate(unchanged, 1) if v > goal), None),
+                changed=cfg['actions'] is not None and set(cfg['actions']) != set(selected['actions']))
