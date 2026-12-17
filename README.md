@@ -24,6 +24,10 @@ Open [June spending](http://127.0.0.1:8765/june) from the demo. Explore a fictio
 
 See [the walkthrough and import contract](docs/decisions.md) for an offline demonstration and replay controls.
 
+## Stress lab
+
+Open [Stress lab](http://127.0.0.1:8765/lab) from either local demo. Explore a fictional year, make a blind decision and inspect the cost of waiting. Run `python3 stress.py full` once to populate the 20-seed study. See [the experiment guide](docs/stress.md) for reproduction, commercial assumptions and limitations.
+
 ![April demo showing an April 19 action deadline, an April 27 projected overage and two possible daily targets](docs/dashboard.png)
 
 ### A 60-second walkthrough
