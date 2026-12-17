@@ -126,7 +126,7 @@ export function compare(c, refresh) {
      ? []
      : [["Worst of four tests", balance(a.worstHeadroom, m)]]),
  ]
-   .map(([title, val]) => `<div><small>${title}</small><b>${val}</b></div>`)
+   .map(([title, val]) => `<div><small>${title}</small><b class="${val.split(" ")[0].length > 10 ? "longMoney" : ""}">${val}</b></div>`)
    .join("")}</div>
  <div class="delta">${
    selected

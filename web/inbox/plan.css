@@ -495,7 +495,15 @@ dialog:has(.alternatives) {
     margin-top: 2px;
   }
   .proposalLine strong {
-    max-width: 37%;
+    max-width: 50%;
+    overflow-wrap: normal;
+  }
+  .proposalLine:has(.longMoney) {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .proposalLine .longMoney {
+    max-width: 100%;
   }
 }
 @media (max-width: 370px) {
@@ -730,7 +738,7 @@ dialog:has(.alternatives) {
 .rolloutMath td {
   overflow-wrap: normal;
 }
-.rolloutMath tr:nth-child(5) td {
+.rolloutMath tbody:first-of-type tr:nth-child(5) td {
   font-weight: 650;
 }
 .estimate:has(.longAmounts) .rolloutMath thead {
@@ -758,4 +766,29 @@ dialog:has(.alternatives) {
   padding-top: 16px;
   color: var(--ink);
   font-weight: 600;
+}
+
+.compareStats:has(.longMoney) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+}
+.compareStats .longMoney {
+  overflow-wrap: normal;
+}
+.estimate:has(.longAmounts) .calculation .reflow thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(100%);
+}
+@media (min-width: 601px) {
+  .estimate:has(.longAmounts) .calculation .reflow :is(tbody, tr, td) {
+    display: block;
+    padding-inline: 0;
+  }
+  .estimate:has(.longAmounts) .calculation .reflow td:not(:first-child)::before {
+    content: attr(data-label);
+    float: left;
+    color: var(--quiet);
+  }
 }

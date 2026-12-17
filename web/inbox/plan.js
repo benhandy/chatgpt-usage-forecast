@@ -340,7 +340,7 @@ function story(c) {
          .sort((a, b) => b.net - a.net)
          .map((a) => {
            const w = index.get(a.id);
-           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span><strong>${m(a.net)} <span aria-hidden="true">↗</span><small>planned reduction</small></strong></button>`;
+           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span><strong class="${m(a.net).length > 10 ? "longMoney" : ""}">${m(a.net)} <span aria-hidden="true">↗</span><small>planned reduction</small></strong></button>`;
          })
          .join("")}</div>`
      : `<p>Keep the current bill unchanged. ${required > 0 ? "Try comparing other plans." : "Choose Compare plans to see any further reductions."}</p>`

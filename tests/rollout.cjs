@@ -163,6 +163,16 @@ const out = process.env.SHOTS;
       }), "Never split the digits of a gap across lines");
     }
     await p.click("#editGoal");
+    await p.fill("#budget", "1.000001");
+    await p.click("#applyGoal");
+    await p.click("#stress");
+    const amounts = p.locator(".compareStats b.longMoney");
+    assert((await amounts.count()) > 0);
+    assert(await amounts.evaluateAll((cells) => cells.every(el =>
+      el.scrollWidth <= el.clientWidth && getComputedStyle(el).overflowWrap === "normal"
+    )));
+    await p.keyboard.press("Escape");
+    await p.click("#editGoal");
     await p.fill("#budget", "7940");
     await p.click("#applyGoal");
     await estimate.getByText("Matches the $7,940").waitFor();
