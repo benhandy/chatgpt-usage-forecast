@@ -2,6 +2,27 @@
 from evidence.ingest import check
 from evidence.follow import compare
 from .portfolio import solve, VERSION
+from .engine import price, slower_rollout
+
+
+def rollout_comparisons(view, plans):
+    """Project the priced stress without changing an approvable plan or its digest."""
+    rows = {r['id']: r for r in view['rows']}
+    cases = {}
+    for goal, plan in plans.items():
+        if not plan or not plan['items']:
+            continue
+        fee = 0
+        for item in plan['items']:
+            row = rows[item['id']]
+            terms = row['assumptions']
+            # A route or cleanup can round down to zero, eliminating its fee.
+            fee += price(row, dict(terms, **slower_rollout(terms)), item['action'])['fee']
+        delta = plan['net'] - plan['stress']['Slower adoption']
+        # Integer micro-USD strings also cover losses beyond JS safe integers.
+        cases[goal] = dict(bill=str(plan['bill'] + delta), delta=str(delta),
+                           headroom=str(plan['headroom'] - delta), fee=str(fee))
+    return cases
 
 
 def decision(path, view, request):
@@ -23,7 +44,7 @@ def decision(path, view, request):
         if plan is None and result['plans']['fewest'] is not None:
             strategy,plan = 'fewest',result['plans']['fewest']
         state = handle(path,view,constraints,strategy,plan,{'op':'state'},pricing=VERSION)
-        return dict(result, initial=state)
+        return dict(result, initial=state, rollouts=rollout_comparisons(view, result['plans']))
     if op == 'choice':
         from evidence.selected import investigate
         check(fields.keys() == ({'op','id','operation'} if fields.get('operation')=='show'

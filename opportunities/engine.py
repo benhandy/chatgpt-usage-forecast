@@ -80,8 +80,12 @@ def bridge(row, t, actual):
     return dict(parts, residual=actual-sum(parts.values()))
 
 
+def slower_rollout(t):
+    return dict(rollout=t['rollout'] * 3 // 4)
+
+
 def sensitivity(row, t, plan):
-    variants = {'Slower adoption': dict(rollout=t['rollout']*3//4),
+    variants = {'Slower adoption': slower_rollout(t),
                 'Two extra days': dict(activationDays=t['activationDays']+2),
                 'More fallbacks': dict(fallbackBps=min(10000, t['fallbackBps']+1000)),
                 'Double setup': dict(cleanFee=t['cleanFee']*2, routeFee=t['routeFee']*2)}
