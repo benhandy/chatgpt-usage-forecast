@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from pathlib import Path
 
-from workspace_api import workspace_days
+from workspace_api import retry_page, workspace_days
 
 DAY = timedelta(days=1)
 EXAMPLES = Path(__file__).resolve().parent / "examples"
@@ -287,7 +287,8 @@ def read_usage(args):
     if not plan.start < cutoff <= plan.end + DAY:
         raise ValueError("Use a plan covering the completed days. To replay a closed cycle, set --as-of to the day after cycle end.")
     if args.api:
-        rows = workspace_days(plan.start, cutoff)
+        rows = (workspace_days(plan.start, cutoff, retry_page) if getattr(args, "retry", False)
+                else workspace_days(plan.start, cutoff))
         label = "Workspace daily usage API"
     else:
         rows = csv_days(EXAMPLES / "daily-credits.csv" if args.demo else args.csv)

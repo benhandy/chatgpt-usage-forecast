@@ -4,6 +4,10 @@ import csv
 import json
 import secrets
 import sys
+import sqlite3
+import time
+
+from operations import get, state_path, sync, transaction, utc
 from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -15,7 +19,7 @@ from planner import Workspace, teams_by_day
 WEB = Path(__file__).resolve().parent / "web"
 ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/app.js": ("app.js", "text/javascript")}
-ERRORS = (ValueError, KeyError, OSError, csv.Error, OverflowError, RecursionError)
+ERRORS = (sqlite3.Error, ValueError, KeyError, OSError, csv.Error, OverflowError, RecursionError)
 
 
 def load(args, later=False):
@@ -42,12 +46,64 @@ def history(work):
                        v["false_warnings"], v["missed_overages"]] for name, v in scores.items()])
 
 
+def publish(work, db, args):
+    return {}
+
+
+def refresh_source(args):
+    return sync(state_path(args), lambda: load(args), lambda w, db: publish(w, db, args))
+
+
+def scheduled(args):
+    while True:
+        try:
+            _, _, status = refresh_source(args)
+            print(json.dumps(status), flush=True)
+            if not args.every:
+                return 0
+        except ERRORS as err:
+            if not args.every:
+                raise
+            print(f"Sync unavailable: {err}", file=sys.stderr)
+        time.sleep(args.every * 60)
+
+
 class Dashboard(HTTPServer):
+    db_path = None
+    next_refresh = None
+
+    def service_actions(self):
+        if self.next_refresh and time.monotonic() >= self.next_refresh:
+            try:
+                self.refresh()
+            except ERRORS:
+                print("Scheduled sync failed. Review source status.", file=sys.stderr)
+
+    def current(self):
+        if not self.work:
+            return False
+        if not (self.args.demo or self.args.as_of) and self.work.cutoff != utc().date():
+            return False
+        if self.db_path:
+            with transaction(self.db_path) as db:
+                status = get(db, "status", {})
+                return not status.get("error") and status.get("success") == self.loaded
+        return True
+
     def refresh(self):
         self.version = secrets.token_hex(16)
         self.work = None
-        self.work = load(self.args)
-        self.loaded = datetime.now(timezone.utc).isoformat()
+        if self.db_path:
+            try:
+                self.work, self.extras, self.status = refresh_source(self.args)
+                self.loaded = self.status['success']
+            finally:
+                if self.args.every:
+                    self.next_refresh = time.monotonic() + self.args.every*60
+        else:
+            self.work = load(self.args)
+            self.loaded = utc().isoformat()
+            self.status, self.extras = {}, {}
 
     def get_request(self):
         sock, addr = super().get_request()
@@ -100,8 +156,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/refresh":
                 server.refresh()
             work = server.work
-            if work is None:
-                return self.reply({"error": "Refresh failed. Check the source and refresh again."}, 503)
+            if self.path == "/status":
+                return self.reply(dict(current=server.current(), version=server.version))
+            if not server.current():
+                return self.reply({"error": "Source stale, changed or unavailable. Refresh before making a decision."}, 503)
             if self.path not in ("/refresh", "/load") and data.get("version") != server.version:
                 return self.reply({"error": "Source changed. Reload this page."}, 409)
             if self.path == "/compare":
@@ -115,6 +173,7 @@ class Handler(BaseHTTPRequestHandler):
                          replay=bool(server.args.as_of or work.demo))
             if self.path != "/model":
                 model["history"] = history(work)
+                model.update(audit=server.status, **server.extras)
             self.reply(model)
         except ERRORS as err:
             msg = str(err) if isinstance(err, ValueError) and not isinstance(err, UnicodeError) else "Check source files and input format."
@@ -126,14 +185,27 @@ def main():
     add_source_arguments(parser)
     parser.add_argument("--teams", type=Path, help="optional date,team,credits CSV")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--sync", action="store_true", help="validate and store one snapshot without a web server")
+    parser.add_argument("--every", type=int, metavar="MINUTES", help="repeat in this foreground process")
+    parser.add_argument("--dry-run", action="store_true", help="preview sync schedule without reading data")
     args = parser.parse_args()
+    args.retry = True
+    if args.every is not None and args.every < 1:
+        parser.error("Use an interval of at least one minute.")
     if args.demo and (args.plan or args.as_of or args.teams):
         parser.error("Demo uses fixed inputs.")
     if not args.demo and not args.plan:
         parser.error("Set --plan with --csv or --api.")
     try:
+        if args.dry_run:
+            print("Run immediately", f"then every {args.every} minutes" if args.every else "once",
+                  "· local state", state_path(args), "· no reads or writes")
+            return 0
+        if args.sync:
+            return scheduled(args)
         with Dashboard(("127.0.0.1", args.port), Handler) as server:
             server.args = args
+            server.db_path = state_path(args)
             server.host = f"127.0.0.1:{server.server_port}"
             server.refresh()
             print(f"Open http://{server.host}/ • Ctrl+C to stop", flush=True)
