@@ -185,12 +185,18 @@ async function fallback(browser) {
     assert.match(await p.innerText("dialog"), /2,750 extra calls.*5% of switched calls/);
     await p.keyboard.press("Escape");
     assert.match(await p.innerText("body"), /Harbor/i);
+    await p.goto(base + "/demo#usage");
+    await p.waitForSelector("#search");
+    await p.goto(base + "/demo#allowance");
+    await p.waitForSelector("#seeTerms");
+    await p.click("#billBack");
     let releaseList;
     const delayedList = new Promise(resolve => { releaseList = resolve; });
     await p.route("**/opportunities", async route => {
       await delayedList;
       await route.continue();
     }, { times: 1 });
+    await p.goto(base + "/home");
     const firstRead = p.waitForRequest("**/opportunities");
     await p.goto(base + "/demo", { waitUntil: "commit" });
     await firstRead;

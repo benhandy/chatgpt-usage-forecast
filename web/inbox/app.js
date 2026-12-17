@@ -178,8 +178,12 @@ async function init(upload = null, present = () => true, deadline) {
   $("brief").disabled = false;
   $("brief").onclick = () => finance(ctx);
   if (upload || old) history.replaceState(null, "", upload ? "/workspace#analysis" : entry);
+  await openLocation();
+}
+async function openLocation() {
+  const current = ctx;
   await nav();
-  if (v.simulated && location.hash === "#allowance" && ctx === next) {
+  if (ctx === current && current.v.simulated && location.hash === "#allowance") {
     const button = $("includedCost");
     button?.focus();
     button?.click();
@@ -217,7 +221,7 @@ window.addEventListener("hashchange", () => {
   // Open a new invoice at its verdict. Explore and workflow links restore
   // their own row position and focus.
   if (["#follow", "#archive"].includes(location.hash)) window.scrollTo(0, 0);
-  nav();
+  openLocation();
 });
 if (original) {
   desk.openBill(false);
