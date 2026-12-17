@@ -100,6 +100,7 @@ export function guide(c, page, refresh) {
       }
     } finally {
       node.disabled = false;
+      if (node.isConnected) node.focus();
     }
   };
   target.focus({ preventScroll: true });

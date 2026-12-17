@@ -152,6 +152,9 @@ export function usage(v, root, memory = {}, selected) {
               .join("") +
               `<div class="inline">${start ? '<button id="backPage">Previous</button>' : ""}${start + 25 < rs.length ? '<button id="more">Next</button>' : ""}</div>`,
           );
+          $("body")
+            .querySelector("[data-index]")
+            ?.focus({ preventScroll: true });
           if ($("more")) $("more").onclick = () => show(start + 25);
           if ($("backPage")) $("backPage").onclick = () => show(start - 25);
           for (const b of $("body").querySelectorAll("[data-index]"))

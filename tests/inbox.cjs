@@ -36,7 +36,13 @@ const { chromium } = require("playwright"),
             await axe.run(document, {
               runOnly: {
                 type: "tag",
-                values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+                values: [
+                  "wcag2a",
+                  "wcag2aa",
+                  "wcag21a",
+                  "wcag21aa",
+                  "wcag22aa",
+                ],
               },
             })
           ).violations.map((v) => [
@@ -315,7 +321,15 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     assert.equal(await p.locator("#results tbody tr").count(), 2);
     await p.getByRole("button", { name: /104 records/ }).click();
     await click("Next");
+    assert.equal(
+      await p.evaluate(() => document.activeElement.dataset.index),
+      "25",
+    );
     await click("Previous");
+    assert.equal(
+      await p.evaluate(() => document.activeElement.dataset.index),
+      "0",
+    );
     await p.keyboard.press("Escape");
     await p.getByRole("button", { name: /View evidence/ }).click();
     await nav("Inspect decision →");
