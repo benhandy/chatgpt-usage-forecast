@@ -46,7 +46,7 @@ def put(db, key, value):
     db.execute('INSERT OR REPLACE INTO state VALUES (?,?)', (key, json.dumps(value, default=str)))
 
 
-def sync(path, reader, publish):
+def sync(path, reader, publish, *, context=None):
     # Issue a monotonic ticket without holding SQLite's writer across network I/O.
     with transaction(path) as db:
         ticket = get(db, 'issued', 0) + 1
@@ -54,7 +54,7 @@ def sync(path, reader, publish):
     failure = None
     try:
         work = reader()
-        fingerprint = hashlib.sha256(repr(work).encode()).hexdigest()
+        fingerprint = hashlib.sha256(repr((work, context)).encode()).hexdigest()
     except Exception as err:
         failure = err
     with transaction(path) as db:

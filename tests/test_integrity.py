@@ -50,3 +50,13 @@ class Integrity(unittest.TestCase):
         with patch.object(blind, 'version', return_value='changed'):
             with self.assertRaisesRegex(ValueError, 'version'):
                 blind.access(self.path, dict(req, op='reopen', delay=2))
+
+    def test_identical_work_cannot_return_other_statement(self):
+        work = dashboard.load(Namespace(demo=True, api=False, as_of=None))
+
+        def slow():
+            sync(self.path, lambda: work, lambda w, db: 'other', context='other')
+            return work
+
+        with self.assertRaisesRegex(ValueError, 'superseded'):
+            sync(self.path, slow, lambda w, db: 'own', context='own')
