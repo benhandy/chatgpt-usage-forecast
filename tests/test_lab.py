@@ -179,3 +179,24 @@ class Challenger(unittest.TestCase):
         result['choices'][0]['tomorrow']=101
         self.assertEqual(decide('Confirmation',result,100),'clean')
         self.assertIsNone(decide('Threshold',dict(pick=None),100))
+
+from lab.experiment import cycle, fork
+from lab.policy import POLICIES
+
+
+class Forks(unittest.TestCase):
+    def test_order_and_conservation(self):
+        w=generate(4,0,6)
+        incoming=dict.fromkeys(('None',*POLICIES),0)
+        r=cycle(w,incoming,DEFAULT)
+        self.assertEqual(r,cycle(w,incoming,DEFAULT,strategies=POLICIES[::-1]))
+        self.assertGreaterEqual(r['regret'],0)
+        self.assertEqual(r['delay']['0'],0)
+        for path in r['paths'].values():
+            self.assertEqual(path['cost'],path['billed']+path['fee'])
+
+    def test_quarter_fork(self):
+        a,b,c=[generate(5,4,m,[]) for m in (1,2,3)]
+        r=fork(a,0,DEFAULT,'hold',7,[b,c])
+        qty=sum(settle(w,0,DEFAULT)['units'] for w in (a,b,c))
+        self.assertEqual(r['horizon'],540000+5*max(0,qty-970000))
