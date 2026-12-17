@@ -363,3 +363,18 @@ class EvidenceAudit(unittest.TestCase):
     def test_company_independence(self):
         from lab.experiment import year
         self.assertEqual(year(2,[0]),year(2,[3,0])[12:])
+
+class Breakdowns(unittest.TestCase):
+    def test_company_totals_and_direction(self):
+        from lab.service import diagnostics
+        from lab.experiment import year
+        rows = year(13,[1,4])
+        d = diagnostics(rows)
+        self.assertEqual(sum(c['benefit'] for c in d['companies']),
+                         summary(rows)['policies']['Incumbent']['benefit'])
+        self.assertTrue(d['examples'])
+        for e in d['examples']:
+            self.assertEqual(e['ref'][1],1)
+            p=rows[e['ref'][2]-1]['paths']
+            self.assertEqual(e['difference'],p['Incumbent']['cost']-p['Confirmation']['cost'])
+        self.assertIsNone(diagnostics([])['amounts']['harm'])
