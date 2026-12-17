@@ -1,4 +1,4 @@
-# How a workflow portfolio is chosen
+# How yawn.spend compares plans
 
 The planner replays one closed service period with alternative decisions. The observed charge never changes. A forecast for a future period requires independent assumptions about demand and terms. This replay is separate from the experimental [annual risk study](risk-results.md).
 
@@ -22,19 +22,41 @@ PY
 
 All money is integer micro-USD. Use a fresh, server-validated book. Budget, desired reserve and optional ceiling on baseline setup must be nonnegative. Exclusions are unique record IDs. An excluded workflow still incurs its original charge. A reserve above budget can make the goal impossible.
 
-Only independent, positively priced improvements that pass the [existing evidence gates](opportunities.md) compete with doing nothing. One workflow record receives at most one action. A combined choice is explicitly repriced after adjusting for overlapping opportunities. Frozen non-eligible records, shared charges and the unallocated balance stay in the total. A plan's **net** equals the reduction in service charges less setup. **Headroom** equals budget minus reserve minus modeled bill including setup. A nonnegative headroom is a central fit. If headroom is positive or zero, one additional millionth above that margin breaks the target, assuming other inputs stay fixed.
+Only independent changes with positive net benefit that pass the [evidence checks](opportunities.md) compete with doing nothing. Each workflow record receives at most one action. When a change combines duplicate removal and model switching, only remaining calls can switch. Ineligible records, shared charges and unallocated spending stay in the total.
+
+**Estimated reduction** (`net`) is the reduction in service charges less setup. **Remaining budget** (`headroom`) is the budget after any requested reserve minus the modeled bill including setup. The plan meets the target if this balance is zero or positive. An extra millionth of a dollar above that balance would break the target, assuming other inputs stay fixed.
 
 ## Order of preference
 
-1. **Fewest changes** ranks fitting baskets by number of records changed, then setup, then higher net benefit. The alternative is the next distinct rank on that scale. It is absent when there is no distinct fitting alternative.
-2. **Largest reduction** maximizes net benefit, then minimizes changed records and setup. A missed goal still shows the largest possible improvement.
-3. **Downside protection** minimizes the maximum positive shortfall across the baseline and four [sensitivity scenarios](opportunities.md#reproduce-the-calculation). Each scenario applies the same shock to the entire basket. Ties prefer fewer changes, lower setup, then higher central net benefit. Double setup illustrates what happens if the quote is exceeded. This is a stress case, not authorization to exceed the setup ceiling.
+1. **Fewest changes** (`fewest`, the default) ranks plans that meet the target by number of records changed, then lower setup, then higher net reduction. The next distinct rank on that scale is `alternative`, when available.
+2. **Largest reduction** (`largest`) maximizes net reduction, then minimizes changed records and setup. Even when no plan fits, this gives the closest achievable result.
+3. **Smallest tested shortfall** (`downside`) minimizes the worst amount over target across the baseline and four [tests](opportunities.md#reproduce-the-calculation). Each test applies the same change in assumptions across all selected records. Ties prefer fewer changes, lower setup, then higher baseline net reduction. The double setup test shows the risk if prices rise. It grants no permission to exceed the setup limit.
+4. **Lowest setup for a larger reduction** (`step`) considers plans that meet the target and strictly improve on the net reduction from `fewest`. It chooses the lowest setup, then the highest net reduction, then the fewest changed records. Setup can even fall if changing more workflows is cheaper. This option is absent if no plan fits, none improves on `fewest`, or the winner is already `largest`. Other objectives can still select the same actions. Each approval keeps its original objective.
 
-For example, Harbor has 16 combinations, five central fits. The smallest solution routes triage but **only deduplicates** invoice extraction. Net benefit is $652 after $120 of fees. The modeled $7,288 leaves $12 headroom, yet 75% adoption leaves a $181 shortfall. The next two-record solution nets $737 after $220 setup. Even the best combination at slower adoption misses by $54.28. These scenarios have no calibrated probability. No simulated choice establishes savings.
+### What would another $20 buy at Harbor?
+
+Five of Harbor's 16 combinations meet the $7,300 target under the original assumptions. These four distinct selections illustrate the trade-offs.
+
+| Selection | Changed workflows | Setup | Reduction after setup | Modeled bill | Remaining budget | Over budget at 75% adoption |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fewest changes | 2 | $120 | $652 | $7,288 | $12 | $181 |
+| Lowest setup for a larger reduction | 3 | $140 | $776 | $7,164 | $136 | $93 |
+| Next two-workflow option | 2 | $220 | $737 | $7,203 | $97 | $142.28 |
+| Largest reduction and smallest tested shortfall | 3 | $240 | $861 | $7,079 | $221 | $54.28 |
+
+The default switches eligible support triage requests to a cheaper model and removes duplicate invoice extraction requests. Adding Daily digest removes another 1,200 duplicate requests, reducing service charges by $144 for $20 more setup. That improves the estimated result by $124 without switching more calls. All four selections leave 3,000 protected requests in the affected workflows untouched.
+
+The $220 option keeps the work to two workflows, but also switches 2,500 invoice extraction calls after duplicate removal. The $240 plan combines that switch with the Daily digest change. It has the smallest tested shortfall, yet still misses by $54.28 at slower adoption. These tests have no assigned probabilities. No simulation establishes actual savings.
+
+### Can any plan fit with slower adoption?
+
+For each allowed combination, repeat the calculation with each workflow's planned adoption percentage multiplied by 0.75 and rounded down to a whole percentage point. Subtract the resulting bill, including setup, from the budget after reserve. `bestSlowHeadroom` is the largest of those balances, including the option to change nothing. A negative value proves every allowed combination misses the target in this test. The best result for this single test can come from a different plan than any displayed winner. An incomplete search returns `null`.
 
 ## Completeness and limits
 
 The deterministic search visits assignment histograms. Two records can share a histogram only when the same ordered set of choices yields identical setup, net and four stressed net amounts. Each histogram receives its exact multinomial weight. Within each group, assignment uses ascending stable IDs and action keys. Groups are traversed by increasing histogram count, then first record ID. Ranking ties retain the first occurrence. All verdicts and reconstructed actions use the original row evidence.
+
+The first pass establishes the exact reduction to beat and computes the assignment counts once. The optional `step` comparison makes at most one more pass over those same bounded groups. A distinct winner must cost less to set up than `largest`. At that fee the maximum reduction already wins both tie-breaks. A branch also stops if even the highest possible net reduction from all remaining records cannot beat `fewest`. This answers a specific cost question without storing every plan or assigning subjective weights to risk and effort.
 
 - **fit** counts feasible assignments within the setup ceiling and reports which meet the budget after reserve. Total combinations count assignments after exclusions but before the ceiling. Counts above the browser's safe integer range use decimal strings.
 - **infeasible** means the exact supported search produced no fit. The fewest slot shows the minimum achievable central shortfall, tied by burden and fees.

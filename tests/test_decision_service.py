@@ -49,3 +49,42 @@ class Integration(unittest.TestCase):
         response = query(self.db,dict(proposal,op='choice',operation='show',id='extract'))
         self.assertEqual(response['metrics']['planned'],560000000)
         self.assertEqual(response['action'],'clean')
+
+    def test_intermediate_plan_survives_review_approval_rollback_and_bill_checks(self):
+        def call(op, strategy='step', **fields):
+            return query(self.db,dict(self.request,op=op,strategy=strategy,**fields))
+
+        selection = call('overview')['plans']['step']
+        review = call('choice',operation='show',id='digest')
+        self.assertEqual((review['action'],review['metrics']['planned']), ('clean',476_000_000))
+        preview = call('bundle-preview')
+        self.assertEqual(preview['spec']['plan'], selection)
+        with self.assertRaises(ValueError):
+            call('bundle-approve',strategy='alternative',token=preview['token'])
+        active = call('bundle-approve',token=preview['token'])
+        self.assertEqual(active['receipt']['spec']['strategy'], 'step')
+        self.assertEqual(active['receipt']['spec']['plan'], selection)
+        self.assertTrue(active['canRollback'])
+        self.assertFalse(call('bundle-state',strategy='fewest')['canRollback'])
+        self.assertEqual([r['id'] for r in active['receipt']['rules']], ['digest','extract','triage'])
+        bill = call('follow',scenario='matched')
+        self.assertEqual((bill['planned'],bill['actual'],bill['variance']),
+                         (1_744_000_000,2_520_000_000,776_000_000))
+        self.assertIsNone(bill['verifiedSavings'])
+
+        paused = call('bundle-pause',version=active['version'])
+        self.assertEqual(call('bundle-rollback',version=paused['version'])['status'], 'none')
+        snapshot = self.request['snapshot']
+        saved = query(self.db,dict(op='archive',snapshot=snapshot))['saved']
+        self.assertEqual((saved['strategy'],saved['plan']), ('step',selection))
+        historical = query(self.db,dict(op='archived-follow',snapshot=snapshot,
+                                        digest=saved['digest'],scenario='matched'))
+        self.assertEqual(historical, bill)
+        self.assertEqual(call('bundle-state')['status'], 'none')
+
+    def test_missing_step_cannot_preview_another_plan(self):
+        self.request['constraints']['ceiling'] = 140_000_000
+        request = dict(self.request,strategy='step')
+        self.assertIsNone(query(self.db,dict(request,op='overview'))['plans']['step'])
+        with self.assertRaises(ValueError):
+            query(self.db,dict(request,op='bundle-preview'))
