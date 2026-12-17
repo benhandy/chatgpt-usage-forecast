@@ -651,3 +651,48 @@ td strong {
     padding-bottom: 20px;
   }
 }
+@media (max-width: 600px) {
+  .reflow thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .reflow,
+  .reflow tbody,
+  .reflow tr {
+    display: block;
+  }
+  .reflow tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .reflow td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    white-space: normal;
+    border: none;
+    padding: 3px 0;
+    overflow-wrap: anywhere;
+  }
+  .reflow td:not(:first-child):before {
+    content: attr(data-label);
+    color: var(--soft);
+  }
+  .reflow td:first-child {
+    font-weight: 650;
+    font-size: 15px;
+  }
+  .reflow button {
+    min-height: 32px;
+  }
+  .scroll table:not(.reflow) :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    background: var(--paper);
+    padding-inline: 6px;
+  }
+}

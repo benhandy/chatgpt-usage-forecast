@@ -22,7 +22,7 @@ export const options = (items, value) =>
     .map((i) => `<option ${i === value ? "selected" : ""}>${esc(i)}</option>`)
     .join("");
 export const tab = (heads, rows) =>
-  `<div class="scroll" role="region" aria-label="${heads[0]} table" tabindex="0"><table><thead><tr>${heads.map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${rows.map((r) => "<tr>" + r.map((x) => "<td>" + x + "</td>").join("") + "</tr>").join("")}</tbody></table></div>`;
+  `<div class="scroll" role="region" aria-label="${heads[0]} table" tabindex="0"><table class="${heads.length >= 4 && rows.length <= 12 ? "reflow" : ""}"><thead><tr>${heads.map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${rows.map((r) => "<tr>" + r.map((x, i) => `<td data-label="${esc(heads[i])}">${x}</td>`).join("") + "</tr>").join("")}</tbody></table></div>`;
 export const button = (id, label, style = "") =>
   `<button id="${id}" class="${style}">${label}</button>`;
 export function modal(title, body) {
