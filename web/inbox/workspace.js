@@ -44,7 +44,7 @@ function reading(v) {
   else if (partial && gap != null)
     detail = same ? "Recorded charges alone match the budget."
       : `Recorded charges are ${gap} ${under ? "below" : "above"} the ${amount(v.budget)} budget.`;
-  else if (!first) detail = "Add a budget to compare this total, or edit the figures to split it by provider.";
+  else if (!first) detail = "Add a budget to see how this compares with your target.";
   if (first && v.kind === "charges") {
     const tied = second && first.amount === second.amount;
     const who = tied ? `${v.providers.filter(p => p.amount === first.amount).length} providers tie at ${amount(first.amount)} each.`
@@ -70,29 +70,39 @@ function reading(v) {
       [same ? "Difference" : under ? "Below budget" : "Above budget"]: gap,
     }),
   });
+  const equation = delta == null ? "" :
+    `<p class="equation">${total} − ${amount(v.budget)} = <b>${under ? "−" : ""}${gap}</b></p>`;
   const note = credits ? "One total per completed UTC day. Credits are usage units."
-    : (delta == null ? "" : "The difference is recorded spend minus budget. ")
-      + (partial ? "Days without records are unknown. No zeroes were added."
+    : (partial ? "Days without records are unknown. No zeroes were added."
         : v.kind === "charges" ? "Check the supplied charges against your statement."
         : "This uses the figures you entered. A budget difference does not prove savings.");
   return {
     title: `<span class="amount${figure.length > 18 ? " long" : figure.length > 9 ? " wide" : ""}">${figure}</span> <span class="unit">${caption}</span>`,
     dates: dates.formatRange(new Date(v.start), new Date(v.end)),
-    lead: `${caution}<p>${detail.trim()}</p>`,
-    proof: `<section id="proof" aria-label="Calculation" hidden>${sum}${facts}<p>${note}</p></section>`,
+    caution,
+    lead: detail ? `<p>${detail.trim()}</p>` : "",
+    proof: `<section id="proof" aria-label="Calculation" hidden>${sum}${equation}${facts}<p>${note}</p></section>`,
   };
 }
 
 // These widths show shares of recorded spend. Never round a charge to draw it.
 function breakdown(v) {
-  if (!v.providers?.length) return "";
+  if (v.kind === "credits")
+    return `<div class="legend"><h2>Daily usage</h2></div>${rows({
+      "First day": v.start, "Last day": v.end, "UTC days checked": number(String(v.days)),
+    })}<p>To forecast a bill, use this CSV with a matching credit plan in the local forecast tool. No prices were supplied here.</p>`;
+  if (!v.providers.length)
+    return `<div class="legend"><h2>Period totals</h2><span>${v.currency}</span></div>
+      ${rows({ "Amount spent": money(v, v.total), Budget: v.budget == null ? "Not supplied" : money(v, v.budget) })}
+      <p>Edit your figures to show how much each provider contributed.</p>`;
   const render = items => `<dl class="contributions">${items.map(p =>
     `<div><dt>${esc(p.name)}</dt><dd>${money(v, p.amount)}</dd>
     ${v.total === "0" ? "" : `<svg aria-hidden="true" viewBox="0 0 ${v.total} 1" preserveAspectRatio="none"><rect width="${p.amount}" height="1" /></svg>`}</div>`).join("")}</dl>`;
   const remainder = v.unallocated === "0" ? "" : render([{ name: "Unallocated (no provider)", amount: v.unallocated }]);
   return `<div class="legend"><h2>By provider</h2><span>${v.total === "0" ? v.currency : "Share of " + money(v, v.total)}</span></div>
     ${render(v.providers.slice(0, 4))}
-    ${v.providers.length > 4 ? `<details class="others"><summary>Show ${v.providers.length - 4} more</summary>${render(v.providers.slice(4))}</details>` : ""}
+    ${v.providers.length > 4 ? `<button type="button" class="quiet" id="more" aria-controls="remaining" aria-expanded="false">Show ${v.providers.length - 4} more</button>
+      <div id="remaining" hidden>${render(v.providers.slice(4))}</div>` : ""}
     ${remainder}`;
 }
 
@@ -220,7 +230,8 @@ export function createDesk({ init, hasBill, restore, release }) {
 
   function page(title, html, label = "", focus = true, spread = null) {
     surface(false);
-    document.title = "yawn.spend · " + (label || "Workspace");
+    // Billing dates belong in the page only, never in the browser history title.
+    document.title = "yawn.spend · Workspace";
     const heading = `${label ? `<p class="caption">${label}</p>` : ""}<h1>${title}</h1>`;
     $("main").innerHTML = spread
       ? `<section class="desk spread"><div class="lead">${heading}${spread.lead}</div><div class="sheet">${html}</div>
@@ -261,8 +272,8 @@ export function createDesk({ init, hasBill, restore, release }) {
     page(active() ? "Change your source" : "What did you spend?",
       `<input id="file" type="file" hidden accept=".csv,.json,text/csv,application/json">
        <div id="progress" role="status"></div>${hint}
-       <button id="choose" class="pick"><span><span id="pickLabel">Choose a file</span><small>Charges or credits in CSV · Detailed records in JSON</small></span><span aria-hidden="true">↑</span></button>
-       <button id="manual" class="pick"><span>Enter a total<small>Compare a budget or split costs by provider</small></span><span aria-hidden="true">→</span></button>
+       <button id="choose" class="pick"><span><span id="pickLabel">Choose a file</span><small>Charges or credits (CSV) · Details (JSON)</small></span><span aria-hidden="true">↑</span></button>
+       <button id="manual" class="pick"><span>Enter a total<small>Check a budget or split costs by provider</small></span><span aria-hidden="true">→</span></button>
        <div class="formats"><a href="/charges.csv" download>CSV template ↓</a>
        <details><summary>Supported files</summary>
         <p>UTF-8, up to 16 MB. Use completed UTC days.</p>
@@ -417,16 +428,22 @@ export function createDesk({ init, hasBill, restore, release }) {
       ${view.title}<span class="explain">Check the math</span></button>`;
     const foot = opened ? `${actions(button("change", "Change source") + button("clear", "Clear session"))}
       <div>${sample()}</div>` : actions(back());
-    const sourceNote = opened ? "This session ends on reload or after an hour." : "Checked locally. This preview is not open yet.";
+    const sourceNote = opened ? "This session ends on reload or after an hour." : "Checked on this computer. Open to use these figures in this tab.";
     page(title, breakdown(v) + comparison + replace + (controls ? actions(controls) : ""),
       (opened ? "Analysis" : "Preview") + " · " + source[v.kind] + " · " + view.dates, true, {
-        lead: view.proof + view.lead,
+        lead: view.caution + view.lead + view.proof,
         foot: `<p class="privacy">${sourceNote}</p>${foot}`,
       });
     $("showMath").onclick = () => {
       const proof = $("proof");
       proof.hidden = !proof.hidden;
       $("showMath").setAttribute("aria-expanded", String(!proof.hidden));
+    };
+    if ($("more")) $("more").onclick = () => {
+      const hidden = !$("remaining").hidden;
+      $("remaining").hidden = hidden;
+      $("more").setAttribute("aria-expanded", String(!hidden));
+      $("more").textContent = hidden ? `Show ${v.providers.length - 4} more` : "Show fewer";
     };
     bindComparison(v, opened);
     if (edit) $("edit").onclick = () => manual(opened ? v : draft, v);
@@ -491,8 +508,10 @@ export function createDesk({ init, hasBill, restore, release }) {
           if (opened) current = next;
           else if (draft) draft.budget = delta.budget ?? "";
           const expanded = !$("proof").hidden;
+          const allProviders = $("remaining") && !$("remaining").hidden;
           report(next, opened);
           if (expanded) $("showMath").click();
+          if (allProviders) $("more").click();
           $("showMath").focus({ preventScroll: true });
         } catch {
           if (form.isConnected) showError("Could not compare. Check the local server and try again.");
