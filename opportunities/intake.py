@@ -66,14 +66,18 @@ def provider(value):
     return alias
 
 
+def comparison(total, budget):
+    return dict(budget=None if budget is None else display(budget),
+                difference=None if budget is None else display(total - budget))
+
+
 def summary(kind, start, end, count, days, unit, total, budget, providers):
     remainder = total - sum(providers.values())
     require(remainder >= 0, 'The provider breakdown exceeds the total. Check the amounts.')
     ranked = sorted(providers.items(), key=lambda item: (-item[1], item[0]))
     return dict(kind=kind, start=start.isoformat(), end=end.isoformat(), days=days, count=count,
                 currency=unit, total=display(total), unallocated=display(remainder),
-                budget=None if budget is None else display(budget),
-                difference=None if budget is None else display(total - budget),
+                **comparison(total, budget),
                 providers=[dict(name=name, amount=display(value)) for name, value in ranked])
 
 
@@ -209,6 +213,14 @@ def analyze(data):
         require(isinstance(data, dict), FORMAT)
         today = utc().date()
         budget = None if data.get('budget', '') == '' else decimal(data['budget'], 'Budget')
+        if data.get('kind') == 'compare':
+            # Stateless arithmetic only. A comparison cannot open or amend evidence.
+            require(data.keys() == {'kind', 'total', 'budget'}, FORMAT)
+            try:
+                total = money(data['total'], aggregate=True)
+            except ValueError:
+                raise Invalid('Check the recorded total and try again.') from None
+            return comparison(total, budget)
         if data.get('kind') == 'manual':
             return manual(data, today, budget)
         require(data.get('kind') == 'csv' and {'kind', 'raw'} <= data.keys()

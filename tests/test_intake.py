@@ -57,6 +57,29 @@ class IntakeTests(unittest.TestCase):
                     self.assertEqual(result['difference'], delta)
                     self.assertEqual(result['budget'], budget)
 
+    def test_recompare_without_resending_charges(self):
+        raw = (ROOT / 'web/inbox/charges.csv').read_text(encoding='utf-8')
+        for value in ('250', '247.75', '247.750000000001', '0', ''):
+            v = analyze(upload(raw, budget=value))
+            request = dict(kind='compare', total=v['total'], budget=value)
+            self.assertEqual(analyze(request), dict(budget=v['budget'], difference=v['difference']))
+        self.assertEqual(analyze(request), dict(budget=None, difference=None))
+        for invalid in (dict(raw=raw), dict(total=1), dict(total='1e2'), dict(total=None),
+                        dict(budget='-1'), dict(budget='9' * 16), dict(total='9' * 21)):
+            self.rejected(request | invalid)
+        self.rejected(dict(kind='compare', total='2'))
+        self.rejected(upload('date,credits\n2025-01-02,5', budget='25'))
+
+    def test_large_aggregate_does_not_relax_per_row_limits(self):
+        high = '999999999999999.999999999999'
+        raw = HEADER + FIRST.replace('440', high) + SECOND.replace('400', high)
+        total = analyze(upload(raw))['total']
+        self.assertEqual(total, '1999999999999999.999999999998')
+        self.assertEqual(analyze(dict(kind='compare', total=total, budget=high)),
+                         dict(budget=high, difference=high))
+        self.rejected(upload(HEADER + FIRST.replace('440', total)))
+        self.rejected(dict(MANUAL, total=total))
+
     def test_partial_manual_split_and_equal_contributions(self):
         providers = [dict(name='B', amount='1.75'), dict(name='A', amount='1.75')]
         data = dict(MANUAL, start='2024-02-29', end='2024-02-29', total='3.5075',
