@@ -104,7 +104,7 @@ export function compare(c, refresh) {
        k = selected ? c.strategy : goals[0];
      const others = goals.filter((x) => x !== k);
      return `<article class="alternative">
- <div class="row"><h3>${strategyLabel(c, k)}</h3>${selected ? "<strong>Selected</strong>" : `<button data-select="${k}" id="${k}" aria-label="Choose ${strategyLabel(c, k)}">Choose plan</button>`}</div>
+ <div class="row"><h3>${strategyLabel(c, k)}</h3>${selected ? "<strong>Selected</strong>" : `<button data-select="${k}" id="${k}" aria-label="Choose plan · ${strategyLabel(c, k)}">Choose plan</button>`}</div>
  ${others.length ? `<small>Also <b>${others.map((x) => strategyLabel(c, x)).join(" and ")}</b>.</small>` : ""}
  <div class="compareStats${sharedWorst ? " together" : ""}">${[
    ["Setup", m(a.fee)],

@@ -52,7 +52,7 @@ const out = process.env.SHOTS;
               await axe.run(document, {
                 runOnly: {
                   type: "tag",
-                  values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
+                  values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
                 },
               })
             ).violations.map((v) => [v.id, v.nodes[0].target]),

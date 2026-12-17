@@ -130,8 +130,9 @@ export function year(data, params) {
                  : v === 0
                    ? "empty"
                    : "tone" + Math.ceil(4 * Math.sqrt(Math.abs(v) / max));
+           const text = v == null ? "—" : metric === 3 ? v : compact(v);
            const desc = `${data.companies[r.company]}, ${months[r.month - 1]}, ${name} ${v == null ? "unavailable" : format(v)}`;
-           return `<td><a href="${ref(r)}" class="${shade} ${v < 0 ? "negative" : ""}" aria-label="${desc}" title="${desc}">${v == null ? "—" : metric === 3 ? v : compact(v)}</a></td>`;
+           return `<td><a href="${ref(r)}" class="${shade} ${v < 0 ? "negative" : ""}" aria-label="${text} · ${desc}" title="${desc}">${text}</a></td>`;
          })
          .join("")}</tr>`,
    )
