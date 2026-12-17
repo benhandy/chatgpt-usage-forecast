@@ -75,6 +75,15 @@ const out = process.env.SHOTS;
     };
     await p.goto(base + "/inbox");
     await see("main", "$7,288");
+    const boundary = await p.evaluate(async () => {
+      const { currency } = await import("/inbox/common.js");
+      const usd = currency("USD");
+      const bill = BigInt(Number.MAX_SAFE_INTEGER) + 56000000n;
+      return [usd(bill), usd(-bill), usd(1n), usd(0), usd(null)];
+    });
+    assert.deepEqual(boundary, [
+      "$9,007,199,310.740991", "−$9,007,199,310.740991", "$0.000001", "$0", "—",
+    ]);
     await see(".mast", "June 2025");
     await see(".mast", "Closed period");
     await see(".riskNote", "$181");

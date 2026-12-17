@@ -264,7 +264,7 @@ function explanation(c) {
    ["Test", "Bill", "Against target"],
    Object.entries(p.stress).map(([k, x]) => [
      stresses[k],
-     m(v.amount - x),
+     m(BigInt(v.amount) - BigInt(x)),
      balance(s.budget - s.reserve - v.amount + x, m),
    ]),
    true,
