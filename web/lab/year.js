@@ -96,7 +96,7 @@ export function year(data, params) {
     `<select id="seed" aria-label="Annual seed">${data.seeds.map((n) => `<option value="${n}" ${n === data.seed ? "selected" : ""}>${n === 2 ? "Demo" : n < 100 ? "Development" : "Evaluation"} · ${n}</option>`).join("")}</select>` +
     button("download", "Export year ↓", "link");
   $("main").innerHTML =
-    `<div class="row"><h1>${!focus ? "No eligible decisions." : loss ? money(-focus.benefit) + " spent for no gain." : money(focus.regret) + " left on the table."}</h1><a class="button black" href="#blind">Try blind replay →</a></div>
+    `<div class="row"><h1>${!focus ? "No eligible decisions." : loss ? "Acting cost " + money(-focus.benefit) + " extra." : money(focus.regret) + " left on the table."}</h1><a class="button black" href="#blind">Try blind replay →</a></div>
  <p class="lead">${focus ? `<a href="${ref(focus)}">${data.companies[focus.company]} · ${months[focus.month - 1]} ${focus.cutoff}</a> · ${loss ? "The optimizer cost more than doing nothing" : "The optimizer paid more than the best tested alternative"}. Largest ${loss ? "loss" : "regret"} in ${valid.length} eligible decisions.${focus.company === 4 ? " Measured through quarter end." : ""}` : "Check coverage."}</p>
  ${kpis([
    ["Net benefit", money(p.benefit), "All six · After fees"],

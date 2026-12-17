@@ -33,7 +33,7 @@ async function render() {
     if (a.hash === "#" + page) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
-  if (!data || data.seed !== seed) {
+  if (!["blind", "reveal"].includes(page) && (!data || data.seed !== seed)) {
     const result = await post("year", { seed });
     if (!active()) return;
     data = result;

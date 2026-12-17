@@ -25,17 +25,25 @@ export function display(r, request, annual) {
       : "Through " + months[r.horizon - 1];
   let ticket = 0;
   const net = pathCost(r, "none") - pathCost(r, "engine");
+  const frozen = blind ? r.alternatives[r.choice] + r.timing[r.frozen] : null;
+  const gap = frozen - r.paths.engine.horizon;
+  const changed = blind && (r.optimize || r.delay !== r.frozen);
+  const result =
+    gap === 0
+      ? "You matched the optimizer."
+      : money(Math.abs(gap)) +
+        (gap < 0 ? " below the optimizer." : " above the optimizer.");
   const x = r.paths.engine;
   const clock = `${r.terms.company} / ${months[r.month - 1]} ${r.cutoff} close / ${blind ? "Blind · revealed" : request.controls ? "Edited scenario" : "Seed " + r.seed}`;
   $("tools").innerHTML =
-    `${button("pin", "Pin case", "mini")}${button("export", "Export ↓", "link")}`;
+    `${changed ? button("restore", "Restore decision", "mini") : ""}${button("pin", "Pin case", "mini")}${button("export", "Export ↓", "link")}`;
   replay.innerHTML = `<div class="eyebrow">${clock}</div>
- <div class="row"><h1>${!r.pick ? "Too little evidence." : net < 0 ? money(-net) + " lost by acting." : net > 0 ? money(net) + " less than no action." : "No net cost change."}</h1>${blind ? '<a class="button black" href="#blind">Another blind case →</a>' : button("editButton", "Edit shocks →", "black")}</div>
- <p class="lead">Optimizer · ${show(r.pick)}. ${scope}, after ${money(x.fee)} setup. ${r.pick ? (x.start ? "Activated on " + months[r.month - 1] + " " + x.start + "." : r.pick === "hold" ? "No change recommended." : "Approval missed the window.") : "Missing records prevent a recommendation."} ${blind ? "Your original choice was " + show(r.choice) + " with " + r.frozen + " days of delay." : ""}</p>
+ <div class="row"><h1>${blind ? result : !r.pick ? "Too little evidence." : net < 0 ? money(-net) + " lost by acting." : net > 0 ? money(net) + " less than no action." : "No net cost change."}</h1>${blind ? '<a class="button black" href="#blind">Another blind case →</a>' : button("editButton", "Edit shocks →", "black")}</div>
+ <p class="lead">${blind ? "You chose " + show(r.choice) + " · " + r.frozen + "d wait · " + money(frozen) + " all-in. " : ""}Optimizer · ${show(r.pick)}. ${scope}, after ${money(x.fee)} setup. ${r.pick ? (x.start ? "Activated on " + months[r.month - 1] + " " + x.start + "." : r.pick === "hold" ? "No change recommended." : "Approval missed the window.") : "Missing records prevent a recommendation."} ${changed ? "The slider changes the comparison below. Your original result stays locked." : ""}</p>
  ${kpis([
    ["No action", money(r.paths.none.horizon), scope],
    ["Optimizer", money(x.horizon), scope],
-   ["Your plan", money(r.paths.mine.horizon), scope],
+   [changed ? "What if" : "Your plan", money(r.paths.mine.horizon), scope],
    [
      "Best tested",
      money(r.alternatives[r.best]),
@@ -159,6 +167,12 @@ export function display(r, request, annual) {
       if (id === ticket) $("tools").inert = false;
     }
   }
+  if (changed)
+    $("restore").onclick = () => {
+      $("delay").value = r.frozen;
+      $("later").checked = false;
+      refresh();
+    };
   $("delay").oninput = () => {
     clearTimeout(timer);
     $("days").textContent = $("delay").value;
