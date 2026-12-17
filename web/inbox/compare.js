@@ -119,7 +119,7 @@ export function compare(c, refresh) {
    ["Estimated bill", m(a.bill)],
    ["Against target", balance(a.headroom, m)],
    [
-     sharedWorst ? "75% of rollout (worst)" : "75% of rollout",
+     sharedWorst ? "75% of planned rollout (worst)" : "75% of planned rollout",
      balance(goal - v.amount + a.stress["Slower adoption"], m),
    ],
    ...(sharedWorst

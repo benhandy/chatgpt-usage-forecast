@@ -25,7 +25,7 @@ export function line(p, test, target, m) {
   return `<div class="rollout${wide ? " longAmounts" : ""}">
     <div class="readout" role="status" aria-atomic="true">
       ${amount(p.bill, "as planned", m(p.net) + " net reduction", p.fee)}
-      ${amount(bill, "at 75% rollout", change, test.fee)}
+      ${amount(bill, "at slower rollout", change, test.fee)}
     </div>
     <div class="budgetScale">
       <div class="budgetAxis" aria-hidden="true"><span class="budgetPoint"></span></div>

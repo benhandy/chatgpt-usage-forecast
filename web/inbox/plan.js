@@ -255,13 +255,13 @@ function recommendation(r, a) {
     ? `Skip ${n(a.skipped)} duplicate calls${a.routed ? ", then " + "use " + switchText.slice(4) : ""}`
     : switchText;
 }
-function explanation(c) {
+function explanation(c, test) {
   const { m, plan: p, v, settings: s } = c;
   return `<details class="calculation"><summary>How we calculated this</summary>
  <p>${why(c, c.strategy)} We assume the same workload and successful outcomes under the original contracts.</p>
  ${rows({ "Recorded bill": m(v.amount), "Lower service charges": m(p.gross), "One-time setup": m(p.fee), "Reduction after setup": m(p.net), "Estimated bill": m(p.bill), "Target after reserve": m(s.budget - s.reserve) })}
  <p>${v.amount > s.budget - s.reserve ? m(v.amount - (s.budget - s.reserve)) + " reduction needed. " : ""}${p.headroom >= 0 ? `An extra cost above ${m(p.headroom)} would put you over target.` : "The estimated bill already exceeds the target."} We test each risk separately. None is a probability.</p>
- ${rollout(c) ? `<p>At 75% of planned rollout, the net reduction is ${m(p.stress["Slower adoption"])} after ${m(rollout(c).fee)} setup.</p>` : ""}
+ ${test ? `<p>At 75% of planned rollout, the net reduction is ${m(p.stress["Slower adoption"])} after ${m(test.fee)} setup. We round each workflow’s rollout down to a whole percentage point.</p>` : ""}
  ${tab(
    ["Test", "Bill", "Against target"],
    Object.entries(p.stress).map(([k, x]) => [
@@ -305,7 +305,7 @@ function story(c) {
  ${test ? line(p, test, target, m) : `<h2>${m(p.bill)} <span>estimated bill</span></h2>
  <p><strong>${p.headroom === 0 ? "Matches" : m(Math.abs(p.headroom)) + (p.headroom < 0 ? " over" : " below")} the ${m(target)} target</strong>. Includes ${m(p.fee)} setup.</p>
  <p>Estimated reduction after setup <b>${m(p.net)}</b>.</p>`}
- ${risk}${explanation(c)}
+ ${risk}${explanation(c, test)}
  </section>
  <div class="workflows">
  ${
