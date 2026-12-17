@@ -1,3 +1,4 @@
+import { bindLine, line, rollout } from "./rollout.js";
 import { $, esc, modal, close, save, tab } from "/decisions/ui.js";
 import {
   currency,
@@ -259,7 +260,8 @@ function explanation(c) {
   return `<details class="calculation"><summary>How we calculated this</summary>
  <p>${why(c, c.strategy)} We assume the same workload and successful outcomes under the original contracts.</p>
  ${rows({ "Recorded bill": m(v.amount), "Lower service charges": m(p.gross), "One-time setup": m(p.fee), "Reduction after setup": m(p.net), "Estimated bill": m(p.bill), "Target after reserve": m(s.budget - s.reserve) })}
- <p>${p.headroom >= 0 ? `An extra cost above ${m(p.headroom)} would put you over target.` : "The estimated bill already exceeds the target."} We test each risk separately. None is a probability.</p>
+ <p>${v.amount > s.budget - s.reserve ? m(v.amount - (s.budget - s.reserve)) + " reduction needed. " : ""}${p.headroom >= 0 ? `An extra cost above ${m(p.headroom)} would put you over target.` : "The estimated bill already exceeds the target."} We test each risk separately. None is a probability.</p>
+ ${rollout(c) ? `<p>At 75% of planned rollout, the net reduction is ${m(p.stress["Slower adoption"])} after ${m(rollout(c).fee)} setup.</p>` : ""}
  ${tab(
    ["Test", "Bill", "Against target"],
    Object.entries(p.stress).map(([k, x]) => [
@@ -275,11 +277,10 @@ function explanation(c) {
 function story(c) {
   const { m, v, plan: p, result: r, settings: s, index, strategy } = c;
   const expanded = r.plans.step;
-  const slow = p.stress["Slower adoption"];
+  const test = rollout(c);
   const worst = p.worstScenario;
   const target = s.budget - s.reserve;
   const required = v.amount - target;
-  const scale = Math.max(1, required, p.net, slow);
   const title =
     v.budget == null && !p.items.length && target === v.amount
       ? "Set a target to evaluate the budget."
@@ -290,11 +291,9 @@ function story(c) {
           : p.headroom >= 0
             ? "No changes needed."
             : "No improvement under this goal.";
-  const risk = p.items.length
-    ? `<div class="riskNote"><b>${p.worstHeadroom < 0 ? "What could go wrong?" : "Within the four tests"}</b> ${worst === "Slower adoption" && p.worstHeadroom < 0 ? `At 75% of planned rollout, you’d spend ${m(-p.worstHeadroom)} over target.` : `${stresses[worst]} · ${balance(p.worstHeadroom, m)} against the target.`}</div>`
+  const risk = test && worst !== "Slower adoption"
+    ? `<p><strong>Largest tested risk</strong> · ${stresses[worst]} · ${balance(p.worstHeadroom, m)}</p>`
     : "";
-  const scenario = (label, x) =>
-    `<div class="forecastLine"><div class="row"><span>${label}</span><b>${m(x)}</b></div><svg role="presentation" width="100%" height="14" aria-hidden="true"><rect y="3" height="8" width="100%" fill="#e4e3de"/><rect y="3" height="8" width="${(100 * Math.max(x, 0)) / scale}%" fill="currentColor"/>${required > 0 ? `<line x1="${(100 * required) / scale}%" x2="${(100 * required) / scale}%" y1="0" y2="14" stroke="#161616" stroke-width="3"/>` : ""}</svg></div>`;
   return `<div class="decision">
  <div class="proposed">
  <div class="row"><div class="kicker">${strategyLabel(c)} · Simulation</div><button class="link" id="stress">Compare plans →</button></div>
@@ -315,16 +314,9 @@ function story(c) {
  </div>
  <section class="estimate" aria-label="Estimated outcome">
  <div class="kicker">If this period repeated</div>
- <h2>${m(p.bill)} <span>estimated bill</span></h2>
+ ${test ? line(p, test, target, m) : `<h2>${m(p.bill)} <span>estimated bill</span></h2>
  <p><strong>${p.headroom === 0 ? "Matches" : m(Math.abs(p.headroom)) + (p.headroom < 0 ? " over" : " below")} the ${m(target)} target</strong>. Includes ${m(p.fee)} setup.</p>
- ${
-   p.items.length && required > 0
-     ? `<div class="forecast">
- ${scenario("Estimated reduction", p.net)}
- ${scenario("At 75% of planned rollout", slow)}
- <small><i aria-hidden="true"></i> ${m(required)} reduction needed</small></div>`
-     : `<p>Estimated reduction after setup <b>${m(p.net)}</b>.</p>`
- }
+ <p>Estimated reduction after setup <b>${m(p.net)}</b>.</p>`}
  ${risk}${explanation(c)}
  </section>
  <div class="takeAction"><div id="bundle" tabindex="-1" aria-live="polite">Checking local rules…</div>
@@ -360,6 +352,7 @@ export async function overview(c, root, refresh) {
  ${v.rows.length ? `<a href="#opportunities?row=${c.ref(v.rows[0])}">All workflow decisions →</a>` : ""}</div>`;
   $("editGoal").onclick = () => edit(c, refresh);
   if (p) {
+    bindLine(root.querySelector(".rollout"), c);
     $("stress").onclick = () => compare(c, refresh);
     for (const btn of root.querySelectorAll("[data-proof]"))
       btn.onclick = () => c.evidence(index.get(btn.dataset.proof));
