@@ -368,7 +368,7 @@ async function fallback(browser) {
     await click("check");
     const split = await open();
     assert.match(split, /GBP 1\.001 more/);
-    assert.match(split, /Unallocated\s+GBP 0\.001/);
+    assert.match(split, /Unallocated \(no provider\)\s+GBP 0\.001/);
     await click("change");
     const large = "2024-11-14,Sage,999999999999999.999999999999,GBP\n";
     await choose(header + large + large.replace("Sage", "Pine"));

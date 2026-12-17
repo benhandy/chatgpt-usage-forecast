@@ -51,7 +51,7 @@ function breakdown(v) {
   const detail = v.providers.map(p =>
     `<div><dt>${esc(p.name)}</dt><dd>${money(v, p.amount)}</dd></div>`).join("");
   return `<h2>By provider</h2><dl class="facts">${detail}
-    ${partial ? `<div><dt>Unallocated</dt><dd>${money(v, v.unallocated)}</dd></div>` : ""}</dl>`;
+    ${partial ? `<div><dt>Unallocated (no provider)</dt><dd>${money(v, v.unallocated)}</dd></div>` : ""}</dl>`;
 }
 
 async function analyze(data) {
