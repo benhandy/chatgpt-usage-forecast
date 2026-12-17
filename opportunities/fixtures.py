@@ -7,7 +7,7 @@ def evaluation(workflow, model, critical=False):
                 tested='2025-06-28', dataset='paired-12', rubric='review-3',
                 pairs=[dict(id=f'C{i}', base=True, candidate=i != 1,
                             baseMs=330+i, candidateMs=250+i if i else 440,
-                            critical=i == 1 and critical) for i in range(50)])
+                            fallbackMs=130 if 1<=i<=5 else 0, critical=i == 1 and critical) for i in range(100)])
 
 
 def demo():

@@ -48,3 +48,9 @@ class Economics(unittest.TestCase):
         self.model['evaluation']['content']='never store'
         with self.assertRaises(ValueError):
             validate(self.model)
+
+    def test_fallback_latency(self):
+        from opportunities.engine import evaluate
+        for p in self.model['evaluation']['pairs']:
+            p['fallbackMs']=300
+        self.assertIn('Latency above ceiling',evaluate(self.row,self.model,'2025-07-01')['reasons'])

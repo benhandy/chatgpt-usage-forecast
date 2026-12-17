@@ -30,10 +30,13 @@ def quality(row,t,as_of):
     e=t['evaluation']
     def run(key,model):
         return dict(dataset=e['dataset'], evaluator=e['rubric'], workload=e['workflow'],model=model,
-                    cases={p['id']:dict(passed=p[key],critical=p['critical'],ms=p[key+'Ms'])
+                    cases={p['id']:dict(passed=p[key],critical=p['critical'],ms=p[key+'Ms'] + (p['fallbackMs'] if key=='candidate' else 0))
                            for p in e['pairs']})
     q=compare(run('base',e['baseline']),run('candidate',e['candidate']))
     reasons=q['reasons']
+    measured = sum(p['fallbackMs']>0 for p in e['pairs'])
+    if measured * 10000 != t['fallbackBps'] * len(e['pairs']):
+        reasons.append('Fallback rate differs from paired evidence')
     if e['baseline']!=row['model'] or e['workflow']!=row['workflow'] or e['candidate']==row['model']:
         reasons.append('Model or workflow mismatch')
     if t['region']!=e['region']:
@@ -118,7 +121,8 @@ def validate(t):
     require(isinstance(e['pairs'],list) and len(e['pairs'])<=5000)
     seen = set()
     for pair in e['pairs']:
-        require(isinstance(pair,dict) and set(pair)=={'id','base','candidate','critical','baseMs','candidateMs'})
+        require(isinstance(pair,dict) and set(pair)=={'id','base','candidate','critical','baseMs','candidateMs','fallbackMs'})
+        require(type(pair['fallbackMs']) is int and 0<=pair['fallbackMs']<=3600000)
         label(pair['id'])
         require(pair['id'] not in seen)
         seen.add(pair['id'])
