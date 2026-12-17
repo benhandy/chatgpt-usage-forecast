@@ -524,3 +524,46 @@ td strong {
 .filters select {
   height: 41px;
 }
+#paper {
+  padding: 25px 0;
+}
+#paper h2 {
+  margin-top: 30px;
+  font-size: 32px;
+}
+#paper p {
+  margin-top: 14px;
+}
+@page {
+  size: A4;
+  margin: 20mm;
+}
+@media print {
+  body:has(dialog[open]) > :not(dialog),
+  dialog > .row,
+  .noprint,
+  dialog hr:last-of-type:not(article hr) {
+    display: none !important;
+  }
+  body:has(dialog[open]),
+  html:has(dialog[open]) {
+    background: white;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  dialog[open] {
+    position: static;
+    width: 100%;
+    margin: 0;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+  }
+  dialog::backdrop {
+    background: white;
+  }
+  #paper {
+    font-size: 16px;
+  }
+}
