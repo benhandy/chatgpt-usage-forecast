@@ -513,3 +513,14 @@ td strong {
     margin-top: 15px;
   }
 }
+.filters {
+  margin: 18px 0;
+}
+.filters label {
+  flex: 1;
+  min-width: 135px;
+}
+.filters input,
+.filters select {
+  height: 41px;
+}
