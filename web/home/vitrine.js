@@ -13,6 +13,7 @@ let frame = 0;
 let drawn = 0;
 let finger = false;
 let origin;
+let bounds;
 let muted = false;
 let contact;
 let pending;
@@ -22,18 +23,26 @@ function place(el, x, y, scale = 1) {
   el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})`;
 }
 
+// Transparent transformed elements still contribute to scrollable width.
+function erase(el) {
+  el.style.opacity = 0;
+  el.style.transform = "";
+}
+
 function clearInk() {
   if (frame) cancelAnimationFrame(frame);
   frame = 0;
-  while (drawn) ink[--drawn].style.opacity = 0;
+  while (drawn) erase(ink[--drawn]);
   path.reset();
 }
 
 function hide() {
   delete scene.dataset.mode;
+  head.style.transform = "";
   control.setAttribute("aria-pressed", "false");
   point = null;
   origin = null;
+  bounds = null;
 }
 
 function reset() {
@@ -64,7 +73,7 @@ function render(now) {
   drawn = 0;
   try {
     path.draw(now, finger, stamp);
-    for (let i = drawn; i < previous; i++) ink[i].style.opacity = 0;
+    for (let i = drawn; i < previous; i++) erase(ink[i]);
     if (drawn) frame = requestAnimationFrame(render);
   } catch (error) {
     drawn = ink.length;
@@ -76,11 +85,13 @@ function render(now) {
 // The leading mark is synchronous. Only the echoes need an animation loop.
 function follow(e, touch) {
   const mode = touch ? "drag" : "mouse";
-  if (scene.dataset.mode !== mode) {
+  const entering = scene.dataset.mode !== mode;
+  if (entering) {
     clearInk();
     point = null;
     finger = touch;
     origin = scene.getBoundingClientRect();
+    bounds = control.getBoundingClientRect();
   }
   const dx = origin.left;
   const dy = origin.top + (touch ? 32 : 0);
@@ -91,13 +102,20 @@ function follow(e, touch) {
     return;
   }
   place(head, x, y);
-  if (scene.dataset.mode !== mode) {
+  if (entering) {
     scene.dataset.mode = mode;
     control.setAttribute("aria-pressed", "true");
   }
   if (still.matches) return;
   const now = performance.now();
-  for (const s of e.getCoalescedEvents?.() || []) {
+  // The browser may batch an earlier movement over the text with the
+  // first event over the art. Never import a path from another surface.
+  const samples = entering ? [] : e.getCoalescedEvents?.() || [];
+  for (const s of samples) {
+    if (s.clientX < bounds.left || s.clientX > bounds.right || s.clientY < bounds.top || s.clientY > bounds.bottom) {
+      path.reset();
+      continue;
+    }
     path.add(s.clientX - dx, s.clientY - dy, now - Math.max(0, e.timeStamp - s.timeStamp));
   }
   path.add(x, y, now);
@@ -124,6 +142,7 @@ function move(e) {
     if (!muted && mouse.matches && !still.matches && !contact && !e.buttons) follow(e, false);
     return;
   }
+  if (scene.dataset.mode === "mouse") reset();
   if (contact?.id !== e.pointerId) return;
   const dx = Math.abs(e.clientX - contact.x);
   if (!contact.drag && dx > 7 && dx > Math.abs(e.clientY - contact.y)) contact.drag = true;
@@ -160,6 +179,8 @@ function guard(fn) {
 }
 
 function enable() {
+  // Without the layered stylesheet, cloned images would enter normal flow.
+  if (getComputedStyle(head).position !== "absolute") return;
   for (let i = 0; i < marks; i++) {
     const echo = head.cloneNode();
     echo.className = "echo";
@@ -205,11 +226,13 @@ function enable() {
   });
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" || e.key === "Tab") {
-      if (e.key === "Escape" && scene.dataset.mode === "mouse") muted = true;
+      if (e.key === "Escape" && (scene.dataset.mode || e.target === control)) muted = true;
       reset();
     }
   });
   for (const name of ["resize", "scroll", "blur", "pagehide"]) window.addEventListener(name, reset);
+  window.visualViewport?.addEventListener("scroll", reset);
+  window.visualViewport?.addEventListener("resize", reset);
   document.addEventListener("visibilitychange", reset);
   still.addEventListener("change", reset);
   mouse.addEventListener("change", reset);

@@ -129,6 +129,12 @@ async function crossPosts(page, browser) {
   assert.notEqual(await page.locator(reveal).evaluate(el => getComputedStyle(el).cursor), "none");
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   assert.equal(await mode(), "mouse");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await mode(), "still");
+  await page.keyboard.press("Escape");
+  await move(370);
+  assert.equal(await mode(), null, "Escape after keyboard exploration must keep the native pointer");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await move(380);
   await page.clock.runFor(20);
   assert(!(await empty()));
@@ -140,15 +146,42 @@ async function crossPosts(page, browser) {
   assert(await empty(), "Reentry connected two separate sweeps");
   await page.keyboard.press("Tab");
   assert.equal(await mode(), null);
+  await page.close();
+  console.log("PASS · five occluding posts, exact head, paper, dismissal, reentry and keyboard");
+}
+
+const painted = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+async function resizing(browser) {
+  const page = await browser.newPage({ viewport: desktop });
+  page.setDefaultTimeout(4000);
+  await page.goto(url);
+  await page.locator(reveal).waitFor();
+  const mode = () => page.getAttribute("#art", "data-mode");
+  const box = await page.locator(".glass").boundingBox();
+  const move = x => page.mouse.move(box.x + (x * box.width) / 610, box.y + box.height / 2);
   await move(225);
-  await page.setViewportSize(phone);
-  await page.clock.runFor(50);
-  assert.equal(await mode(), null);
+  await move(585);
+  await page.waitForFunction(() => +document.querySelector(".echo").style.opacity > 0);
+  await page.mouse.move(8, 8);
+  await page.waitForFunction(() => !Array.from(document.querySelectorAll(".echo")).some(el => +el.style.opacity));
+  for (const width of [390, 320, 780, 781]) {
+    await page.setViewportSize({ width, height: 850 });
+    await painted(page);
+    assert.equal(await mode(), null);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Stale ink at " + width);
+    if (width === 780) {
+      await page.mouse.move(350, 624);
+      await page.mouse.move(720, 624);
+      await painted(page);
+      assert.equal(await mode(), "mouse");
+    }
+  }
   await page.setViewportSize(desktop);
-  await page.clock.runFor(50);
+  await painted(page);
   await move(225);
   await page.evaluate(() => window.scrollTo(0, 230));
-  await page.clock.runFor(50);
+  await painted(page);
   await page.waitForFunction(() => !document.querySelector("#art").dataset.mode, null, { polling: 20, timeout: 2000 });
   for (const selector of ["h1", ".primary", "#example a", "footer a", "header nav a"]) {
     const el = page.locator(selector).first();
@@ -156,7 +189,8 @@ async function crossPosts(page, browser) {
     assert.equal(await mode(), null);
     assert.notEqual(await el.evaluate(node => getComputedStyle(node).cursor), "none");
   }
-  console.log("PASS · five occluding posts, exact head, paper, native UI, dismissal, reentry, keyboard, scroll and resize");
+  await page.close();
+  console.log("PASS · native UI, scrolling, layout changes during and after a sweep");
 }
 
 async function touch(browser) {
@@ -216,6 +250,13 @@ async function touch(browser) {
 }
 
 async function recover(browser) {
+  const noStyle = await browser.newPage();
+  await noStyle.route("**/home/home.css", route => route.abort());
+  await noStyle.goto(url);
+  await noStyle.evaluate(() => Promise.all(Array.from(document.images, image => image.decode())));
+  assert(await noStyle.locator(reveal).isHidden());
+  assert.equal(await noStyle.locator(".echo").count(), 0);
+  await noStyle.close();
   for (const failure of ["add", "draw"]) {
     const p = await browser.newPage({ viewport: desktop });
     // Exercise both an exception on input and one inside a scheduled frame.
@@ -245,11 +286,43 @@ async function recover(browser) {
   console.log("PASS · native cursor and navigation survive input and animation failures");
 }
 
-async function preferences(browser) {
+async function inputs(browser) {
   const p = await browser.newPage({ viewport: desktop });
+  p.setDefaultTimeout(4000);
   await p.goto(url);
   await p.locator(reveal).waitFor();
+  await p.evaluate(() => {
+    // Chromium may deliver a single event with earlier samples from the headline.
+    window.addEventListener("pointermove", e => {
+      Object.defineProperty(e, "getCoalescedEvents", {
+        value: () => [{ clientX: 430, clientY: 342, timeStamp: e.timeStamp - 10 }],
+      });
+    }, { once: true, capture: true });
+  });
+  await p.mouse.move(690, 342);
+  await painted(p);
+  assert(await p.locator(".echo").evaluateAll(els => els.every(el => !+el.style.opacity)));
+  const cdp = await p.context().newCDPSession(p);
+  await p.mouse.move(990, 450);
+  const native = async () => {
+    await p.waitForFunction(() => !document.querySelector("#art").dataset.mode);
+    assert.notEqual(await p.locator(reveal).evaluate(el => getComputedStyle(el).cursor), "none");
+  };
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1120, y: 450, pointerType: "pen" });
+  await native();
+  await p.mouse.move(950, 450);
+  assert.equal(await p.getAttribute("#art", "data-mode"), "mouse");
+  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+  await native();
+  await p.close();
+  console.log("PASS · coalesced input from text, switching to pen and pinch zoom");
+}
+
+async function preferences(browser) {
   for (const media of [{ reducedMotion: "reduce" }, { forcedColors: "active" }]) {
+    const p = await browser.newPage({ viewport: desktop });
+    await p.goto(url);
+    await p.locator(reveal).waitFor();
     await p.mouse.move(784, 247);
     await p.mouse.move(1135, 397, { steps: 6 });
     await p.waitForFunction(() => document.querySelector("#art").dataset.mode === "mouse");
@@ -261,10 +334,8 @@ async function preferences(browser) {
     await p.locator(reveal).press("Enter");
     assert.equal(await p.getAttribute("#art", "data-mode"), "still");
     await p.keyboard.press("Escape");
-    await p.emulateMedia({ reducedMotion: "no-preference", forcedColors: "none" });
-    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await p.close();
   }
-  await p.close();
   console.log("PASS · live reduced motion and forced colors keep native input and keyboard exploration");
 }
 
@@ -278,7 +349,9 @@ async function preferences(browser) {
     await p.clock.pauseAt(20000);
     await projection(p);
     await crossPosts(p, browser);
+    await resizing(browser);
     await touch(browser);
+    await inputs(browser);
     await preferences(browser);
     await recover(browser);
   } finally {
