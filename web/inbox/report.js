@@ -195,6 +195,8 @@ export function finance(c) {
         "approval_digest",
         "worst_headroom_micros",
         "evidence",
+        "planning_budget_micros",
+        "original_budget_micros",
       ],
       ...v.rows.map((r) => {
         const a = chosen.get(r.id),
@@ -210,7 +212,7 @@ export function finance(c) {
           a?.net,
           context,
           a?.action || (p ? "hold" : ""),
-          s.budget,
+          s.budget - s.reserve,
           s.reserve,
           f?.start,
           f?.end,
@@ -223,6 +225,8 @@ export function finance(c) {
           c.archive?.digest,
           p?.worstHeadroom,
           b?.reasons.join(" · ") || r.reasons.join(" · "),
+          s.budget,
+          v.budget,
         ];
       }),
     ];

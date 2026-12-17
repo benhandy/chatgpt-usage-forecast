@@ -151,6 +151,18 @@ const { execFileSync } = require("node:child_process");
     await shot("limits");
     await click("applyGoal");
     await see("$7,203");
+    await click("brief");
+    await see("Target $7,287.999999");
+    const reserveCSV = (await download("csv")).split("\r\n");
+    const headers = reserveCSV[0].split('","');
+    const planFields = reserveCSV[1].split('","');
+    assert.equal(planFields[headers.indexOf("target_micros")], "7287999999");
+    assert.equal(planFields[headers.indexOf("reserve_micros")], "12000001");
+    assert.equal(
+      planFields[headers.indexOf("planning_budget_micros")],
+      "7300000000",
+    );
+    await click("close");
     await click("editGoal");
     await p.check('[value="triage"]');
     await click("applyGoal");
