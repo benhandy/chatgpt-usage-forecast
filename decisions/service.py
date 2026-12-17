@@ -45,6 +45,8 @@ def handle(path, req):
         name = f'{key}:{run}'
         state = get(db, name, dict(plans=[], allocations=[], rules=[], alerts={}, last=0, version=0))
         revision = f"{name}:{state['version']}"
+        if op == 'status':
+            return dict(current=req.get('version') == revision)
         if op != 'read':
             check(req.get('version') == revision, 'This case changed. Reload before continuing.')
         if op == 'restart':
@@ -74,6 +76,10 @@ def handle(path, req):
         rules = [e for e in state['rules'] if e['stage'] <= stage]
         active = allocations[-1]['rule'] if allocations else None
         applied = rules[-1]['rule'] if rules else DEFAULT_LIMITS
+        if op == 'allocate':
+            check(isinstance(req.get('allocation'), dict), 'Choose an allocation rule.')
+        if op == 'limits':
+            check(isinstance(req.get('limits'), dict), 'Choose limits.')
         if op in ('inspect', 'allocate'):
             active = req.get('allocation', active)
         if op == 'undo':
