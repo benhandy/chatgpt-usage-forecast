@@ -1,3 +1,4 @@
+import { ref } from "./common.js";
 import { $, esc, modal, close, tab, save } from "/decisions/ui.js";
 import {
   api,
@@ -40,7 +41,7 @@ export function evidence(v, r) {
     "Workflow evidence",
     `<div class="kicker">${when(v)}</div><h3>${label(r)} · ${esc(r.attribution)}</h3>
  <p>${esc([v.source, r.provider, r.product, r.account, r.project || "No project", r.model || "No model", r.team || "No team", r.owner || "Unassigned"].join(" → "))}</p>
- ${location.hash.startsWith("#usage") ? `<a href="#opportunities?row=${encodeURIComponent(r.id)}">Inspect decision →</a>` : ""}
+ ${location.hash.startsWith("#usage") ? `<a href="#opportunities?row=${ref(v, r)}">Inspect decision →</a>` : ""}
  <p>Row ${esc(r.id)} · ${r.start} to ${r.end} exclusive · recorded ${v.recorded} · revision ${v.revision}</p>
  ${rows({ "Service cost": m(r.amount), "Native usage": n(r.units) + " " + (r.unit || ""), "Cached / uncached": n(r.cached) + " / " + n(r.uncached), "Requests / distinct successes": n(r.requests) + " / " + n(r.outcomes), "Cost per success": r.outcomes ? m(r.amount / r.outcomes) : "Undefined", "Failures / retries": n(r.failures) + " / " + n(r.retries), "Duplicates / route overlap": n(r.duplicates) + " / " + n(r.overlap), "Eligible / protected": n(r.eligible) + " / " + n(r.protected), "Latency (ms)": n(r.latency_ms) })}
  <p class="muted">— means unknown. Success counts require upstream deduplication by business ID. One row represents one model or an unresolved aggregate.</p>
@@ -93,7 +94,7 @@ export async function detail(v, r, el) {
  ${s.canRollback ? '<button id="rollback">Roll back</button>' : ""}
  <button id="evidence">View evidence</button>
  ${a ? '<button id="exportRule">Export rule</button>' : ""}</div>
- <div class="inline"><a href="#owners?row=${encodeURIComponent(r.id)}">Owner review →</a>
+ <div class="inline"><a href="#owners?row=${ref(v, r)}">Owner review →</a>
  ${s.history.length ? '<button class="link" id="history">Audit trail</button>' : ""}</div>`;
   $("evidence").onclick = () => evidence(v, r);
   if (a)

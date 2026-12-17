@@ -76,6 +76,8 @@ const { chromium } = require("playwright"),
       return fs.readFileSync(await file.path(), "utf8");
     };
     await p.goto(url);
+    await p.click("#largest");
+    await p.click('a[href*="row=triage"]');
     await see("Support triage");
     await view("opportunities");
     await p.focus("#preview");
@@ -149,7 +151,7 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
 
     const nav = async (name) =>
       p.getByRole("link", { name, exact: true }).click();
-    await nav("Highest usage");
+    await nav("Explore");
     await view("usage");
     assert.match(
       await p.locator("#results tbody tr").first().innerText(),
@@ -166,6 +168,7 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await p.keyboard.press("Escape");
     await click("Hide pseudonyms");
     assert.ok(!(await p.innerText("#results")).includes("p-72"));
+    await p.click("#filters");
     for (const [field, value] of Object.entries({
       provider: "OpenAI",
       product: "API",
@@ -192,7 +195,7 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await p.click('[data-index="0"]');
     await see("Workflow evidence");
     await p.keyboard.press("Escape");
-    await nav("Owner reviews");
+    await nav("Reviews");
     await click("Start review");
     await view("owners");
     await click("Resolve review");
@@ -231,7 +234,8 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await testCase(73102, 9);
     for (const s of await p.locator("summary").all()) await s.click();
     await view("diagnostic");
-    await nav("Opportunities");
+    await nav("Overview");
+    await nav("All workflow decisions →");
     await p.waitForSelector("#preview");
     await p.route("**/opportunities", (route) =>
       route.fulfill({ status: 400, json: {} }),
@@ -243,7 +247,7 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await view("unavailable");
     await p.unroute("**/opportunities");
     await nav("reload the inbox");
-    await p.waitForSelector("#preview");
+    await p.waitForSelector("#planPreview");
     // Inject a hostile display value after input validation to check export defense
     // in depth, plus a known model named exactly like an unidentified row ID.
     const sample = {
@@ -265,7 +269,9 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
         return route.fulfill({
           json: { receipt: null, status: "none", history: [], version: 0 },
         });
-      if (op === "show")
+      if (op === "archive") return route.fulfill({json:{saved:null}});
+      if (op === "overview") return route.fulfill({json:{plans:{fewest:null},status:"limited"}});
+      if (op === "show" || op === "choice")
         return route.fulfill({
           json: {
             status: "quiet",
@@ -281,9 +287,10 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await click("Finance brief ↗");
     assert.ok((await snap("Save CSV")).includes("'=SUM(1,1)"));
     await p.keyboard.press("Escape");
+    await nav("All workflow decisions →");
     await p.getByRole("link", { name: "Next", exact: true }).click();
     await p.getByRole("link", { name: "Previous", exact: true }).click();
-    await nav("Highest usage");
+    await nav("Explore");
     await click("Next");
     await click("Previous");
     await p.selectOption("#group", { label: "Team" });
@@ -295,11 +302,13 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await p.keyboard.press("Escape");
     await click("1 record");
     await nav("Inspect decision →");
-    await p.waitForURL("**/inbox#opportunities?row=Atlas");
-    await nav("Owner reviews");
+    await p.waitForSelector('[data-row="Atlas"][aria-pressed="true"]');
+    assert.ok(!p.url().includes("Atlas"));
+    await nav("Reviews");
     await p.fill("#lookup", "r104");
     await p.selectOption("#ownerRow", "104");
-    await p.waitForURL("**/inbox#owners?row=r104");
+    await p.waitForURL(/#owners[?]row=.+-104$/);
+    assert.ok(!p.url().includes("r104"));
     await p.unroute("**/opportunities");
     console.log("WCAG issues", JSON.stringify(checks).slice(0, 1200));
     assert.deepEqual(errors, []);

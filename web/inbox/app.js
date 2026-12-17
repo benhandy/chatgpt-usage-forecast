@@ -1,7 +1,7 @@
 import { $, esc, close } from "/decisions/ui.js";
 import { api, when, n, label, currency } from "./common.js";
-import { detail } from "./policy.js";
-import { owners, usage, finance, summary } from "./views.js";
+import { detail, evidence } from "./policy.js";
+import { owners, usage } from "./views.js";
 import { study } from "./risk.js";
 function fail() {
   const el = document.querySelector("dialog[open]") ? $("problem") : $("error");
@@ -10,16 +10,18 @@ function fail() {
     'Evidence unavailable or decision expired. Check your input and <a href="/inbox">reload the inbox</a>.';
   el.scrollIntoView({ block: "center" });
 }
+import { overview, workspace } from "./plan.js";
+import { ref, useSource } from "./common.js";
+import { bill } from "./bill.js";
+import { finance } from "./report.js";
+import { importer } from "./importer.js";
 async function inbox(v, root, r) {
   const m = currency(v.currency),
     eligible = v.rows.filter((w) => w.pick),
     top = eligible[0],
     offset = Math.floor(v.rows.indexOf(r) / 15) * 15;
-  const gap = v.budget == null ? null : v.amount - v.budget;
-  root.innerHTML = `<div class="row"><div class="kicker">${when(v)}</div><small>Recorded ${v.recorded.slice(0, 10)} · v${v.revision}</small></div>
- <h1>${top ? m(v.benefit) + " in potential savings." : "No supported savings yet."}</h1>
- <p class="lede">${top ? `Start with ${label(top)}. ${m(top.pick.net)} after fees${gap > 0 ? " covers " + n(Math.round((100 * top.pick.net) / gap)) + "% of the " + m(gap) + " budget gap" : ""}.` : "Review the evidence before changing a workflow."}</p>
- ${summary(v)}
+  root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Workflow decisions</h1>
+ <p class="lede">Best standalone options for each workflow. These rules are separate from the <a href="#opportunities">selected portfolio</a>.</p>
  <div class="split"><div><div class="row caption"><h2>Opportunities</h2><span>${eligible.length} of ${n(v.rows.length)} supported</span></div>
  ${v.rows
    .slice(offset, offset + 15)
@@ -28,14 +30,14 @@ async function inbox(v, root, r) {
        `<button class="choice" data-row="${esc(w.id)}" aria-pressed="${w === r}"><span>${label(w)}<small>${esc(w.team || "Unassigned")} · ${m(w.amount)} spent</small></span><b>${w.pick ? m(w.pick.net) : "<small>Review</small>"}${w.pick ? "<small>net benefit</small>" : ""}</b><i aria-hidden="true">→</i></button>`,
    )
    .join("")}
- <p class="inline">${offset ? `<a href="#opportunities?row=${encodeURIComponent(v.rows[offset - 15].id)}">Previous</a>` : ""}${v.rows.length > offset + 15 ? `<a href="#opportunities?row=${encodeURIComponent(v.rows[offset + 15].id)}">Next</a>` : ""}</p>
+ <p class="inline">${offset ? `<a href="#opportunities?row=${ref(v, v.rows[offset - 15])}">Previous</a>` : ""}${v.rows.length > offset + 15 ? `<a href="#opportunities?row=${ref(v, v.rows[offset + 15])}">Next</a>` : ""}</p>
  <p class="muted">${v.currency} ${v.totals.unallocated} unallocated · ${v.totals.statement_delta === "0" ? "Statement matched" : "Review missing or disputed statement"} · estimates only</p></div>
  <article class="panel" id="detail" tabindex="-1" aria-label="Selected workflow">Checking local rules…</article></div>`;
   for (const b of root.querySelectorAll("[data-row]"))
     b.onclick = () => {
       if (b.dataset.row !== r.id)
         location.hash =
-          "opportunities?row=" + encodeURIComponent(b.dataset.row);
+          "opportunities?row=" + ref(v, ctx.index.get(b.dataset.row));
       else $("detail").focus();
     };
   await detail(v, r, $("detail"));
@@ -44,29 +46,53 @@ async function inbox(v, root, r) {
     $("detail").focus({ preventScroll: true });
   }
 }
-let view;
-async function navigate() {
-  const [page, params] = location.hash.slice(1).split("?"),
-    key = page || "opportunities";
-  if (key === "main" && $("main").firstElementChild) {
-    $("main").focus();
-    return;
-  }
+let ctx;
+const nav = async (focus) => {
+  const [page, params] = location.hash.slice(1).split("?");
+  const key = !page || page === "main" ? "opportunities" : page;
   close();
   $("error").hidden = true;
   const root = document.createElement("div");
   $("main").replaceChildren(root);
   for (const a of document.querySelectorAll("nav a")) {
     a.removeAttribute("aria-current");
-    if (a.hash === "#" + key) a.setAttribute("aria-current", "page");
+    if (a.hash === "#" + (key === "follow" ? "owners" : key))
+      a.setAttribute("aria-current", "page");
   }
   if (key === "study") return study(root, api);
-  if (!view) throw Error();
-  const id = new URLSearchParams(params).get("row");
-  const r = view.rows.find((w) => w.id === id) || view.rows[0];
-  if (key === "usage") return usage(view, root);
-  if (key === "owners") return owners(view, root, r);
-  return inbox(view, root, r);
+  if (!ctx) throw Error();
+  const { v } = ctx,
+    id = new URLSearchParams(params).get("row");
+  const r = v.simulated
+    ? ctx.index.get(id)
+    : id
+      ? v.rows[Number(id.split("-")[1])]
+      : null;
+  const record = r && ref(v, r) === id ? r : v.rows[0];
+  if (key === "usage") return usage(v, root, ctx.explore);
+  if (key === "follow") return bill(ctx, root);
+  if (key === "owners") return owners(v, root, record, ctx);
+  if (id) return inbox(v, root, record);
+  const pending = overview(ctx, root, nav);
+  if (typeof focus === "string") $(focus)?.focus({ preventScroll: true });
+  await pending;
+};
+async function init(upload = null) {
+  const v = await api({ op: "list", ...(upload ? { upload } : {}) });
+  const next = workspace(v);
+  next.upload = upload;
+  next.ref = (r) => ref(v, r);
+  next.evidence = (r) => evidence(v, r);
+  next.explore = {};
+  await next.load();
+  const old = ctx?.upload;
+  ctx = next;
+  useSource(upload);
+  if (old && old !== upload) await api({ op: "forget", upload: old });
+  $("brief").disabled = false;
+  $("brief").onclick = () => finance(ctx);
+  history.replaceState(null, "", upload || old ? "/inbox" : location.href);
+  await nav();
 }
 window.addEventListener("unhandledrejection", (e) => {
   e.preventDefault();
@@ -74,18 +100,16 @@ window.addEventListener("unhandledrejection", (e) => {
 });
 $("close").onclick = close;
 $("brief").disabled = true;
+$("import").onclick = () => importer(ctx, init);
 document.querySelector(".skip").onclick = (e) => {
   e.preventDefault();
   $("main").focus();
 };
-window.addEventListener("hashchange", navigate);
+window.addEventListener("hashchange", () => nav());
 try {
-  view = await api({ op: "list" });
-  $("brief").disabled = false;
-  $("brief").onclick = () => finance(view);
-  await navigate();
+  await init();
 } catch {
   $("main").innerHTML =
-    "<h1>Cannot load the local opportunity file.</h1><p>Use the demo or validate a metadata file with python3 -m opportunities --file before loading it.</p>";
+    "<h1>Cannot load the local opportunity file.</h1><p>Use Data to validate a local metadata file or reload the original source.</p>";
   fail();
 }

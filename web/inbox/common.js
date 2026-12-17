@@ -51,7 +51,21 @@ export const bars = (before, after, m) =>
         `<div><span>${k}</span><svg width="100%" height="13" aria-hidden="true"><rect width="${(100 * v) / Math.max(1, before, after)}%" height="13" rx="2"/></svg><b>${m(v)}</b></div>`,
     )
     .join("")}</div>`;
+let fileToken = null;
+export function useSource(token) {
+  fileToken = token;
+}
+export function ref(v, r) {
+  return v.simulated
+    ? encodeURIComponent(r.id)
+    : r.scope.slice(0, 16) + "-" + v.rows.indexOf(r);
+}
 export async function api(payload) {
+  if (
+    fileToken &&
+    !["risk", "study", "preflight", "forget"].includes(payload.op)
+  )
+    payload = { upload: fileToken, ...payload };
   const response = await fetch("/opportunities", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
