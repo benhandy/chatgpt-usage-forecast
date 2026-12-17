@@ -14,7 +14,7 @@ cd chatgpt-usage-forecast
 python3 dashboard.py --demo
 ```
 
-Open [Home](http://127.0.0.1:8765/home) and choose **Start an analysis**. [Workspace](http://127.0.0.1:8765/workspace) opens empty. Upload the [editable CSV template](web/inbox/charges.csv) unchanged to try it. Check the preview and choose **Open analysis**. Or enter figures manually. The local Python server checks your input. Use de-identified data. [Formats, limits, retention and recovery](docs/workspace.md).
+Open [Home](http://127.0.0.1:8765/home) and choose **Start an analysis**. [Workspace](http://127.0.0.1:8765/workspace) opens empty. Enter one total or try the [sample charge CSV](web/inbox/charges.csv). Choose **Compare with a budget** and enter `250`. You should see **$2.25 under budget**. Select the number to [check the arithmetic](docs/workspace.md#check-the-sample-bill). The local Python server checks your input. Use de-identified data. [Formats, limits, retention and recovery](docs/workspace.md).
 
 **Why might a switch cost more?** In the [fictional example](http://127.0.0.1:8765/demo#allowance), both models fit the allowance. The service bill stays flat and setup costs extra. A total or ordinary spreadsheet alone cannot establish this.
 
