@@ -267,6 +267,7 @@ function explanation(c) {
      m(v.amount - x),
      balance(s.budget - s.reserve - v.amount + x, m),
    ]),
+   true,
  )}
  <p>Protected calls stay unchanged. An estimated ${n(p.fallbacks)} calls return to the original model if the proposed model cannot handle them. Check quality and duplicate detection with each owner.</p>
  </details>`;
