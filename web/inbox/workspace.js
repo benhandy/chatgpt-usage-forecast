@@ -207,7 +207,7 @@ export function createDesk({ init, hasBill, restore, release }) {
 
   function setup(message = "") {
     draft = null;
-    if (!active()) startTimer();
+    if (!active() || !expiry) startTimer();
     page(active() ? "Change your source" : "What would you like to analyze?",
       `${typeof message === "string" && message ? `<p role="status">${esc(message)}</p>` : ""}
       ${active() ? actions(button("resume", "← Return to analysis")) : ""}
