@@ -78,11 +78,12 @@ async function motion(browser) {
   await p.locator("#explore").waitFor();
   const opacity = () => p.locator("#art .emblem").evaluate(mark => +getComputedStyle(mark).opacity);
   assert.equal(await opacity(), 0);
-  const hint = await p.locator(".cue").evaluateHandle(el => el.firstChild);
+  assert.equal(await p.locator("#explore").innerText(), "");
+  assert.equal(await p.locator("#explore").getAttribute("aria-label"), "Explore the glass case");
   await p.hover("#explore");
   await p.clock.runFor(1200);
   assert.equal(await opacity(), 1);
-  assert(await hint.evaluate(node => node.isConnected), "Hover replaced an unchanged text node");
+  assert.equal(await p.locator("#explore").innerText(), "", "Hover added instructions");
   const settled = await p.evaluate(() => framesDrawn);
   assert(settled > 0);
   await p.clock.runFor(500);

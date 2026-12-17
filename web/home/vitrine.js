@@ -3,9 +3,7 @@ import { inside, lerp, optics, size, travel } from "./geometry.js";
 const scene = document.querySelector("#art");
 const control = scene.querySelector("#explore");
 const emblem = scene.querySelector(".emblem");
-const cue = scene.querySelector(".cue");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const touch = matchMedia("(hover: none)");
 const home = [223, 229];
 let [x, y] = home,
   [goalX, goalY] = home;
@@ -60,16 +58,6 @@ function step(now) {
 
 function describe() {
   control.setAttribute("aria-pressed", String(!!mode));
-  const label =
-    mode === "keys"
-      ? "Arrow keys to move · Esc to hide"
-      : mode === "tap"
-        ? "Drag to move · Tap again to hide"
-        : touch.matches && mode !== "hover" && mode !== "mouse"
-          ? "Tap to find our logo"
-          : "Hover to find our logo";
-  // Recreating the same text node can stall the first frame of a hover.
-  if (cue.textContent !== label) cue.textContent = label;
 }
 
 function show(next, point = home) {
@@ -132,7 +120,7 @@ function activate(event) {
   downType = null;
   const tapped = !keyboard && (source === "touch" || source === "pen");
   if (dragged && !keyboard) return;
-  const useHome = keyboard || event.target === cue;
+  const useHome = keyboard;
   const [u, v] = useHome ? home : locate(event);
   if (!useHome && !inside(u, v, 8)) {
     show(null);
@@ -220,7 +208,6 @@ function enable() {
     stop();
     step(performance.now());
   });
-  touch.addEventListener("change", describe);
   document.addEventListener("visibilitychange", suspend);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;

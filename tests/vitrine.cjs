@@ -181,7 +181,7 @@ async function touch(browser) {
     );
   });
   await p.touchscreen.tap(x, y);
-  assert.match(await p.locator(".cue").innerText(), /Drag to move/);
+  assert.equal(await p.locator(reveal).innerText(), "", "Tap added instructions");
   const lifted = await p.locator(mark).boundingBox();
   assert(lifted.y + lifted.height < y, "Mouse compatibility click lost the touch offset");
   await drag(117, 0);

@@ -38,11 +38,6 @@ p { font-size: clamp(16px, 1.35vw, 21px); line-height: 1.48; color: #53534f; max
   -webkit-tap-highlight-color: transparent;
 }
 #explore:focus-visible { outline: 2px solid #161616; outline-offset: 4px }
-.cue {
-  position: absolute; top: 87%; left: 50%; transform: translateX(-50%);
-  white-space: nowrap; font-size: 12px; font-weight: 480; color: #63635f;
-  letter-spacing: 0; padding: 12px 8px; cursor: pointer;
-}
 #example, footer { border-top: 1px solid #d7d6d0 }
 #example { padding-block: clamp(80px, 12vw, 175px); outline: 0 }
 #example h2 { font-size: clamp(37px, 4vw, 62px); margin-bottom: 0 }
