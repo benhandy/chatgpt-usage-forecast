@@ -1,5 +1,6 @@
 """A single atomic portfolio receipt backed by the same rules as single-workflow replay."""
 from operations import transaction
+from opportunities.portfolio import STRATEGIES
 from . import registry as rules
 from .policy import check, validate
 
@@ -12,7 +13,7 @@ REFRESH = 'The plan or a member rule changed. Review the current selection.'
 def selection(view, rows, constraints, strategy, plan, pricing):
     """Only the server calls this, with a fresh solve over the validated view."""
     from opportunities.service import offer
-    check(strategy in ('fewest', 'largest', 'downside', 'alternative'))
+    check(strategy in STRATEGIES)
     items, scopes = [], set()
     if plan and plan['items']:
         for action in plan['items']:

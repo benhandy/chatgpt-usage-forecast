@@ -9,6 +9,7 @@ from evidence.ingest import check
 from .engine import sensitivity
 
 VERSION = 'portfolio-1'
+STRATEGIES = ('fewest', 'largest', 'downside', 'alternative', 'step')
 LIMIT = 800_000
 MAX = 2**53 - 1
 
@@ -64,9 +65,11 @@ def options(row):
         yield dict(id=row['id'], protected=row['protected'], **plan), vector
 
 
-def distributions(n, vectors):
+def distributions(n, vectors, allow_partial=None):
     """One exact score per assignment histogram and its multinomial weight."""
     def visit(index, left, costs, weight, counts):
+        if allow_partial and not allow_partial(index, left, costs):
+            return
         if index == len(vectors):
             yield (counts, weight, n-left, *costs)
             return
@@ -87,6 +90,55 @@ def expand(groups, assignment):
     return sorted(items, key=lambda item:item['id'])
 
 
+def next_step(groups, records, tables, first, largest):
+    """Find the least setup that strictly improves on the fewest-change fit."""
+    if first is None:
+        return None
+    floor = first[2][1]
+    fee_limit, max_net = largest[2][:2]
+    if max_net <= floor or fee_limit == 0:
+        return None
+
+    # At the largest winner's fee or above, that winner would also win here.
+    # Search only lower fees. All fees are nonnegative integer micro-USD.
+    fee_limit -= 1
+    remaining = [0] * (len(groups)+1)
+    for i in reversed(range(len(groups))):
+        remaining[i] = remaining[i+1] + len(records[i])*max(v[1] for v in groups[i])
+    selected = [()] * len(groups)
+    winner = None
+
+    def visit(i, changed, fee, net, slow, delay, fallback, setup):
+        nonlocal winner, fee_limit
+        if net + remaining[i] <= floor:
+            return
+        if i == len(groups):
+            rank = fee, -net, changed
+            if winner is None or rank < winner[0]:
+                winner = rank, tuple(selected), (fee, net, slow, delay, fallback, setup)
+                fee_limit = fee  # Include ties for benefit and burden.
+            return
+        table = tables[i]
+        if table is None:
+            # Large groups stream their histograms. Bound unfinished assignments
+            # too, before generating every count of every remaining action.
+            vectors = groups[i]
+            best = [max(v[1] for v in vectors[j:]) for j in range(len(vectors))] + [0]
+
+            def can_improve(index, left, costs):
+                return (fee + costs[0] <= fee_limit and
+                        net + costs[1] + left*best[index] + remaining[i+1] > floor)
+
+            table = distributions(len(records[i]), vectors, can_improve)
+        for counts,_,n,f,a,b,c,d,e in table:
+            if fee + f <= fee_limit:
+                selected[i] = counts
+                visit(i+1, changed+n, fee+f, net+a, slow+b, delay+c, fallback+d, setup+e)
+
+    visit(0,0,0,0,0,0,0,0)
+    return winner
+
+
 def solve(view, constraints):
     """Rank feasible scenarios. Keep protected, blocked and excluded bills in total."""
     excluded = validate(view, constraints)
@@ -94,7 +146,7 @@ def solve(view, constraints):
     total = view['amount']
     gap = exact(total - constraints['budget'] + constraints['reserve'])
     ceiling = constraints['ceiling']
-    plans = dict(fewest=None, largest=None, downside=None, alternative=None)
+    plans = dict.fromkeys(STRATEGIES)
     result = dict(version=VERSION, limit=LIMIT, required=max(0,gap), plans=plans,
                   complete=False, combinations=None, feasible=None, fits=None,
                   bestSlowHeadroom=None)
@@ -161,8 +213,9 @@ def solve(view, constraints):
             downside = protection, tuple(selected), costs
 
     visit(0,1,0,0,0,0,0,0,0)
+    step = next_step(groups, records, tables, first, largest)
     for name, winner in (('fewest', first or largest), ('alternative', second),
-                         ('largest', largest), ('downside', downside)):
+                         ('largest', largest), ('downside', downside), ('step', step)):
         if winner:
             plans[name] = summarize(expand(records,winner[1]), winner[2], total, gap)
     return dict(result, status='fit' if fits else 'infeasible', complete=True,
