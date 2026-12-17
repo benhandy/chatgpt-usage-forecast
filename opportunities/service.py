@@ -188,7 +188,9 @@ def query(path, request, file=None, uploads=None):
         if request == {'op':'forget'}:
             return uploads.forget(token)
         view = snapshot(uploads.read(token),utc().date().isoformat(),request.get('op')=='actors')
-        return dispatch(path,request,view)
+        result = dispatch(path,request,view)
+        uploads.used(token, request['op'])
+        return result
     if request.get('op')=='study':
         from risk import load_summary
         return load_summary()
