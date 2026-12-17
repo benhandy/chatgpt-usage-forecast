@@ -278,3 +278,63 @@ input[type="range"] {
     grid-template-columns: 1fr;
   }
 }
+.studyLinks {
+  margin: 16px 0;
+}
+#report h2 {
+  margin-bottom: 10px;
+}
+@media print {
+  #crumb,
+  header nav,
+  header .back,
+  #details {
+    display: none;
+  }
+  body {
+    width: 100%;
+    font-size: 11px;
+    background: white;
+  }
+  #report h1 {
+    font-size: 34px;
+    margin: 15px 0;
+  }
+  #report .lead {
+    font-size: 13px;
+  }
+  #report h2 {
+    font-size: 19px;
+  }
+  #report table {
+    display: table;
+    white-space: normal;
+    font-size: 9px;
+  }
+  #report table :is(th, td) {
+    padding: 5px;
+    display: table-cell;
+  }
+  #report .kpis {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  #report .kpis strong {
+    font-size: 18px;
+  }
+  #report .kpis > div {
+    padding: 0;
+    border: 0;
+  }
+  #report .kpis :is(small, b) {
+    font-size: 10px;
+  }
+  .studyLinks a {
+    padding: 0;
+    border: none;
+    min-height: 0;
+  }
+  footer {
+    margin-top: 18px;
+  }
+}
