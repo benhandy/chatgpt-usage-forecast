@@ -499,6 +499,8 @@ export function createDesk({ init, hasBill, restore, release }) {
         const remove = $("removeBudget");
         submit.disabled = field.disabled = true;
         if (remove) remove.disabled = true;
+        // Keep Escape available while the submitted control is disabled.
+        $("cancelBudget").focus({ preventScroll: true });
         try {
           const delta = await analyze({ kind: "compare", total: v.total, budget });
           if (!form.isConnected || (opened && current !== v)) return;

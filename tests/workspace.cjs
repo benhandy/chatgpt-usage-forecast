@@ -111,7 +111,10 @@ const tied = sparse.replace("440", "400");
     await press("compareBudget");
     await p.fill("#limit", "1800");
     const [pending] = await Promise.all([p.waitForRequest("**/intake"), press("applyBudget")]);
-    await press("cancelBudget");
+    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert(await p.isVisible("#cancelBudget:focus"));
+    await p.keyboard.press("Escape");
+    assert(await p.isVisible("#compareBudget:focus"));
     await replace(template);
     await press("openAnalysis");
     release();
@@ -131,6 +134,23 @@ const tied = sparse.replace("440", "400");
     await press("openAnalysis");
     assert.equal(await p.locator("#compareBudget").count(), 0);
     assert.deepEqual(await p.context().storageState({indexedDB:true}), {cookies:[],origins:[]});
+    await p.clock.install();
+    await p.goto(base + "/workspace");
+    await choose(template);
+    await press("openAnalysis");
+    await p.clock.fastForward(3500_000);
+    await budget("200");
+    await p.clock.fastForward(101_000);
+    await visible("manual");
+    assert.doesNotMatch(await text(), /247.75|47.75/);
+    await press("manual");
+    for (const [name,value] of Object.entries({
+      start:"2025-02-01", end:"2025-02-02", currency:"USD", total:"123456789012345.1234567890123",
+    })) await p.fill("#totals [name=" + name + "]", value);
+    await press("check");
+    await p.waitForSelector("#hint:visible");
+    assert.match(await text(), /decimal/);
+    assert.equal(await p.inputValue("[name=total]"), "123456789012345.1234567890123");
     assert.deepEqual(errors, []);
     console.log("PASS · abandoned comparison, safe retry focus and credit boundaries");
   } finally {
