@@ -238,17 +238,20 @@ async function touch(browser) {
   await p.touchscreen.tap(x, art.y + 18);
   assert.equal(await p.getAttribute(reveal, "aria-pressed"), "false");
   // Reproduce WebKit's touch down / mouse click ordering using a real
-  // emulated tap. Only the final compatibility event changes pointer type.
+  // emulated tap, including blur between pointerup and the click.
+  await p.locator(reveal).focus();
   await p.evaluate(() => {
+    window.addEventListener("pointerup", () => document.activeElement.blur(), { once: true });
     window.addEventListener(
       "click",
       (event) => Object.defineProperty(event, "pointerType", { value: "mouse" }),
       { capture: true, once: true },
     );
   });
-  await p.touchscreen.tap(x, y);
+  await p.touchscreen.tap(270, y);
   assert.equal(await p.locator(reveal).innerText(), "", "Tap added instructions");
   const lifted = await p.locator(mark).boundingBox();
+  assert(Math.abs(lifted.x + lifted.width / 2 - 270) < 4, "Blur lost the tap position");
   assert(lifted.y + lifted.height < y, "Mouse compatibility click lost the touch offset");
   await p.emulateMedia({ reducedMotion: "no-preference" });
   // Wait for the media change handler before starting another gesture.

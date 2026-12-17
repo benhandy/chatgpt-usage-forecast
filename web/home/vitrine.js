@@ -233,7 +233,11 @@ function enable() {
     const [x, y] = point || [223, 229];
     reveal(x + delta[0], y + delta[1]);
   });
-  control.addEventListener("blur", reset);
+  // WebKit blurs a keyboard-focused button before delivering the click.
+  // The next pointerdown or keyboard activation discards a stale action.
+  control.addEventListener("blur", () => {
+    if (!pending) reset();
+  });
   document.addEventListener("pointerdown", (e) => {
     if (e.target !== control) reset();
   });
