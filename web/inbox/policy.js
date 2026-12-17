@@ -170,8 +170,19 @@ export async function detail(v, r, el, selected) {
           ]),
         ),
       );
-  for (const op of ["pause", "rollback"])
-    if ($(op)) $(op).onclick = () => update(op, { version: s.version });
+  // Pause and rollback consume the same version. Keep both locked through
+  // the state refresh so a second click cannot submit the stale version.
+  const actions = el.querySelectorAll("#pause, #rollback");
+  for (const button of actions) {
+    button.onclick = async () => {
+      for (const action of actions) action.disabled = true;
+      try {
+        await update(button.id, { version: s.version });
+      } finally {
+        for (const action of actions) action.disabled = false;
+      }
+    };
+  }
   if (!p || !$("preview")) return;
   $("preview").onclick = async () => {
     const trigger = $("preview");

@@ -28,21 +28,26 @@ p { font-size: clamp(16px, 1.35vw, 21px); line-height: 1.48; color: #53534f; max
 .primary:hover { background: #393936 }
 .primary:focus-visible { outline-color: #161616 }
 #art {
-  position: relative; width: 100%; aspect-ratio: 610/520; margin: 0;
+  position: relative; isolation: isolate; align-self: stretch; margin: 0;
+  display: grid; align-items: center;
   user-select: none; -webkit-user-select: none; forced-color-adjust: none;
 }
-#art img, #explore { position: absolute; inset: 0; width: 100%; height: 100% }
-#art .emblem { inset: 0 auto auto 0; height: auto; opacity: 0 }
+.interior, .glass { display: block; grid-area: 1 / 1; width: 100%; aspect-ratio: 610/520 }
+.glass { z-index: 1 }
+.emblem, .echo {
+  position: absolute; top: 0; left: 0; width: 24px; height: auto;
+  opacity: 0; pointer-events: none;
+}
+#art[data-mode] .emblem { opacity: 1 }
+#art[data-mode=mouse] .emblem, #art[data-mode=drag] .emblem { z-index: 2 }
+#art[data-mode=drag] .emblem { width: 20px }
 #explore {
-  border: 0; padding: 0; background: transparent; touch-action: pan-y pinch-zoom;
-  -webkit-tap-highlight-color: transparent;
+  position: absolute; inset: -20px -3vw calc(-7svh - 18px) 0; z-index: 3;
+  border: 0; padding: 0; border-radius: 9%; background: transparent;
+  touch-action: pan-y pinch-zoom; -webkit-tap-highlight-color: transparent;
 }
-#explore:focus-visible { outline: 2px solid #161616; outline-offset: 4px }
-.cue {
-  position: absolute; top: 87%; left: 50%; transform: translateX(-50%);
-  white-space: nowrap; font-size: 12px; font-weight: 480; color: #63635f;
-  letter-spacing: 0; padding: 12px 8px; cursor: pointer;
-}
+#art[data-mode=mouse] #explore:hover { cursor: none }
+#explore:focus-visible { outline: 2px solid #161616; outline-offset: -4px }
 #example, footer { border-top: 1px solid #d7d6d0 }
 #example { padding-block: clamp(80px, 12vw, 175px); outline: 0 }
 #example h2 { font-size: clamp(37px, 4vw, 62px); margin-bottom: 0 }
@@ -63,7 +68,9 @@ footer .brand { font-size: 18px; gap: 7px }
   #intro { min-height: calc(100svh - 72px); padding-block: 36px 58px }
   h1 { margin: 18px 0; font-size: clamp(39px, 11.65vw, 64px) }
   p { margin: 18px 0 23px }
-  #art { width: min(100%, 470px); align-self: center }
+  #art { width: 100%; align-self: center; justify-items: center }
+  .interior, .glass { max-width: 470px }
+  #explore { inset: -14px -1.5vw -24px }
   #example > div + div { padding-left: 0 }
 }
 @media(max-width: 480px) {

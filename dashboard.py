@@ -39,7 +39,7 @@ for module in ("app", "common", "year", "study", "timeline", "case", "blind", "e
     LAB[f"/lab/{module}.js"] = (f"lab/{module}.js", "text/javascript")
 LAB["/home"] = ("home/index.html", "text/html")
 LAB["/home/home.css"] = ("home/home.css", "text/css")
-for module in ("geometry", "vitrine"):
+for module in ("geometry", "trail", "vitrine"):
     LAB[f"/home/{module}.js"] = (f"home/{module}.js", "text/javascript")
 for layer in ("interior", "glass"):
     LAB[f"/home/{layer}.webp"] = (f"home/{layer}.webp", "image/webp")

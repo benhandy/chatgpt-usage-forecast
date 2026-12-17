@@ -27,6 +27,7 @@ shots="$(cd "${SHOTS:-$work/shots}" && pwd)"
 cd "$work/release"
 
 python3 -m unittest discover -s tests
+node tests/trail.cjs
 python3 forecast.py --demo > "$work/forecast.md"
 diff -u examples/forecast.md "$work/forecast.md"
 python3 backtest.py --csv examples/backtest-daily-credits.csv --plan examples/plan.json > "$work/backtest.md"
