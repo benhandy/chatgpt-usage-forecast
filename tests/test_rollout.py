@@ -21,7 +21,8 @@ class Rollout(unittest.TestCase):
     def test_setup_once_and_remaining_budget(self):
         result = self.compare(reserve=12000000)
         self.assertEqual(result['fewest'], dict(bill='7481000000', delta='193000000',
-                                                  headroom='-193000000', fee='120000000'))
+                                                  headroom='-193000000', fee='120000000',
+                                                  reductions={'triage':'344000000','extract':'115000000'}))
         self.assertEqual(result['step']['bill'], '7393000000')
         self.assertEqual(result['largest']['headroom'], '-66280000')
         self.assertEqual(result['alternative']['bill'], '7442280000')
@@ -31,7 +32,8 @@ class Rollout(unittest.TestCase):
         next(r for r in data['evidence']['rows'] if r['id']=='extract')['eligible'] = 501
         result = self.compare(data, budget=7900000000, exclude=['digest', 'triage'])
         self.assertEqual(result['alternative'], dict(bill='7825000000', delta='-55040000',
-                                                       headroom='75000000', fee='20000000'))
+                                                       headroom='75000000', fee='20000000',
+                                                       reductions={'extract':'115000000'}))
 
     def test_absent_and_unaffordable_actions(self):
         self.assertNotIn('fewest', self.compare(budget=7940000000))

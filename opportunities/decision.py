@@ -12,16 +12,18 @@ def rollout_comparisons(view, plans):
     for goal, plan in plans.items():
         if not plan or not plan['items']:
             continue
-        fee = 0
+        fee, reductions = 0, {}
         for item in plan['items']:
             row = rows[item['id']]
             terms = row['assumptions']
             # A route or cleanup can round down to zero, eliminating its fee.
-            fee += price(row, dict(terms, **slower_rollout(terms)), item['action'])['fee']
+            change = price(row, dict(terms, **slower_rollout(terms)), item['action'])
+            fee += change['fee']
+            reductions[item['id']] = str(change['net'])
         delta = plan['net'] - plan['stress']['Slower adoption']
         # Integer micro-USD strings also cover losses beyond JS safe integers.
         cases[goal] = dict(bill=str(plan['bill'] + delta), delta=str(delta),
-                           headroom=str(plan['headroom'] - delta), fee=str(fee))
+                           headroom=str(plan['headroom'] - delta), fee=str(fee), reductions=reductions)
     return cases
 
 

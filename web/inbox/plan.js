@@ -259,6 +259,13 @@ function explanation(c, test) {
   const { m, plan: p, v, settings: s } = c;
   const target = s.budget - s.reserve;
   const slow = p.stress["Slower adoption"];
+  const comparison = ([name, plan, slower]) =>
+    `<tr><th scope="row">${name}</th><td data-label="As planned">${m(plan)}</td><td data-label="75% of plan">${m(slower)}</td></tr>`;
+  const byWorkflow = test?.reductions && p.items.length > 1
+    ? [...p.items].sort((a, b) => b.net - a.net).map((item) => [
+        label(c.index.get(item.id)), item.net, BigInt(test.reductions[item.id]),
+      ])
+    : [];
   const summary = test
     ? `<table class="rolloutMath">
  <caption>Estimated bill by rollout</caption>
@@ -270,9 +277,9 @@ function explanation(c, test) {
    ["Net reduction", p.net, slow],
    ["Estimated bill", p.bill, test.bill],
    ["Target after reserve", target, target],
- ].map(([name, plan, slower]) =>
-    `<tr><th scope="row">${name}</th><td data-label="As planned">${m(plan)}</td><td data-label="75% of plan">${m(slower)}</td></tr>`
- ).join("")}</tbody></table>`
+ ].map(comparison).join("")}</tbody>
+ ${byWorkflow.length ? `<tbody><tr class="byWork"><th colspan="3" scope="rowgroup">Net reduction by workflow</th></tr>${byWorkflow.map(comparison).join("")}</tbody>` : ""}
+ </table>`
     : rows({ "Recorded bill": m(v.amount), "Lower service charges": m(p.gross), "One-time setup": m(p.fee), "Reduction after setup": m(p.net), "Estimated bill": m(p.bill), "Target after reserve": m(target) });
   return `<details class="calculation"><summary>How we calculated this</summary>
  ${summary}
@@ -304,7 +311,9 @@ function story(c) {
       : r.status === "infeasible"
         ? "No eligible plan reaches the target."
         : p.items.length
-          ? `${p.items.length === 1 ? "One change" : p.items.length === 2 ? "Two changes" : n(p.items.length) + " changes"} ${p.headroom < 0 ? "still leave a gap" : "could hit the target"}.`
+          ? p.headroom < 0
+            ? "This plan still leaves a gap."
+            : `${p.items.length === 1 ? "One proposed change" : p.items.length === 2 ? "Two proposed changes" : n(p.items.length) + " proposed changes"}.`
           : p.headroom >= 0
             ? "No changes needed."
             : "No improvement under this goal.";
@@ -331,7 +340,7 @@ function story(c) {
          .sort((a, b) => b.net - a.net)
          .map((a) => {
            const w = index.get(a.id);
-           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span><strong>${m(a.net)} <span aria-hidden="true">↗</span><small>plan reduction</small></strong></button>`;
+           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span><strong>${m(a.net)} <span aria-hidden="true">↗</span><small>planned reduction</small></strong></button>`;
          })
          .join("")}</div>`
      : `<p>Keep the current bill unchanged. ${required > 0 ? "Try comparing other plans." : "Choose Compare plans to see any further reductions."}</p>`

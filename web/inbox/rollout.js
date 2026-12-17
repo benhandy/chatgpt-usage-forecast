@@ -7,6 +7,7 @@ export function rollout(c) {
     bill: BigInt(test.bill),
     headroom: BigInt(test.headroom),
     fee: BigInt(test.fee),
+    reductions: test.reductions,
   };
 }
 
