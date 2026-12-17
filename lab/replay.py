@@ -51,17 +51,14 @@ def evidence(view, hide=False):
                 schedule=view['schedule'], options=choices, estimates=forecasts(view))
 
 
-def sweep(view):
+def sweep(view,world):
     curves={}
     for field,grid in dict(demand=range(50,161,10), lag=range(5), fee=range(0,401,50),
                            approval=range(8), floor=range(90,101)).items():
         points=[]
         for value in grid:
-            # Vary the admissible data latency conservatively. A nonzero extra
-            # delay leaves at least the last record missing in a daily feed.
-            test=dict(view,controls=dict(view['controls'],**{field:value}))
-            if field=='lag' and value:
-                test['missing']=[view['cutoff']]
+            cfg=dict(view['controls'],**{field:value})
+            test=snapshot(world,view['cutoff'],view['carry'],cfg)
             result=recommend(test)
             points.append([value,result['pick']])
         curves[field]=points
@@ -93,7 +90,7 @@ def reveal(seed, company, month, cutoff, carry, controls=None, events=None, choi
                 choice=choice, executed=later, delay=delay, optimize=optimize, events=w['events'],
                 truth=w['truth'], best=best, alternatives=alternatives,
                 timing=[run(choice,i)['horizon']-immediate for i in range(8)],
-                horizon=month+len(tail), switches=sweep(v),
+                horizon=month+len(tail), switches=sweep(v,w),
                 divergence=next((i+1 for i,values in enumerate(zip(*(p['path'] for p in paths.values())))
                                  if len(set(values))>1),None))
 

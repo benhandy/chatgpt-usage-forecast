@@ -257,3 +257,9 @@ class Reveal(unittest.TestCase):
                 prepare(1,0,2,invalid)
         with self.assertRaises(ValueError):
             prepare(1,0,2,{},[{}])
+
+    def test_lag_sweep_restores_current_evidence(self):
+        r = reveal(2,0,2,12,0,{'lag':1},[])
+        self.assertIsNone(r['pick'])
+        self.assertIsNotNone(r['switches']['lag'][0][1])
+        self.assertIsNone(r['switches']['lag'][1][1])
