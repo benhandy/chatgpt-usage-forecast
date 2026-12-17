@@ -25,6 +25,15 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     await p.waitForSelector("#planPreview");
     await p.evaluate(() => document.fonts.ready);
 
+    const mismatch = await p.evaluate(async () => {
+      const { quality } = await import("/inbox/common.js");
+      return quality({ model: "Untested", candidate: "New model", quality: {
+        reasons: ["Model or workflow mismatch"], count: 100, passed: 99, base: 100,
+      } });
+    });
+    assert.match(mismatch, /Model or workflow mismatch/);
+    assert.doesNotMatch(mismatch, /Untested|100\/100/);
+
     // Catch even transient writes that an after-the-fact snapshot would miss.
     const cdp = await p.context().newCDPSession(p);
     await cdp.send("DOMStorage.enable");

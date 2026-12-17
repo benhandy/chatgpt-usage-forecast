@@ -67,6 +67,8 @@ export const rows = (o) =>
     .join("")}</dl>`;
 export function quality(r) {
   const q = r.quality;
+  if (q?.reasons.includes("Model or workflow mismatch"))
+    return `<p>These checks cannot establish quality for this switch. ${esc(q.reasons.join(" · "))}.</p>`;
   const missed = q && q.base === q.count && q.passed < q.count && !q.reasons.length
     ? `It met the threshold but missed ${n(q.count - q.passed)} ${q.count - q.passed === 1 ? "check" : "checks"} the current model passed. `
     : "";
