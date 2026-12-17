@@ -1,0 +1,194 @@
+// Exercise the same screens that a first-time operator sees. No privileged APIs.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
+const out = process.env.SHOTS;
+
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM,
+  });
+  try {
+    const p = await browser.newPage({
+      viewport: { width: 1440, height: 960 },
+      reducedMotion: "reduce",
+      hasTouch: true,
+    });
+    const errors = [];
+    p.setDefaultTimeout(9000);
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.route("**/*", (route) => {
+      const url = route.request().url();
+      if (url.startsWith(base + "/") || /^(data|blob):/.test(url))
+        return route.continue();
+      errors.push(url);
+      return route.abort();
+    });
+    if (process.env.AXE) await p.addInitScript({ path: process.env.AXE });
+    const press = (id) => p.locator("#" + id).press("Enter");
+    const see = (selector, text) =>
+      p.locator(selector).getByText(text, { exact: false }).first().waitFor();
+    const shot = async (name) => {
+      for (const width of [320, 390, 768, 1024, 1440, 1920]) {
+        await p.setViewportSize({ width, height: 960 });
+        await p.evaluate(() => document.fonts.ready);
+        const wide = await p.evaluate(() =>
+          [
+            document.documentElement,
+            ...document.querySelectorAll("dialog[open]"),
+          ].some((el) => el.scrollWidth > el.clientWidth + 1),
+        );
+        assert(!wide, name + " overflows " + width);
+        if ([390, 768, 1440].includes(width))
+          await p.screenshot({
+            path:
+              out + "/" + name + (width === 1440 ? "" : "-" + width) + ".png",
+            fullPage: !(await p.isVisible("dialog")),
+          });
+        if (process.env.AXE && [320, 1440].includes(width)) {
+          const problems = await p.evaluate(async () =>
+            (
+              await axe.run(document, {
+                runOnly: {
+                  type: "tag",
+                  values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
+                },
+              })
+            ).violations.map((v) => [v.id, v.nodes[0].target]),
+          );
+          assert.deepEqual(
+            problems,
+            [],
+            name + " at " + width + " " + JSON.stringify(problems),
+          );
+        }
+      }
+      await p.setViewportSize({ width: 1440, height: 960 });
+      console.log("Passed", name, "at six widths");
+    };
+    await p.goto(base + "/inbox");
+    await see("main", "$7,288");
+    await see(".mast", "June 2025");
+    await see(".mast", "Closed period");
+    await see(".riskNote", "$181");
+    await p.click('[data-proof="extract"]');
+    await see("dialog", "$160 estimated reduction");
+    await see("dialog", "$245 estimated reduction");
+    await p.getByText("Compare prices and assumptions").click();
+    await see("dialog", "$245");
+    await p.keyboard.press("Escape");
+    assert(
+      await p
+        .locator('[data-proof="extract"]')
+        .evaluate((b) => b === document.activeElement),
+    );
+    await press("startGuide");
+    await see("#walkthrough", "1 / 5");
+    await shot("walkthrough");
+    await press("guideNext");
+    await see("#walkthrough", "2 / 5");
+    await see("#detail", "Setup adds $140");
+    await press("guideNext");
+    await p.waitForSelector("#step");
+    assert.equal(await p.locator("dialog .alternative").count(), 4);
+    await see("dialog", "$54.28");
+    await see("dialog", "Add Daily digest");
+    await press("step");
+    await see("main", "$7,164");
+    await see("main", "$93");
+    await p.locator("dialog").waitFor({ state: "hidden" });
+    await press("guideNext");
+    await see("#walkthrough", "4 / 5");
+    await press("planPreview");
+    await see("dialog", "$776 net reduction");
+    await see("dialog", "No provider settings");
+    await press("planApprove");
+    await see("#bundle", "Simulation approved");
+    await see("#bundle", "No live traffic changed");
+    const [file] = await Promise.all([
+      p.waitForEvent("download"),
+      press("exportPlan"),
+    ]);
+    const rec = JSON.parse(fs.readFileSync(await file.path(), "utf8"));
+    assert.equal(rec.spec.strategy, "step");
+    assert.equal(rec.spec.plan.fee, 140000000);
+    assert.equal(rec.spec.plan.bill, 7164000000);
+    assert.equal(rec.rules.length, 3);
+    await shot("approved");
+    await press("planRollback");
+    await see("#bundle", "Plan rolled back");
+    await press("guideNext");
+    await see("#walkthrough", "5 / 5");
+    await see("#billResult", "July 2025");
+    await see("#billResult", "$776 over plan");
+    await p.selectOption("#billScenario", "disputed");
+    await see("#billResult", "Comparison withheld");
+    await shot("disputed");
+    await p.selectOption("#billScenario", "demand");
+    await see("#billResult", "Requests changed");
+    await press("guideNext");
+    assert(!(await p.isVisible("#walkthrough")));
+    await p.click('a[href="#opportunities"]');
+    await see("main", "$7,164");
+    await press("startGuide");
+    await p.click("#walkthrough summary");
+    await press("restartGuide");
+    await see("#walkthrough", "1 / 5");
+    await p.click("#walkthrough summary");
+    await press("resetGuide");
+    await see(".estimate", "$7,288");
+    await press("guideExit");
+    await p.waitForSelector("#planLog");
+    await p.click('nav a[href="#usage"]');
+    await p.fill("#search", "triage");
+    await p.click("[data-drill]");
+    await p.click('dialog a[href*="row="]');
+    await p.waitForSelector("#detail");
+    await p.goBack();
+    await p.waitForSelector("#search");
+    assert.equal(await p.inputValue("#search"), "triage");
+    await p.goForward();
+    await p.waitForSelector("#detail");
+    await p.click('nav a[href="#opportunities"]');
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.tap("#editGoal");
+    await p.fill("#budget", "7940");
+    await p.tap("#applyGoal");
+    await see("main", "No changes needed");
+    await see(".mast", "$640 over budget");
+    await see(".estimate", "Matches the $7,940");
+    await p.tap("#editGoal");
+    await p.fill("#reserve", "8000");
+    await p.tap("#applyGoal");
+    await see("main", "Reserve exceeds");
+    await see("main", "No eligible plan");
+    await p.tap("#editGoal");
+    await p.tap("#resetGoal");
+    await see("main", "$7,288");
+    await p.tap("#startGuide");
+    await p.tap("#guideExit");
+    assert(!(await p.isVisible("#walkthrough")));
+    await p.setViewportSize({ width: 1440, height: 960 });
+    await p.evaluate(() => {
+      document.documentElement.style.zoom = "2";
+    });
+    await p.click("#stress");
+    assert(await p.isVisible("#step"));
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    );
+    await p.keyboard.press("Escape");
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS · keyboard, guide, selected scope, approvals, rollbacks, invoice, history, touch, 2× CSS zoom and exact targets",
+    );
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});
