@@ -65,6 +65,10 @@ def state(db, rows, spec, stamp):
     scope = spec['scope']
     version, receipt, status, key = rules.latest(db, scope)
     status = status_of(db, rows, spec, stamp, receipt, status)
+    # Preserve the event trail without returning a prior file's owners, names
+    # or prices. Even expired approvals need this check.
+    if receipt and any(receipt['spec'][k] != spec[k] for k in ('snapshot','simulated')):
+        receipt = None
     selected = bool(receipt and receipt['spec']['selection'] == rules.digest(spec))
     conflicts = []
     versions = {}
