@@ -26,6 +26,8 @@ def measure(row, previous):
     quality = row.get('quality')
     bridge = row.get('bridge')
     adjusted = bridge['reference'] + bridge['volume'] if bridge else None
+    if adjusted is not None and abs(adjusted) > 2**53-1:
+        adjusted = None
     # A linked plan is an expectation for a matching next interval, never a payment.
     prior = None
     if (previous and previous['end'] == row['start'] and
@@ -50,6 +52,8 @@ def alerts(view, row, metrics):
         flags.append('Owner missing')
     if row['requests'] and (row['retries'] or 0) * 20 >= row['requests']:
         flags.append('Retries at least 5% of requests')
+    if row.get('bridge') and metrics['volumeAdjusted'] is None:
+        flags.append('Volume adjustment exceeds display precision')
     if metrics['volumeAdjusted'] is not None:
         adjusted = metrics['volumeAdjusted']
         if metrics['variance'] > 0 and metrics['variance'] * 10 >= adjusted:
@@ -67,7 +71,7 @@ def alerts(view, row, metrics):
 
 def investigate(path, view, row, operation='show', version=None):
     check(operation in ('show', 'start', 'resolve', 'reopen'), 'Unknown review action.')
-    scope = digest([view['workspace'], view['source'], view['currency'], row['scope']])
+    scope = digest([view['workspace'], view['source'], view['currency'], row['scope'], row['id']])
     prefix = 'review-1:' + scope
     owner = row['owner'] or 'Unassigned'
     with transaction(path) as db:
