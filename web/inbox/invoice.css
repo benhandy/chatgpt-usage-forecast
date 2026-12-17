@@ -206,3 +206,148 @@
     content: "Billed";
   }
 }
+
+/* The same brief drives the dialog, the print preview and the PDF. */
+dialog .briefActions {
+  margin-top: 0;
+}
+#paper {
+  padding: 22px 0 0;
+}
+#paper .briefBrand {
+  display: none;
+}
+#paper h2 {
+  margin: 9px 0 0;
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 580;
+}
+#paper .summary {
+  padding: 14px 0;
+}
+#paper .summary b {
+  font-size: clamp(18px, 2vw, 24px);
+}
+#paper p {
+  margin: 5px 0;
+  line-height: 1.5;
+}
+#paper strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+#paper table {
+  white-space: normal;
+}
+#paper .scroll {
+  margin: 10px 0 14px;
+}
+#paper :is(td, th) {
+  padding: 9px 6px;
+}
+#paper :is(td, th):nth-child(2) {
+  text-align: left;
+}
+#paper .briefSource {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 12px;
+}
+#paper .briefSource p,
+#paper .briefLimits {
+  font-size: 13px;
+}
+@media screen and (max-width: 600px) {
+  #paper :is(td, th) {
+    text-align: right;
+    padding: 4px 0;
+  }
+  #paper :is(td, th):first-child {
+    text-align: left;
+  }
+  .briefActions button {
+    padding-inline: 8px;
+  }
+}
+@media print {
+  dialog[open]:has(#paper) {
+    border-radius: 0;
+    max-width: none;
+  }
+  dialog:has(#paper) #body {
+    margin: 0;
+  }
+  #paper {
+    padding: 0;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  #paper .briefBrand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--ink);
+    padding-bottom: 15px;
+    margin-bottom: 24px;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  #paper .briefBrand .brand {
+    font-size: 21px;
+  }
+  #paper h2 {
+    font-size: 32px;
+  }
+  #paper .summary {
+    margin: 16px 0;
+    padding: 14px 0;
+  }
+  #paper .summary b {
+    font-size: 24px;
+  }
+  #paper h3 {
+    margin: 22px 0 6px;
+  }
+  #paper p {
+    font-size: 13px;
+    color: #3c3c38;
+  }
+  #paper .briefInvoice {
+    border-top: 1px solid var(--line);
+    margin-top: 16px;
+    break-inside: avoid;
+  }
+  #paper .briefInvoice h3 {
+    margin-top: 16px;
+  }
+  #paper .briefSource p,
+  #paper .briefLimits {
+    font-size: 12px;
+  }
+}
+#paper .summary.wideAmounts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 12px;
+}
+#paper .summary.wideAmounts > div:nth-child(odd) {
+  border-left: 0;
+  padding-left: 0;
+}
+@media screen and (max-width: 600px) {
+  #paper .summary.wideAmounts {
+    grid-template-columns: 1fr;
+  }
+  #paper .summary.wideAmounts > div {
+    border: 0;
+    padding-left: 0;
+  }
+}
+#paper td:first-child small {
+  display: block;
+  font-weight: 450;
+}
+@media screen and (max-width: 600px) {
+  #paper td:first-child {
+    display: block;
+  }
+}
