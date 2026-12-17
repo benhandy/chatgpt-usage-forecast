@@ -185,6 +185,18 @@ async function fallback(browser) {
     assert.match(await p.innerText("dialog"), /2,750 extra calls.*5% of switched calls/);
     await p.keyboard.press("Escape");
     assert.match(await p.innerText("body"), /Harbor/i);
+    let releaseList;
+    const delayedList = new Promise(resolve => { releaseList = resolve; });
+    await p.route("**/opportunities", async route => {
+      await delayedList;
+      await route.continue();
+    }, { times: 1 });
+    const firstRead = p.waitForRequest("**/opportunities");
+    await p.goto(base + "/demo", { waitUntil: "commit" });
+    await firstRead;
+    assert(await p.isDisabled("#import"));
+    releaseList();
+    await p.waitForSelector("#import:enabled");
     await p.goto(base + "/inbox#usage");
     await p.waitForSelector("#search");
     assert.match(await p.innerText("body"), /Harbor/i);
@@ -403,6 +415,7 @@ async function fallback(browser) {
     const token = opening.postDataJSON().upload;
     assert(token);
     await p.waitForSelector("#planPreview");
+    assert.equal(await p.getAttribute("#analysisHeader .brand", "target"), "_blank");
     const bill = await main.innerText();
     for (const term of ["PineLabs", "$1,200", "$708", "$492"]) assert(bill.toLowerCase().includes(term.toLowerCase()), term + " missing in " + bill);
     assert.doesNotMatch(bill, sample);
@@ -430,6 +443,28 @@ async function fallback(browser) {
     assert.doesNotMatch(await p.innerText("body"), /\$708|Pine intake/);
     assert.deepEqual(await context.storageState({ indexedDB: true }), { cookies: [], origins: [] });
     assert.deepEqual(await p.evaluate(() => Object.keys(sessionStorage)), []);
+    // Back can revisit demo hashes in this same document. A refresh must
+    // never substitute the example for an upload.
+    await p.clock.install();
+    await p.goto(base + "/demo");
+    await p.click('nav a[href="#usage"]');
+    await p.waitForSelector("#search");
+    await click("import");
+    await click("replaceSource");
+    await choose(file, true);
+    await p.waitForSelector("#useFile");
+    await p.clock.fastForward(3300_000);
+    await click("useFile");
+    await p.waitForSelector("#planPreview");
+    await p.goBack();
+    await p.waitForURL(base + "/workspace#analysis");
+    await p.waitForSelector("#planPreview");
+    assert.match(await main.innerText(), /PineLabs/i);
+    await p.clock.fastForward(301_000);
+    await see(/session ended/i);
+    await p.reload();
+    requests.length = 0;
+    await empty();
     assert.deepEqual(errors, []);
     console.log("PASS · preview expiry, isolated repricing, exports, Back and active expiry");
   } finally {

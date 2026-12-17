@@ -124,10 +124,10 @@ export function createDesk({ init, hasBill, restore, release }) {
     $("confirmClear").onclick = clear;
     $("keep").focus();
   }
-  function startTimer() {
+  function startTimer(deadline = Date.now() + lifetime) {
     clearTimeout(timer);
-    expiry = Date.now() + lifetime;
-    timer = setTimeout(expire, lifetime);
+    expiry = deadline;
+    timer = setTimeout(expire, deadline - Date.now());
   }
   function expire() {
     clear("Session ended. Reopen your file or enter your figures again.");
@@ -160,17 +160,17 @@ export function createDesk({ init, hasBill, restore, release }) {
     $("walkthrough").hidden = true;
     $("error").hidden = true;
     for (const link of document.querySelectorAll('header a[href="/home"]')) {
-      link.target = active() && expiry ? "_blank" : "_self";
+      link.target = expiry && (bill || active()) ? "_blank" : "_self";
       link.rel = "noopener";
-      if (active() && expiry) link.setAttribute("title", "Home opens separately so this session stays here");
+      if (expiry && (bill || active())) link.setAttribute("title", "Home opens separately so this session stays here");
       else link.removeAttribute("title");
     }
   }
-  function openBill(upload) {
+  function openBill(upload, deadline) {
     current = draft = null;
     clearTimeout(timer);
     expiry = null;
-    if (upload) startTimer();
+    if (upload) startTimer(deadline);
     surface(true);
     document.title = "yawn.spend · Spending analysis";
   }
@@ -268,6 +268,8 @@ export function createDesk({ init, hasBill, restore, release }) {
       $("check").disabled = true;
       $("hint").hidden = true;
       const data = collect(form);
+      const fields = form.querySelectorAll("input,select,.allocation button,#addProvider");
+      for (const field of fields) field.disabled = true;
       try {
         const v = await analyze(data);
         if (!form.isConnected) return;
@@ -277,7 +279,10 @@ export function createDesk({ init, hasBill, restore, release }) {
       } catch {
         if (form.isConnected) showError(problem);
       } finally {
-        if (form.isConnected) $("check").disabled = false;
+        if (form.isConnected) {
+          for (const field of fields) field.disabled = false;
+          $("check").disabled = false;
+        }
       }
     };
   }
@@ -330,7 +335,7 @@ export function createDesk({ init, hasBill, restore, release }) {
         try {
           // The active source now owns the token. Cancelled opens must retire it.
           previewToken = null;
-          await init(v.upload, () => open.isConnected);
+          await init(v.upload, () => open.isConnected, v.deadline);
         } catch {
           releaseToken(v.upload);
           if (open.isConnected) showError("The preview expired or could not open. Choose the file again.");
@@ -372,5 +377,15 @@ export function createDesk({ init, hasBill, restore, release }) {
     $("change").onclick = () => setup();
     $("clear").onclick = confirmClear;
   }
-  return { setup, clear: confirmClear, openBill };
+  // Previous demo hashes may still be in this document's history after
+  // replacing a source. Do not give a private result a reloadable demo URL.
+  function alignHistory(upload) {
+    if (upload) {
+      if (location.pathname !== "/workspace")
+        history.replaceState(null, "", "/workspace#analysis");
+    } else if (!hasBill()) {
+      history.replaceState(null, "", current ? "/workspace#analysis" : "/workspace");
+    }
+  }
+  return { setup, clear: confirmClear, openBill, alignHistory };
 }

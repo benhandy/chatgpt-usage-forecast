@@ -74,6 +74,7 @@ class Uploads:
             v = snapshot(content, utc().date().isoformat(), False)
             dispatch(None, {'op':'list'}, v)
         except (ValueError, TypeError) as error:
+            snapshot.cache_clear()
             raise PreflightError(hint(raw, error)) from None
         key = secrets.token_urlsafe(32)
         self._store(self.pending, key, (monotonic(), content))

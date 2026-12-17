@@ -157,7 +157,8 @@ const desk = createDesk({
   },
 });
 
-async function init(upload = null, valid = () => true) {
+async function init(upload = null, present = () => true, deadline) {
+  const valid = () => present() && (!upload || Date.now() < deadline);
   const v = await api({ op: "list", ...(upload ? { upload } : {}) });
   if (!valid()) throw Error();
   const next = workspace(v);
@@ -167,7 +168,7 @@ async function init(upload = null, valid = () => true) {
   next.explore = {};
   await next.load();
   if (!valid()) throw Error();
-  desk.openBill(!!upload);
+  desk.openBill(!!upload, deadline);
   const old = ctx?.upload;
   ctx = next;
   useSource(upload);
@@ -200,12 +201,16 @@ document.querySelector("dialog").addEventListener("close", (e) => {
   if (!e.target.open) $("body").replaceChildren();
 });
 $("brief").disabled = true;
-$("import").disabled = false;
 $("import").onclick = () => importer(ctx, init, desk.setup, desk.clear, original);
 document.querySelector(".skip").onclick = (e) => {
   e.preventDefault();
   $("main").focus();
 };
+window.addEventListener("popstate", () => {
+  if (ctx && !ctx.upload && location.pathname !== entry)
+    history.replaceState(null, "", entry);
+  else desk.alignHistory(ctx?.upload);
+});
 window.addEventListener("hashchange", () => {
   if (!ctx || $("analysisHeader").hidden) return;
   // Open a new invoice at its verdict. Explore and workflow links restore
@@ -225,3 +230,6 @@ if (original) {
 } else {
   desk.setup(location.hash ? "Your analysis is no longer open. Reopen your source to continue." : "");
 }
+// Original source ownership is settled before replacements can begin,
+// including when a configured file was unreadable.
+$("import").disabled = false;

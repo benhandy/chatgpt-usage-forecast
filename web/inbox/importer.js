@@ -19,6 +19,8 @@ export async function check(file) {
       hint: "The text encoding is invalid. Save the JSON file as UTF-8.",
     };
   }
+  // The server's one-hour clock starts at preflight, never at confirmation.
+  const deadline = Date.now() + 3600_000;
   const response = await fetch("/opportunities", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -37,7 +39,7 @@ export async function check(file) {
     };
   }
   if (!response.ok) throw Error();
-  return response.json();
+  return { ...(await response.json()), deadline };
 }
 
 export function preview(pre) {
@@ -113,8 +115,9 @@ export function importer(c, init, change, clear, originalSource) {
     dialog = document.querySelector("dialog");
   $("replaceSource").onclick = change;
   if ($("clearSource")) $("clearSource").onclick = clear;
-  let token;
+  let token, timer;
   const discard = () => {
+    clearTimeout(timer);
     if (token) api({ op: "forget", upload: token }).catch(() => {});
     token = null;
   };
@@ -127,12 +130,12 @@ export function importer(c, init, change, clear, originalSource) {
     container.innerHTML = `<div class="notice"><strong>${esc(title)}</strong>
       <p>${esc(hint)}</p>${v ? "The previous source remains open. " : ""}Choose a file to try again.</div>`;
   };
-  const open = async (key) => {
+  const open = async (key, deadline) => {
     discard();
     busy(true);
     container.textContent = "Opening source…";
     try {
-      await init(key, () => dialog.open && container.isConnected);
+      await init(key, () => dialog.open && container.isConnected, deadline);
       close();
     } catch {
       if (key) api({ op: "forget", upload: key }).catch(() => {});
@@ -161,13 +164,17 @@ export function importer(c, init, change, clear, originalSource) {
       if (pre.hint) return fail("File rejected", pre.hint);
       token = pre.upload;
       if (!container.isConnected || !dialog.open) return discard();
+      timer = setTimeout(() => {
+        discard();
+        fail("Preview expired", "Reopen your file.");
+      }, pre.deadline - Date.now());
       container.innerHTML = preview(pre);
       guide.hidden = true;
       dialog.scrollTop = 0;
       $("useFile").onclick = () => {
         const key = token;
         token = null;
-        open(key);
+        open(key, pre.deadline);
       };
     } catch {
       discard();
