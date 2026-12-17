@@ -263,3 +263,12 @@ class Reveal(unittest.TestCase):
         self.assertIsNone(r['pick'])
         self.assertIsNotNone(r['switches']['lag'][0][1])
         self.assertIsNone(r['switches']['lag'][1][1])
+
+from lab.protocol import HELD_OUT, DEVELOPMENT, DEMO, protocol, digest
+
+
+class Protocol(unittest.TestCase):
+    def test_registration(self):
+        self.assertEqual(len(set(HELD_OUT)),20)
+        self.assertFalse(set(HELD_OUT)&{DEMO,*DEVELOPMENT})
+        self.assertEqual(digest(protocol()),digest(protocol()))
