@@ -63,8 +63,10 @@ export function overview(d, api) {
           : f.best.latest === m.through + 1
             ? "Act tomorrow to stay on budget."
             : "Act by June " + f.best.latest + ".";
+    const change = (v) =>
+      v === 0 ? "was flat" : (v > 0 ? "rose " : "fell ") + pct(v);
     $("summary").innerHTML =
-      `<h1>${title}</h1><p class="lead">${excess > 0 ? "At this pace, June ends <b>" + money(excess) + " over budget</b>." : "At this pace, " + money(-excess) + " remains."} ${m.unitChange != null ? `<a href="#usage">Spend ${m.growth >= 0 ? "rose" : "fell"} ${pct(m.growth)}</a> while cost per success ${m.unitChange > 0 ? "rose" : "fell"} ${pct(m.unitChange)}.` : "Unit cost unavailable."}</p>`;
+      `<h1>${title}</h1><p class="lead">${excess > 0 ? "At this pace, June ends <b>" + money(excess) + " over budget</b>." : "At this pace, " + money(-excess) + " remains."} ${m.unitChange != null ? `<a href="#usage">Spend ${change(m.growth)}</a> while cost per success ${change(m.unitChange)}.` : `<a href="#usage">Check unit cost coverage</a>.`}</p>`;
     $("numbers").innerHTML =
       stat("Spent", m.spend) +
       stat("Unchanged", f.normal) +
@@ -96,7 +98,7 @@ export function overview(d, api) {
         .querySelector('[data-key="' + focusKey + '"]')
         ?.focus({ preventScroll: true });
     $("result").innerHTML =
-      `<strong>${money(f.normal - p.cost)} avoided</strong><p>${gap(p)} · Wait one day ${money(p.delay, true)}</p>${f.changed ? "<p>Prior choice unavailable. Showing best fit.</p>" : ""}`;
+      `<strong>${money(f.normal - p.cost)} projected avoidance</strong><p>${gap(p)} · Wait one day ${money(p.delay, true)}</p>${f.changed ? "<p>Prior choice unavailable. Showing best fit.</p>" : ""}`;
     $("mobile").textContent =
       money(p.cost) + " · " + gap(p) + " · Delay " + money(p.delay, true);
     $("pin").textContent = pin ? "Compare" : "Pin A";
@@ -105,7 +107,7 @@ export function overview(d, api) {
     const expanded = $("below").querySelector("details")?.open;
     $("below").innerHTML =
       `<div class="row"><h2>Why this plan?</h2>${button("breakdown", "Compare all options →", "link")}</div>
- <p>${names(p)} · ${money(p.pace)}/day from June ${c.start}. ${p.latest ? "Latest feasible start is June " + p.latest + "." : "No start fits the current constraints."} ${p.overlap ? "Remove duplicate calls before routing the rest." : ""}</p>
+ <p>${names(p)} · ${money(p.pace)}/day from June ${c.start}. ${!p.actions.length ? "No intervention selected." : p.latest ? "Latest start for this plan is June " + p.latest + "." : "No start fits the current constraints."} ${p.overlap ? "Remove duplicate calls before routing the rest." : ""}</p>
  <div class="calendar">${f.calendar.map((point) => `<button data-day="${point.day}" aria-pressed="${point.day === c.start}" title="June ${point.day} · ${money(point.cost)} projected"><span>Jun ${point.day}</span><b>${point.gap ? money(point.gap) : "Fits"}</b></button>`).join("")}</div>
  <small>Budget gap by start date · Select a day to keep these actions and move the start.</small>
  <details ${expanded ? "open" : ""}><summary>See the calculation</summary><p>${money(m.spend)} spent + ${c.start - m.through - 1} days × ${money(f.base.pace)} + ${31 - c.start} days × ${money(p.pace)} + ${money(p.fee)} setup = ${money(p.cost)}. Daily totals round once to cents, ties to even. Safe pace rounds down. Demand and rollout are assumptions.</p></details>`;

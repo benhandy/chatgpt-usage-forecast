@@ -74,7 +74,7 @@ export function plans(d, api) {
 function brief(d, p) {
   const m = d.metrics;
   const line = `${names(p.pick)} · ${p.owner} · ${p.history.at(-1).status}`;
-  const task = `Start June ${p.cfg.start} at ${p.cfg.rollout}% rollout. Confirm by June ${p.due} and review June ${p.review}.`;
+  const task = `Planned start June ${p.cfg.start} at ${p.cfg.rollout}% rollout. Confirmation due June ${p.due}. Review June ${p.review}.`;
   const scope = `${p.pick.skipped} duplicate calls suppressed and ${p.pick.routed} triage calls rerouted per day at modeled demand. Preserve required retries and customer replies.`;
   const stop =
     "Roll back on any critical regression, quality below 95%, p95 above 450 ms or lost unique deliveries.";

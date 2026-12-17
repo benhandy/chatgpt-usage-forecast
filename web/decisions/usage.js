@@ -25,6 +25,8 @@ let pivot = "provider",
   order = "Largest change",
   source;
 const title = (k) => k[0].toUpperCase() + k.slice(1);
+const unitPrice = (raw) =>
+  raw > 0 && raw < 100 ? "$" + (raw / 10000).toFixed(4) : money(raw / 100);
 const perDay = (n, m) => money(Math.round(n / m.through), true);
 export function usage(d, api) {
   const m = d.metrics;
@@ -39,7 +41,7 @@ export function usage(d, api) {
  ${
    m.unit != null && m.valid
      ? `<section class="grid"><div class="panel"><h2>Cost per successful outcome</h2>
- <div class="numbers"><div>May<strong>${money(m.oldUnit / 100)}</strong></div><div>June<strong>${money(m.unit / 100)}</strong></div></div>
+ <div class="numbers"><div>May<strong>${unitPrice(m.oldUnit)}</strong></div><div>June<strong>${unitPrice(m.unit)}</strong></div></div>
  <p>${m.old.toLocaleString("en")} → ${m.new.toLocaleString("en")} completed outcomes. Costs include failed attempts and retries.</p></div>
  <div class="panel"><h2>Daily spending bridge</h2>
  ${tab(
