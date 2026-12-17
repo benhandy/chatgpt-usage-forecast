@@ -288,7 +288,7 @@ for word in ('$1,920','$1,268','$652','$7,288','Remove duplicates','realized'):
     await see("$492 over plan");
     await click("import");
     await click("original");
-    await see("Fictional replay");
+    await see("Demo data");
     await p.reload();
     await see("$7,288");
     console.log(

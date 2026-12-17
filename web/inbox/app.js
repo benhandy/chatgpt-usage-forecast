@@ -7,7 +7,7 @@ function fail() {
   const el = document.querySelector("dialog[open]") ? $("problem") : $("error");
   el.hidden = false;
   el.innerHTML =
-    'Evidence unavailable or decision expired. Check your input and <a href="/inbox">reload the inbox</a>.';
+    'Evidence unavailable or decision expired. Your source may have changed or your session ended. Reopen your file in Data or <a href="/inbox">reload the inbox</a>.';
   el.scrollIntoView({ block: "center" });
 }
 import { overview, workspace } from "./plan.js";
@@ -21,7 +21,7 @@ async function inbox(v, root, r) {
     top = eligible[0],
     offset = Math.floor(v.rows.indexOf(r) / 15) * 15;
   root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Workflow decisions</h1>
- <p class="lede">Best standalone options for each workflow. These rules are separate from the <a href="#opportunities">selected portfolio</a>.</p>
+ <p class="lede">Each workflow shows its largest available reduction. The action can differ from the <a href="#opportunities">selected plan</a>.</p>
  <div class="split"><div><div class="row caption"><h2>Opportunities</h2><span>${eligible.length} of ${n(v.rows.length)} supported</span></div>
  ${v.rows
    .slice(offset, offset + 15)
@@ -159,6 +159,6 @@ try {
   await init();
 } catch {
   $("main").innerHTML =
-    "<h1>Cannot load the local opportunity file.</h1><p>Use Data to validate a local metadata file or reload the original source.</p>";
+    "<h1>Cannot load the local spending file.</h1><p>No decision can be made from this source. Open Data to check a replacement file or reload the original source.</p>";
   fail();
 }
