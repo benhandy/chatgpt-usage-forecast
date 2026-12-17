@@ -80,3 +80,40 @@ class Harbor(unittest.TestCase):
         self.assertEqual(original, self.view)
         original['rows'].reverse()
         self.assertEqual(out, solve(original,settings()))
+
+def contracts(prices):
+    # Entirely independent metered accounts with identical work and varying prices.
+    d = demo()
+    rows, terms = [], {}
+    template = d['terms']['triage']
+    for i,factor in enumerate(prices):
+        key = f'r{i:03}'
+        rows.append(dict(d['evidence']['rows'][0], id=key, account=key, amount=str(1200*factor)))
+        terms[key] = dict(template, price=10_000*factor)
+    d['evidence'].update(rows=rows, statement=str(1200*sum(prices)))
+    d['terms'] = terms
+    return book(d,'2025-07-01')
+
+
+class Scale(unittest.TestCase):
+    def test_count_equivalent_contracts_without_losing_distinct_ids(self):
+        v = contracts([1]*60)
+        c = settings(budget=v['amount']-3*492_000_000,ceiling=400_000_000)
+        result = solve(v,c)
+        self.assertTrue(result['complete'])
+        self.assertEqual(result['combinations'],str(2**60))
+        self.assertEqual(result['fits'],comb(60,3)+comb(60,4))
+        fewest = result['plans']['fewest']
+        self.assertEqual(list(actions(fewest)), ['r000','r001','r002'])
+        self.assertEqual(result['plans']['alternative']['net'],4*492_000_000)
+        self.assertEqual(result['plans']['downside']['worstHeadroom'],-100_000_000)
+        v['rows'].reverse()
+        self.assertEqual(solve(v,c), result)
+
+    def test_limit_is_not_a_proof_of_infeasibility(self):
+        v = contracts(range(1,30))
+        result = solve(v,settings())
+        self.assertEqual(result['status'],'limited')
+        self.assertFalse(result['complete'])
+        self.assertIsNone(result['fits'])
+        self.assertFalse(any(result['plans'].values()))

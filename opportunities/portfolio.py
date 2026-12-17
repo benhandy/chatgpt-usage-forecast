@@ -3,14 +3,13 @@
 The caller provides a fresh service.book, never a browser-supplied list of prices.
 All money uses integer millionths of USD. Frozen inputs stay read-only.
 """
-from itertools import product
-from math import prod
+from math import comb, prod
 
 from evidence.ingest import check
 from .engine import sensitivity
 
 VERSION = 'portfolio-1'
-LIMIT = 65_536
+LIMIT = 800_000
 MAX = 2**53 - 1
 
 
@@ -65,6 +64,29 @@ def options(row):
         yield dict(id=row['id'], protected=row['protected'], **plan), vector
 
 
+def distributions(n, vectors):
+    """One exact score per assignment histogram and its multinomial weight."""
+    def visit(index, left, costs, weight, counts):
+        if index == len(vectors):
+            yield (counts, weight, n-left, *costs)
+            return
+        for qty in range(left+1):
+            total = tuple(a+qty*b for a,b in zip(costs, vectors[index]))
+            yield from visit(index+1, left-qty, total, weight*comb(left,qty), counts+(qty,))
+    yield from visit(0, n, (0,)*6, 1, ())
+
+
+def expand(groups, assignment):
+    """Choose the lexically first available records within each equivalent group."""
+    items = []
+    for records, counts in zip(groups, assignment):
+        offset = 0
+        for action,qty in enumerate(counts):
+            items.extend(record[action] for record in records[offset:offset+qty])
+            offset += qty
+    return sorted(items, key=lambda item:item['id'])
+
+
 def solve(view, constraints):
     """Rank feasible scenarios. Keep protected, blocked and excluded bills in total."""
     excluded = validate(view, constraints)
@@ -82,41 +104,62 @@ def solve(view, constraints):
                     key=lambda r:r['id'])
     if len(active) > 256:
         return dict(result, status='limited')
-    choices = [[(None, (0,)*6), *options(r)] for r in active]
-    size = prod(map(len,choices))
-    result['combinations'] = count(size)
+    # Collapse permutations only when every choice has the same fee, net and
+    # full vector of stressed values. Identity, permissions and quality never move.
+    buckets = {}
+    for row in active:
+        items, vectors = zip(*options(row))
+        buckets.setdefault(vectors, []).append(items)
+    result['combinations'] = count(prod((len(key)+1)**len(rows)
+                                        for key,rows in buckets.items()))
+    size = prod(comb(len(key)+len(rows), len(key)) for key,rows in buckets.items())
+    result['states'] = size if size <= LIMIT else None
     if size > LIMIT:
         return dict(result, status='limited')
 
+    # Limit peak memory when a single group contains many possible histograms.
+    # Iterate small groups first, retaining only the prefix of the chosen plan.
+    groups = sorted(buckets, key=lambda k:comb(len(k)+len(buckets[k]),len(k)))
+    records = [buckets[key] for key in groups]
+    tables = [tuple(distributions(len(group), key)) if len(group)<30 or len(key)==1
+              else None for key, group in zip(groups,records)]
     feasible = fits = 0
     first = second = largest = downside = None
-    for basket in product(*choices):
-        items = tuple(item for item, _ in basket if item)
-        costs = tuple(map(sum,zip(*(v for _,v in basket)))) if basket else (0,)*6
-        fee, net, *stress = costs
-        if ceiling is not None and fee > ceiling:
-            continue
-        feasible += 1
-        candidate = (items,costs)
+    selected = [()] * len(groups)
+
+    def visit(i, weight, changed, fee, net, slow, delay, fallback, setup):
+        nonlocal feasible, fits, first, second, largest, downside
+        if i < len(groups):
+            table = tables[i] or distributions(len(records[i]), groups[i])
+            for counts,w,n,f,a,b,c,d,e in table:
+                if ceiling is None or fee + f <= ceiling:
+                    selected[i] = counts
+                    visit(i+1, weight*w, changed+n, fee+f, net+a, slow+b,
+                          delay+c, fallback+d, setup+e)
+            return
+
+        feasible += weight
+        costs = fee, net, slow, delay, fallback, setup
         if net >= gap:
-            fits += 1
-            priority = len(items), fee, -net
+            fits += weight
+            priority = changed, fee, -net
             if first is None or priority < first[0]:
                 second = first
-                first = priority, candidate
-            elif second is None or priority < second[0]:
-                second = priority, candidate
+                first = priority, tuple(selected), costs
+            elif priority != first[0] and (second is None or priority < second[0]):
+                second = priority, tuple(selected), costs
 
-        benefit = -net, len(items), fee
-        protection = max(0, gap - min(net,*stress)), len(items), fee, -net
+        benefit = -net, changed, fee
+        protection = max(0, gap - min(net,slow,delay,fallback,setup)), changed, fee, -net
         if largest is None or benefit < largest[0]:
-            largest = benefit, candidate
+            largest = benefit, tuple(selected), costs
         if downside is None or protection < downside[0]:
-            downside = protection, candidate
+            downside = protection, tuple(selected), costs
 
+    visit(0,1,0,0,0,0,0,0,0)
     for name, winner in (('fewest', first or largest), ('alternative', second),
                          ('largest', largest), ('downside', downside)):
         if winner:
-            plans[name] = summarize(*winner[1], total, gap)
+            plans[name] = summarize(expand(records,winner[1]), winner[2], total, gap)
     return dict(result, status='fit' if fits else 'infeasible', complete=True,
                 feasible=count(feasible), fits=count(fits))
