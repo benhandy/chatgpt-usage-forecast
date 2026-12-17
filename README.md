@@ -12,19 +12,21 @@ cd chatgpt-usage-forecast
 python3 dashboard.py --demo
 ```
 
-Open [Overview](http://127.0.0.1:8765/inbox) and choose **Start walkthrough**. All decisions stay on this machine. No provider keys or paid calls. Stop with Ctrl+C. On Windows, use `py -3`. To change ports, add `--port 8766` and use the printed address.
+Open [Overview](http://127.0.0.1:8765/inbox) and hover, focus or tap **75% of planned rollout**. The estimate moves from $12 under target to $181 over. Choose **As planned** to return or **Start walkthrough** for a guided tour. All decisions stay on this machine. No provider keys or paid calls. Stop with Ctrl+C. On Windows, use `py -3`. To change ports, add `--port 8766` and use the printed address.
 
 ![Harbor’s closed bill is $640 over budget. Two proposed changes leave $12 in the budget and miss by $181 with slower rollout.](docs/opportunities.png)
 
 ### Decide whether to spend another $20
 
-1. **Read the gap.** Harbor spent $7,940 against $7,300. Two workflow changes could reduce a repeat bill by $652 after $120 of setup. At 75% of the planned rollout the reduction falls to $459.
+1. **Read the gap.** Harbor spent $7,940 against $7,300. Two workflow changes could reduce a repeat bill by $652 after $120 of setup. At 75% of planned rollout the reduction falls to $459. Open **How we calculated this** to see which workflow accounts for the $193 difference.
 2. **Compare plans.** Add Daily digest deduplication. An extra $20 of setup for a third workflow buys $124 more estimated reduction, leaving $136. At slower rollout this still misses by $93. Even the best result in that test misses by $54.28.
 3. **Rehearse the decision.** Return to **Fewest changes** for this two-workflow example. Choose **Preview simulation**, then **Approve simulation**. Check the extraction rule would skip 1,500 duplicates without switching models. Download or roll back the receipt. No real limits change.
 4. **Check the next bill.** The two selected workflows cost $1,920 against $1,268 planned. Try **Lower demand** to see how a bill could fall without a successful intervention. Use **Brief & export** to take the decision to finance.
 
 <details>
-<summary>See the alternatives and the follow-up invoice</summary>
+<summary>See the slower rollout, alternatives and follow-up invoice</summary>
+
+![The scaled dot moves to the right of the target. The slower estimate is $7,481 while the closed bill stays $7,940.](docs/rollout.png)
 
 ![Four distinct plans with the cost of the next change and its rollout risk](docs/compare.png)
 
