@@ -107,3 +107,93 @@ a {
     font-size: clamp(19px, 5vw, 27px);
   }
 }
+.matrix {
+  border-spacing: 4px;
+  border-collapse: separate;
+  table-layout: fixed;
+  min-width: 940px;
+}
+.matrix th,
+.matrix td {
+  padding: 0;
+  text-align: center;
+  border: 0;
+  font-size: 12px;
+  background: white;
+}
+.matrix th {
+  font-weight: 520;
+  padding-bottom: 7px;
+}
+.matrix th:first-child {
+  width: 143px;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+  padding: 0;
+  font-weight: 590;
+  color: var(--ink);
+  font-size: 13px;
+}
+.matrix a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  text-decoration: none;
+  border-radius: 3px;
+  position: relative;
+  letter-spacing: -0.03em;
+  font-weight: 550;
+}
+.matrix a:hover,
+.matrix a:focus-visible {
+  outline: 2px solid black;
+  outline-offset: 1px;
+}
+.matrix .negative:after {
+  content: "▲";
+  font-size: 8px;
+  position: absolute;
+  left: 3px;
+  top: 0;
+}
+.empty {
+  background: var(--paper);
+}
+.missing {
+  outline: 1px dashed #aaa;
+  outline-offset: -2px;
+}
+.tone1 {
+  background: #e1e0db;
+}
+.tone2 {
+  background: #c2c1bb;
+}
+.tone3 {
+  background: #565652;
+  color: white;
+}
+.tone4 {
+  background: #161616;
+  color: white;
+}
+@media (max-width: 760px) {
+  .annual .inline {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .annual #metric {
+    grid-column: 1/-1;
+  }
+  .matrix {
+    min-width: 880px;
+  }
+  .matrix th:first-child {
+    width: 91px;
+    white-space: normal;
+  }
+}
