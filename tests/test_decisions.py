@@ -120,3 +120,24 @@ class Search(unittest.TestCase):
         for case in ('Stale', 'Incomplete'):
             with self.assertRaises(ValueError):
                 self.solve(case)
+
+from decisions.closing import invoice
+
+
+class Close(unittest.TestCase):
+    def test_independent_invoice(self):
+        src = fixture(stage=3)
+        result = invoice(src)
+        self.assertEqual(result['totals'], [['USD', '12,120.00']])
+        self.assertTrue(all(r[-1] == 'Matched' for r in result['rows']))
+        self.assertFalse(result['verified'])
+        self.assertIn('Mismatch', [r[-1] for r in invoice(fixture('Corrected', 3))['rows']])
+
+    def test_exceptions(self):
+        src = fixture(stage=3)
+        result = invoice(src, 'Exceptions')
+        self.assertEqual(result['totals'][0][1], '12,128.00')
+        self.assertEqual(len(result['duplicates']), 1)
+        self.assertIn('Unmatched charge', str(result))
+        with self.assertRaisesRegex(ValueError, 'Conflicting'):
+            invoice(src, 'Conflict')
