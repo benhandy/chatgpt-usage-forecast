@@ -141,3 +141,24 @@ class Close(unittest.TestCase):
         self.assertIn('Unmatched charge', str(result))
         with self.assertRaisesRegex(ValueError, 'Conflicting'):
             invoice(src, 'Conflict')
+
+from decisions.ownership import allocate, limits, DEFAULT_RULE, DEFAULT_LIMITS
+
+
+class Ownership(unittest.TestCase):
+    def test_allocation_conserves_cents(self):
+        src = fixture()
+        for rule in [None, DEFAULT_RULE, dict(DEFAULT_RULE, product=0, service=0),
+                     dict(DEFAULT_RULE, effective=8, mode='Measured')]:
+            m = allocate(src, rule)['totals']
+            self.assertEqual(m['Product']+m['Service']+m['unassigned']+m['shared'], 960000)
+        self.assertEqual(m['allocated'], 4200*13)
+
+    def test_limits(self):
+        a, b, key = limits(fixture(), DEFAULT_LIMITS)
+        self.assertEqual((a['scope'], b['scope'], key['scope']), ('Product', 'Company', None))
+        self.assertEqual(a['crossed'], '2025-06-17')
+        rules = {**DEFAULT_LIMITS, 'Alex Kim': 900000, 'Service key': 4200}
+        a, b, key = limits(fixture(), rules)
+        self.assertFalse(a['crossed'])
+        self.assertEqual(key['crossed'], '2025-06-01')
