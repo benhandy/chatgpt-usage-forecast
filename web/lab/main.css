@@ -229,3 +229,24 @@ input[type="range"] {
   cursor: pointer;
   margin: 0;
 }
+.shock {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr auto;
+  gap: 7px;
+  align-items: end;
+  margin-block: 15px;
+}
+.shock label {
+  min-width: 0;
+}
+#body hr {
+  margin: 25px 0;
+}
+@media (max-width: 600px) {
+  .shock {
+    grid-template-columns: 1fr 1fr 1fr auto;
+  }
+  .shock label:first-child {
+    grid-column: 1/-1;
+  }
+}
