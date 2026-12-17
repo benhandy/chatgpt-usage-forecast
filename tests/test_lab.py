@@ -388,3 +388,22 @@ class Breakdowns(unittest.TestCase):
         d=diagnostics(rows)['companies'][0]
         self.assertEqual(d['wait'], [3,0,5])
         self.assertGreaterEqual(d['delayHelps'],1)
+
+class BlindRace(unittest.TestCase):
+    def test_exactly_one_commit_across_two_tabs(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/'blind.db'
+            case = begin(path)
+            gate = Barrier(2)
+            def attempt(delay):
+                gate.wait(timeout=5)
+                try:
+                    return access(path,dict(op='commit',token=case['token'],choice='hold',delay=delay))
+                except ValueError as e:
+                    self.assertIn('already been frozen',str(e))
+            with ThreadPoolExecutor(2) as pool:
+                winners = list(filter(None,pool.map(attempt,[0,7])))
+            self.assertEqual(len(winners),1)
+            self.assertEqual(winners[0],access(path,dict(op='reopen',token=case['token'])))
