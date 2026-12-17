@@ -1,3 +1,4 @@
+import { strategyLabel } from "./compare.js";
 import { esc, save } from "/decisions/ui.js";
 import { date, action, rows, n, period } from "./common.js";
 
@@ -128,8 +129,14 @@ function report(c, b) {
   return `<div class="billGrid">
       <div>
         <div class="kicker">${period(b.start, b.end)} · ${source} · ${esc(b.currency)}</div>
-        <h2 aria-live="polite">${variance(b.variance, m)}</h2>
-        <p class="lede">${n(b.total)} selected workflow${b.total === 1 ? "" : "s"} <span>${m(b.planned)} expected · ${b.actual == null ? "Billed total unavailable" : m(b.actual) + "&nbsp;billed"}</span></p>
+        <h2 aria-live="polite">${variance(b.variance, m)}${b.variance == null ? "" : " for " + n(b.total) + (b.total === 1 ? " workflow" : " workflows")}</h2>
+        <p class="lede">${strategyLabel(c)} <span>${m(b.planned)} expected · ${b.actual == null ? "Billed total unavailable" : m(b.actual) + "&nbsp;billed"}</span></p>
+        <p>${b.rows
+          .slice(0, 3)
+          .map((r) => esc(r.workflow))
+          .join(
+            " · ",
+          )}${b.rows.length > 3 ? " and " + n(b.rows.length - 3) + " more" : ""}</p>
         ${issue ? `<p class="billIssue">${issue}</p>` : ""}
         ${same ? `<p>The plan projected a ${m(plan.net)} reduction from ${m(original)}. The bill matched the original total, so the same amount appears here as an overrun.</p>` : ""}
         <p><strong>Did the plan work?</strong> Savings are unverified. A simulation changes no traffic. Confirm which changes went live and whether service quality held up.</p>
@@ -186,7 +193,7 @@ export function bill(c, root) {
       <h1>Check the next bill</h1>
       ${
         v.simulated && plan?.items.length
-          ? `<label>Replay <select id="billScenario">
+          ? `<label>Invoice scenario <select id="billScenario">
         <option value="" disabled>Choose a scenario</option>
         <option value="upload" disabled hidden>Local file</option>
         ${Object.entries(scenarios)
