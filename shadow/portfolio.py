@@ -91,7 +91,8 @@ def commit(db, spec, version, stamp, key):
     until = rules.consume(db, key, spec, version, stamp, SCHEMA)
     members = []
     for item in spec['items']:
-        replay = rules.activate(db, item['spec'], item['version'], stamp, until)
+        replay = rules.activate(db, item['spec'], item['version'], stamp, until,
+                                portfolio=dict(scope=spec['scope'], version=version+1))
         members.append(dict(id=item['id'], receipt=replay))
     receipt = dict(schema=SCHEMA, mode='shadow', spec=spec, version=version+1,
                    rules=members, at=stamp, ruleUntil=until)
