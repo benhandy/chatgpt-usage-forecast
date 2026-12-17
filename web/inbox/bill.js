@@ -214,6 +214,7 @@ export function bill(c, root) {
   root.insertAdjacentHTML(
     "beforeend",
     `
+    ${!c.archive && c.result.rollouts?.[strategy] ? "<p>This checks the selected workflows against the plan as proposed. Inspecting 75% rollout leaves that comparison unchanged.</p>" : ""}
     <div id="billProgress" role="status"></div>
     <p id="billError" role="alert"></p>
     <div id="billResult"></div>
