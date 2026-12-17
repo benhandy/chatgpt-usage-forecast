@@ -114,7 +114,7 @@ function brief(d, p) {
     );
     const lines = [stamp(d), line, ...views[k]];
     $("paper").innerHTML =
-      `<div class="brand"><img src="/mark.svg" width="28" alt="">Credit forecast</div><p class="mono">${stamp(d)}</p><h2>${k} · ${names(p.pick)}</h2><p>${p.owner} · ${p.history.at(-1).status}</p><hr>${k === "Finance" ? `<div class="inline briefNumbers"><div>Plan to date<strong>${money(p.planned)}</strong></div><div>Recorded<strong>${money(m.spend)}</strong></div><div>Variance<strong>${money(p.drift, true)}</strong></div></div>` : ""}${views[
+      `<div class="brand"><img src="/mark.svg" width="28" alt="">yawn.spend</div><p class="mono">${stamp(d)}</p><h2>${k} · ${names(p.pick)}</h2><p>${p.owner} · ${p.history.at(-1).status}</p><hr>${k === "Finance" ? `<div class="inline briefNumbers"><div>Plan to date<strong>${money(p.planned)}</strong></div><div>Recorded<strong>${money(m.spend)}</strong></div><div>Variance<strong>${money(p.drift, true)}</strong></div></div>` : ""}${views[
         k
       ]
         .slice(k === "Finance" ? 1 : 0)
@@ -123,7 +123,7 @@ function brief(d, p) {
     $("md").onclick = () =>
       save(
         k + "-brief.md",
-        "# " + k + " · Credit forecast\n\n" + lines.join("\n\n"),
+        "# " + k + " · yawn.spend\n\n" + lines.join("\n\n"),
       );
   }
   for (const k in views) $(k).onclick = () => show(k);
