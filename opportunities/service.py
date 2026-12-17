@@ -78,7 +78,7 @@ def book(data, current, actors=False):
         if not actors:
             r.pop('actor')
         r.update(analyze(r,terms.get(r['id']),meta,current,counts[account(r)]==1))
-        r['scope']=digest([meta['workspace'],meta['source'],account(r),r['project'],r['workflow'],r['model']])
+        r['scope']=digest([meta['workspace'],meta['source'],meta['currency'],account(r),r['project'],r['workflow'],r['model']])
         for group in [*r['plans'],r.get('bridge',{}),r.get('sensitivity',{})]:
             check(all(abs(n)<=MAX for n in group.values() if type(n) is int),
                   'Derived value exceeds exact display precision.')

@@ -110,3 +110,9 @@ class Inbox(unittest.TestCase):
         self.data['terms']['triage']['routeFee']+=1
         with self.assertRaises(ValueError):
             handle(self.db,request,self.data,True)
+
+    def test_receipts_cannot_cross_currency(self):
+        call=lambda op,**kw: handle(self.db,dict(op=op,id='triage',**kw),self.data,True)
+        call('approve',token=call('preview')['token'])
+        self.data['evidence']['currency']='EUR'
+        self.assertEqual(call('state')['status'],'none')

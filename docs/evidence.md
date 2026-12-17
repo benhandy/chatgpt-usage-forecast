@@ -35,7 +35,7 @@ Use the generated example for spelling and [the validator](../evidence/ingest.py
 
 | Key | Meaning |
 |---|---|
-| schema, workspace, source | Literal `spend-1`, workspace alias and stable source partition. Use a separate source per feed and service period. |
+| schema, workspace, source | Literal `spend-1`, workspace alias and stable source partition. Use a stable source per feed and settlement scope. Increase the revision for later windows and corrections. |
 | revision, recorded | Positive monotonically increasing snapshot revision and UTC knowledge time `YYYY-MM-DDTHH:MM:SSZ`. A charge cannot appear before its service interval closes. |
 | start, end | Inclusive UTC date and exclusive UTC end date. Use `YYYY-MM-DD`. Optional row bounds narrow this interval. |
 | currency, statement | Uppercase three-letter currency. Optional comparable gross usage statement as an exact nonnegative decimal string. Statement delta is statement less recorded charges. No FX. Keep signed adjustments, seats and taxes separate in the existing invoice ledger. |
