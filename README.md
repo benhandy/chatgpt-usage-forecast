@@ -18,6 +18,12 @@ python3 dashboard.py --demo
 
 Open [the dashboard on this computer](http://127.0.0.1:8765/). On Windows use `py -3` in place of `python3`. The demo uses fictional data, local assets and the Python standard library. No credentials or external network access are needed. Use `--port 8766` if the default port is busy. Press Ctrl+C in the terminal to stop the server.
 
+### Try a complete month of AI spending decisions
+
+Open [June spending](http://127.0.0.1:8765/june) from the demo. Explore a fictional metered USD budget, compare quality-qualified changes and save a decision. Advance one week to inspect drift and then reconcile the independent invoice. April credits and June metered spending use different units and remain separate.
+
+See [the walkthrough and import contract](docs/decisions.md) for an offline demonstration and replay controls.
+
 ![April demo showing an April 19 action deadline, an April 27 projected overage and two possible daily targets](docs/dashboard.png)
 
 ### A 60-second walkthrough
