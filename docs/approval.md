@@ -1,6 +1,6 @@
 # Rehearse a plan safely
 
-After choosing a plan, use **Preview impact**, then **Approve shadow plan**. Both actions run locally. Approval simulates the selected work on earlier traffic. The displayed bill remains the historical amount. Nothing is sent to providers, owners or production.
+After choosing a plan, use **Preview simulation**, then **Approve simulation**. Both actions run locally. Approval simulates the selected work on earlier traffic. The displayed bill remains the historical amount. Nothing is sent to providers, owners or production.
 
 ## Check the exact choices
 
@@ -11,7 +11,7 @@ In the fictional Harbor workspace the smallest plan for a $7,300 target should c
 | Support triage | Route | 8,000 | 0 | $608 | $100 | $492 |
 | Invoice extraction | Deduplicate | 0 | 1,500 | $540 | $20 | $160 |
 
-The combined $652 benefit leaves $12 of headroom. The $120 setup has already been deducted. Triage keeps 2,000 protected calls intact and adds 400 fallback calls. Extraction also has a higher-net combined alternative. The minimum-setup selection deliberately leaves that additional routing out. A later comparison should use the selected $560 extraction cost with setup.
+The combined $652 benefit leaves $12 in the budget. The $120 setup has already been deducted. Triage keeps 2,000 protected calls intact and adds 400 fallback calls. Extraction also has a higher-net combined alternative. The minimum-setup selection deliberately leaves that additional routing out. A later comparison should use the selected $560 extraction cost with setup.
 
 ## Trust and conflict boundaries
 

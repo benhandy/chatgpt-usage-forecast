@@ -48,7 +48,7 @@ const { execFileSync } = require("node:child_process");
               await axe.run(document, {
                 runOnly: {
                   type: "tag",
-                  values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
+                  values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
                 },
               })
             ).violations.map((v) => [
@@ -67,16 +67,26 @@ const { execFileSync } = require("node:child_process");
       const [file] = await Promise.all([p.waitForEvent("download"), click(id)]);
       return fs.readFileSync(await file.path(), "utf8");
     };
+    const choose = async (id) => {
+      await click("stress");
+      if (!(await p.isVisible("#" + id)))
+        await p
+          .locator("details")
+          .filter({ has: p.locator("#" + id) })
+          .locator("summary")
+          .click();
+      await click(id);
+    };
     await p.goto(url);
     await see("$7,288");
     await shot("overview");
-    await click("largest");
+    await choose("largest");
     await see("$7,079");
-    await click("downside");
+    await choose("downside");
     await see("$54.28");
-    await click("alternative");
+    await choose("alternative");
     await see("$7,203");
-    await click("fewest");
+    await choose("fewest");
     await see("$7,288");
     await click("editGoal");
     await p.fill("#ceiling", "119");
@@ -89,7 +99,7 @@ const { execFileSync } = require("node:child_process");
     await see("1,500");
     await shot("preview");
     await click("planApprove");
-    await see("Shadow active");
+    await see("Simulation approved");
     await shot("receipt");
     const receipt = JSON.parse(await download("exportPlan"));
     assert.equal(
@@ -98,7 +108,7 @@ const { execFileSync } = require("node:child_process");
     );
     assert.equal(receipt.spec.plan.net, 652000000);
     await click("planPause");
-    await see("Shadow paused");
+    await see("Simulation paused");
     await click("planRollback");
     await p.waitForSelector("#planPreview");
     await see("Plan rolled back");
@@ -141,6 +151,18 @@ const { execFileSync } = require("node:child_process");
     await shot("limits");
     await click("applyGoal");
     await see("$7,203");
+    await click("brief");
+    await see("Target $7,287.999999");
+    const reserveCSV = (await download("csv")).split("\r\n");
+    const headers = reserveCSV[0].split('","');
+    const planFields = reserveCSV[1].split('","');
+    assert.equal(planFields[headers.indexOf("target_micros")], "7287999999");
+    assert.equal(planFields[headers.indexOf("reserve_micros")], "12000001");
+    assert.equal(
+      planFields[headers.indexOf("planning_budget_micros")],
+      "7300000000",
+    );
+    await click("close");
     await click("editGoal");
     await p.check('[value="triage"]');
     await click("applyGoal");
@@ -158,11 +180,11 @@ const { execFileSync } = require("node:child_process");
     await click("discard");
     await p.focus("#planPreview");
     await p.keyboard.press("Enter");
-    await see("Approve shadow plan");
+    await see("Approve simulation");
     await p.focus("#planApprove");
     await p.keyboard.press("Enter");
-    await see("Shadow active");
-    await click("largest");
+    await see("Simulation approved");
+    await choose("largest");
     await click("restorePlan");
     await see("$7,288");
     await click("planRollback");
@@ -185,6 +207,12 @@ const { execFileSync } = require("node:child_process");
     const csv = await download("csv");
     assert.match(csv, /Invoice extraction[^\n]+?"clean"/);
     assert.ok(!csv.includes("p-72"));
+    assert(
+      csv.includes(
+        '"demo","simulation","fictional","comparable","comparable","unverified"',
+      ),
+    );
+    assert(csv.includes('"outside selection","comparable","unverified"'));
     await p.pdf({
       path: out + "/finance.pdf",
       format: "Letter",
@@ -224,6 +252,13 @@ for word in ('$1,920','$1,268','$652','$7,288','Remove duplicates','realized'):
       if (["disputed", "owner", "stale"].includes(scenario))
         assert.equal(check.variance, null);
       if (scenario === "demand") await shot("demand");
+      if (scenario === "disputed") {
+        await click("brief");
+        const disputed = await download("csv");
+        assert(disputed.includes('"withheld","withheld","unverified"'));
+        assert(!disputed.includes('"comparable","unverified"'));
+        await click("close");
+      }
     }
     await p.locator("#billResult summary").first().click();
     await click("billReset");
@@ -273,7 +308,7 @@ for word in ('$1,920','$1,268','$652','$7,288','Remove duplicates','realized'):
     await see("Local import");
     await go("usage");
     await click("actors");
-    await see("Hide pseudonyms");
+    await see("Hide account aliases");
     await p.fill("#search", "Invoice extraction");
     await p.click("[data-drill]");
     await p.click('dialog a[href*="row="]');
@@ -288,7 +323,7 @@ for word in ('$1,920','$1,268','$652','$7,288','Remove duplicates','realized'):
     await see("$492 over plan");
     await click("import");
     await click("original");
-    await see("Fictional replay");
+    await see("Demo data");
     await p.reload();
     await see("$7,288");
     console.log(

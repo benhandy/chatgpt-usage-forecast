@@ -2,28 +2,38 @@
 
 **AI Spend Intelligence** · [![Tests](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml) · [MIT](LICENSE) · Python 3.10+
 
-**What is the smallest change that closes our AI budget gap?** Compare whole-contract costs, protect critical work and check a decision against the next bill. Built for finance teams, engineers and administrators who need to explain a recommendation down to the workflow.
+**Which AI costs are worth changing?** Start with a closed bill, compare what the same work could cost, then test the plan against the next invoice. Finance can see the downside, administrators can protect critical work and engineering can inspect model quality. The biggest bill can be the worst place to cut.
 
-Run the local demo from a checkout with one command. Python’s standard library is enough. No keys, sample downloads or provider requests.
+Run the complete fictional workspace with Python 3.10+ and its standard library.
 
 ```sh
+git clone https://github.com/benhandy/chatgpt-usage-forecast.git
+cd chatgpt-usage-forecast
 python3 dashboard.py --demo
 ```
 
-Open **[Overview](http://127.0.0.1:8765/inbox)**. [Get the source](https://github.com/benhandy/chatgpt-usage-forecast) with `git clone https://github.com/benhandy/chatgpt-usage-forecast.git` and `cd chatgpt-usage-forecast`. On Windows use `py -3` in place of `python3`. Change ports with `--port 8766`. Stop with Ctrl+C.
+Open [Overview](http://127.0.0.1:8765/inbox) and choose **Start walkthrough**. All decisions stay on this machine. No provider keys or paid calls. Stop with Ctrl+C. On Windows, use `py -3`. To change ports, add `--port 8766` and use the printed address.
 
-![The fictional Harbor bill is $640 over budget. Two proposed changes leave $12 headroom, with a $181 shortfall at slower rollout.](docs/opportunities.png)
+![Harbor’s closed bill is $640 over budget. Two proposed changes leave $12 in the budget and miss by $181 with slower rollout.](docs/opportunities.png)
 
-### A 90-second budget review
+### Decide whether to spend another $20
 
-1. **Read the gap.** Harbor closed at $7,940 against $7,300. Under **Fewest changes**, route eligible Support triage calls and remove duplicate Invoice extraction calls. The $652 reduction includes $120 of setup. Only $12 remains.
-2. **Challenge it.** Open **Compare plans & risks**. If only 75% of eligible work changes, even the largest reduction misses by $54.28. Set a $119 setup limit in **Plan settings** to see an impossible target. Reset defaults.
-3. **Rehearse the decision.** Choose **Preview impact → Approve shadow plan**. Verify the extraction rule would suppress 1,500 duplicates without switching models. Export the receipt or roll back. Real traffic and spending limits stay untouched.
-4. **Check the next bill.** The selected workflows alone cost $1,920 against $1,268 planned. Try **Lower demand** to see why a cheaper invoice may prove nothing about the intervention. **Brief & export** keeps the selected plan with the comparison.
+1. **Read the gap.** Harbor spent $7,940 against $7,300. Two workflow changes could reduce a repeat bill by $652 after $120 of setup. At 75% of the planned rollout the reduction falls to $459.
+2. **Compare plans.** Add Daily digest deduplication. An extra $20 of setup for a third workflow buys $124 more estimated reduction, leaving $136. At slower rollout this still misses by $93. Even the best result in that test misses by $54.28.
+3. **Rehearse the decision.** Under **Fewest changes**, choose **Preview simulation**, then **Approve simulation**. Check the extraction rule would skip 1,500 duplicates without switching models. Download or roll back the receipt. No real limits change.
+4. **Check the next bill.** The two selected workflows cost $1,920 against $1,268 planned. Try **Lower demand** to see how a bill could fall without a successful intervention. Use **Brief & export** to take the decision to finance.
+
+<details>
+<summary>See the alternatives and the follow-up invoice</summary>
+
+![Four distinct plans with the cost of the next change and its rollout risk](docs/compare.png)
+
+![The same-demand invoice and its separate whole-workspace reference](docs/invoice.png)
+</details>
 
 **A good reason to leave the largest consumer alone.** In [Explore](http://127.0.0.1:8765/inbox#usage), open Research synthesis. Both models fit in its allowance. Switching would leave $3,200 in service charges and cost $140 in setup.
 
-[Reproduce all 16 choices](docs/portfolio.md) · [Check atomic approval](docs/approval.md) · [Try two local files](docs/follow.md) · [Compare a past approval](docs/archived.md) · [Trace each screen and CLI](docs/workspace.md)
+[Design and accessibility](docs/clarity.md) · [Recover a rejected file](docs/import-feedback.md) · [Reproduce all 16 choices](docs/portfolio.md) · [Check atomic approval](docs/approval.md) · [Try two local files](docs/follow.md) · [Compare a past approval](docs/archived.md) · [Trace each screen and CLI](docs/workspace.md)
 
 ### Where the forecast broke
 

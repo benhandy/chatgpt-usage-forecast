@@ -2,12 +2,13 @@ import { $, esc, close } from "/decisions/ui.js";
 import { api, when, n, label, currency } from "./common.js";
 import { detail, evidence } from "./policy.js";
 import { owners, usage } from "./views.js";
+import { guide } from "./guide.js";
 import { study } from "./risk.js";
 function fail() {
   const el = document.querySelector("dialog[open]") ? $("problem") : $("error");
   el.hidden = false;
   el.innerHTML =
-    'Evidence unavailable or decision expired. Check your input and <a href="/inbox">reload the inbox</a>.';
+    'Evidence unavailable or decision expired. Your source may have changed or your session ended. Reopen your file in Data or <a href="/inbox">reload the inbox</a>.';
   el.scrollIntoView({ block: "center" });
 }
 import { overview, workspace } from "./plan.js";
@@ -18,16 +19,16 @@ import { importer } from "./importer.js";
 async function inbox(v, root, r) {
   const m = currency(v.currency),
     eligible = v.rows.filter((w) => w.pick),
-    top = eligible[0],
+    chosen = new Map(ctx.plan?.items.map((a) => [a.id, a.net])),
     offset = Math.floor(v.rows.indexOf(r) / 15) * 15;
   root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Workflow decisions</h1>
- <p class="lede">Best standalone options for each workflow. These rules are separate from the <a href="#opportunities">selected portfolio</a>.</p>
+ <p class="lede">Each amount is the largest reduction for that workflow alone. Compare it with the <a href="#opportunities">selected plan</a>. <a href="#usage">Return to Explore →</a></p>
  <div class="split"><div><div class="row caption"><h2>Opportunities</h2><span>${eligible.length} of ${n(v.rows.length)} supported</span></div>
  ${v.rows
    .slice(offset, offset + 15)
    .map(
      (w) =>
-       `<button class="choice" data-row="${esc(w.id)}" aria-pressed="${w === r}"><span>${label(w)}<small>${esc(w.team || "Unassigned")} · ${m(w.amount)} spent</small></span><b>${w.pick ? m(w.pick.net) : "<small>Review</small>"}${w.pick ? "<small>net benefit</small>" : ""}</b><i aria-hidden="true">→</i></button>`,
+       `<button class="choice" data-row="${esc(w.id)}" aria-pressed="${w === r}"><span>${label(w)}<small>${esc(w.team || "Unassigned")} · ${m(w.amount)} spent</small></span><b>${w.pick ? m(w.pick.net) : "<small>Review</small>"}${w.pick ? `<small>${chosen.has(w.id) && chosen.get(w.id) !== w.pick.net ? "Plan · " + m(chosen.get(w.id)) : "standalone"}</small>` : ""}</b><i aria-hidden="true">→</i></button>`,
    )
    .join("")}
  <p class="inline">${offset ? `<a href="#opportunities?row=${ref(v, v.rows[offset - 15])}">Previous</a>` : ""}${v.rows.length > offset + 15 ? `<a href="#opportunities?row=${ref(v, v.rows[offset + 15])}">Next</a>` : ""}</p>
@@ -40,14 +41,23 @@ async function inbox(v, root, r) {
           "opportunities?row=" + ref(v, ctx.index.get(b.dataset.row));
       else $("detail").focus();
     };
-  await detail(v, r, $("detail"));
+  await detail(v, r, $("detail"), ctx.plan);
   if (root.isConnected && location.hash.includes("?row=")) {
-    if (matchMedia("(max-width:740px)").matches) $("detail").scrollIntoView();
+    if (ctx.guide == null && matchMedia("(max-width:740px)").matches)
+      $("detail").scrollIntoView();
     $("detail").focus({ preventScroll: true });
   }
 }
 let ctx;
 const nav = async (focus) => {
+  const source = ctx;
+  const revision = ++navigation;
+  await render(focus);
+  if (source && source === ctx && revision === navigation)
+    guide(source, location.hash.slice(1).split("?")[0], nav);
+};
+let navigation = 0;
+const render = async (focus) => {
   if (ctx) $("brief").onclick = () => finance(ctx);
   const [page, params] = location.hash.slice(1).split("?");
   const key = !page || page === "main" ? "opportunities" : page;
@@ -60,6 +70,7 @@ const nav = async (focus) => {
     if (a.hash === "#" + (["follow", "archive"].includes(key) ? "owners" : key))
       a.setAttribute("aria-current", "page");
   }
+  $("brief").hidden = key === "study";
   if (key === "study") return study(root, api);
   if (!ctx) throw Error();
   const { v } = ctx,
@@ -75,7 +86,7 @@ const nav = async (focus) => {
     return;
   }
   const record = r || v.rows[0];
-  if (key === "usage") return usage(v, root, ctx.explore);
+  if (key === "usage") return usage(v, root, ctx.explore, ctx.plan);
   if (key === "archive") {
     $("brief").disabled = true;
     try {
@@ -131,7 +142,7 @@ async function init(upload = null) {
   const next = workspace(v);
   next.upload = upload || undefined;
   next.ref = (r) => ref(v, r);
-  next.evidence = (r) => evidence(v, r);
+  next.evidence = (r) => evidence(v, r, next.plan);
   next.explore = {};
   await next.load();
   const old = ctx?.upload;
@@ -150,6 +161,9 @@ window.addEventListener("unhandledrejection", (e) => {
   fail();
 });
 $("close").onclick = close;
+document.querySelector("dialog").addEventListener("close", (e) => {
+  if (!e.target.open) $("body").replaceChildren();
+});
 $("brief").disabled = true;
 $("import").onclick = () => importer(ctx, init);
 document.querySelector(".skip").onclick = (e) => {
@@ -161,6 +175,6 @@ try {
   await init();
 } catch {
   $("main").innerHTML =
-    "<h1>Cannot load the local opportunity file.</h1><p>Use Data to validate a local metadata file or reload the original source.</p>";
+    "<h1>Cannot load the local spending file.</h1><p>No decision can be made from this source. Open Data to check a replacement file or reload the original source.</p>";
   fail();
 }

@@ -11,27 +11,15 @@ import {
   when,
 } from "./common.js";
 
-export const names = {
-  fewest: "Fewest changes",
-  largest: "Largest reduction",
-  downside: "Downside protection",
-  alternative: "Next best fit",
-};
-export const strategyLabel = (c, k = c.strategy) =>
-  c.result.status === "infeasible" && k === "fewest"
-    ? "Closest achievable"
-    : names[k];
-const meaning = {
-  fewest:
-    "Minimize changed workflows, then setup cost. Higher net benefit breaks a tie.",
-  largest: "Maximize the modeled reduction after fees within your limits.",
-  downside:
-    "Minimize the largest shortfall across the baseline and four stresses. Prefer fewer changes, then lower fees.",
-  alternative:
-    "The next qualifying combination by number of changes, setup cost and net reduction.",
-};
-export const balance = (x, m) =>
-  m(Math.abs(x)) + (x < 0 ? " short" : " headroom");
+import {
+  names,
+  strategyLabel,
+  why,
+  balance,
+  stresses,
+  compare,
+} from "./compare.js";
+export { names, strategyLabel, balance };
 export const defaults = (v) => ({
   budget: v.budget ?? v.amount,
   reserve: 0,
@@ -102,7 +90,7 @@ function edit(c, refresh) {
     }" autocomplete="off" maxlength="21"></label>`;
   modal(
     "Plan settings",
-    `<p>${esc(v.currency)} · Adjust this replay only. Recorded spend stays at ${m(v.amount)}.</p>
+    `<p>${esc(v.currency)} · Set a target for the same workload. A reserve keeps part of the budget unspent. Recorded spend stays at ${m(v.amount)}.</p>
  <form id="limits"><div class="goalInputs">${money("budget", "Budget", s.budget)}${money("reserve", "Reserve", s.reserve)}${money("ceiling", "Setup limit (optional)", s.ceiling)}</div>
  <h3>Protect entire workflows</h3><p class="muted">Checked records stay unchanged. Existing protected calls always bypass routing.</p>
  <div class="protectList">${
@@ -130,11 +118,12 @@ function edit(c, refresh) {
         btn.isConnected
       ) {
         close();
-        refresh();
+        refresh("editGoal");
       }
     } catch {
-      $("limitProblem").textContent =
-        "Unable to price these settings. Check the amounts or reload your evidence.";
+      if (btn.isConnected)
+        $("limitProblem").textContent =
+          "Unable to price these settings. Check the amounts or reload your evidence.";
     } finally {
       btn.disabled = false;
     }
@@ -156,75 +145,13 @@ function edit(c, refresh) {
   };
   $("resetGoal").onclick = () => run(defaults(v), true);
 }
-function comparison(c) {
-  const { m, plan: p, settings: s, v } = c;
-  const goal = s.budget - s.reserve;
-  const worst = v.amount - Math.min(...Object.values(p.stress));
-  const peak = Math.max(v.amount, worst, goal, 1);
-  const data = [
-    ["Recorded", v.amount],
-    ["With plan", p.bill],
-    [p.worstScenario, worst],
-  ];
-  return `<div class="plot">
- ${data
-   .map(
-     (
-       [title, x],
-       i,
-     ) => `<div><div class="row"><span>${title}</span><strong>${m(x)}</strong></div>
- <svg height="17" width="100%" aria-hidden="true"><rect width="100%" height="11" y="3" rx="2" fill="#eeeDE8"/><rect width="${(100 * x) / peak}%" y="3" height="11" rx="2" fill="${["#92928d", "#161616", "#b8b7ae"][i]}"/>
- ${goal >= 0 ? `<line x1="${(100 * goal) / peak}%" x2="${(100 * goal) / peak}%" y1="0" y2="17" stroke="#161616" stroke-width="3"/>` : ""}</svg></div>`,
-   )
-   .join("")}
- <small>${goal >= 0 ? "│ Spending target " + m(goal) : "Reserve exceeds the budget"}${s.reserve ? " · " + m(s.reserve) + " reserved" : ""}</small></div>`;
-}
-function stress(c) {
-  const { m, v, settings: s, plan: p, result: r } = c;
-  const desc = [
-    "75% of planned adoption",
-    "Activation delayed two days",
-    "Fallback rate +10 points, capped at 100%",
-    "Twice the setup cost",
-  ];
-  modal(
-    "What could break this plan?",
-    `<p>${c.result.status === "infeasible" && c.strategy === "fewest" ? "No fit. Showing the largest available reduction." : meaning[c.strategy]}</p>
- ${tab(
-   ["One change at a time", "Net benefit", "After reserve"],
-   Object.entries(p.stress).map(([k, x], i) => [
-     esc(k) + "<br><small>" + desc[i] + "</small>",
-     m(x),
-     balance(s.budget - s.reserve - v.amount + x, m),
-   ]),
- )}
- <p>${p.headroom >= 0 ? "More than " + m(p.headroom) + " of extra cost would put the plan over target." : "The central estimate already misses the target."} These scenarios have no assigned probabilities.</p>
- <h3>Search results</h3><p>${n(r.fits)} of ${n(r.feasible)} allowed combinations reach the goal. ${n(r.combinations)} combinations before the setup cap. Blocked charges stay in the total.</p>
- ${tab(
-   ["Strategy", "Changes", "Setup", "Net", "Worst gap"],
-   Object.entries(names)
-     .filter(([k]) => r.plans[k])
-     .map(([k, title]) => {
-       const a = r.plans[k];
-       return [
-         strategyLabel(c, k),
-         n(a.items.length),
-         m(a.fee),
-         m(a.net),
-         m(Math.max(0, -a.worstHeadroom)),
-       ];
-     }),
- )}
- <p class="muted">A smaller gap under stress can require more changes and higher fees. Plans can coincide.</p>`,
-  );
-}
 function preview(c, q, commit) {
   const { index, m, plan: p, strategy } = c;
   modal(
     "Preview impact",
     `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
- <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${esc(p.worstScenario)}${p.worstScenario === "Slower adoption" ? " (75% of planned rollout)" : ""} leaves ${balance(p.worstHeadroom, m)}.</p>
- <p>All ${n(p.protected)} protected calls bypass changes. Shadow approval has no effect on real traffic, spending or provider settings.</p>
+ <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}.</p>
+ <p>All ${n(p.protected)} protected calls bypass changes. Approving saves a simulation here. No provider settings, real requests or charges will change.</p>
  ${p.items
    .map((a) => {
      const r = index.get(a.id);
@@ -236,7 +163,7 @@ function preview(c, q, commit) {
    .join("")}
  <p>Check for mistaken duplicate removal, missed outcomes and fallback latency before any rollout.</p>
  <p class="muted">Quote expires ${date(q.expires)}. Rules expire ${date(q.ruleUntil)}. All changes succeed or fail together. Pause or roll back from the receipt.</p>
- <div class="inline"><button id="planApprove" class="primary">Approve shadow plan</button><button id="discard">Cancel</button></div>`,
+ <div class="inline"><button id="planApprove" class="primary">Approve simulation</button><button id="discard">Cancel</button></div>`,
   );
   $("discard").onclick = close;
   $("planApprove").onclick = async (e) => {
@@ -257,16 +184,16 @@ function state(c, el, s, refresh) {
     `<a href="#opportunities?row=${c.ref(index.get(id))}">${label(index.get(id))}</a>`;
   el.innerHTML = `${
     receipt
-      ? `<p><strong>Shadow ${esc(s.status)}</strong> · v${receipt.version} · ${esc(receipt.spec.strategy === "fewest" && receipt.spec.plan.headroom < 0 ? "Closest achievable" : names[receipt.spec.strategy])}</p>
- <small>${n(receipt.rules.length)} simulated rules · expires ${date(receipt.ruleUntil)}. No production effect.</small>`
+      ? `<p><strong>Simulation ${s.status === "active" ? "approved" : esc(s.status)}</strong> · v${receipt.version} · ${esc(receipt.spec.strategy === "fewest" && receipt.spec.plan.headroom < 0 ? "Closest achievable" : names[receipt.spec.strategy])}</p>
+ <small>${n(receipt.rules.length)} simulated rules · expires ${date(receipt.ruleUntil)}. This is a local replay. No live traffic changed. No savings have been verified.</small>`
       : ""
   }
  ${s.status === "changed" ? "<p>A member rule changed. Review individual rules before trying another plan.</p>" : ""}
  ${!current && s.conflicts.length ? `<p>Pause active rules before approval. ${s.conflicts.map(link).join(", ")}</p>` : ""}
  <div class="inline">${current && !s.selected ? '<button id="restorePlan">Return to approved plan</button>' : ""}
- ${selected && s.status === "active" ? '<button id="planPause">Pause plan</button>' : ""}
- ${selected && s.canRollback ? '<button id="planRollback">Roll back plan</button>' : ""}
- ${!current && !s.conflicts.length && p?.items.length ? '<button id="planPreview" class="primary">Preview impact</button>' : ""}
+ ${selected && s.status === "active" ? '<button id="planPause">Pause simulation</button>' : ""}
+ ${selected && s.canRollback ? '<button id="planRollback">Roll back simulation</button>' : ""}
+ ${!current && !s.conflicts.length && p?.items.length ? '<button id="planPreview" class="primary">Preview simulation</button>' : ""}
  ${receipt ? '<button id="exportPlan">Export receipt</button>' : ""}
  ${s.history.length ? '<button id="planLog" class="link">Plan history</button>' : ""}</div>`;
   const update = async (op, fields) => {
@@ -304,7 +231,7 @@ function state(c, el, s, refresh) {
   if ($("restorePlan"))
     $("restorePlan").onclick = async () => {
       if (await c.load(receipt.spec.constraints, receipt.spec.strategy))
-        refresh();
+        refresh("editGoal");
     };
   if ($("planLog"))
     $("planLog").onclick = () =>
@@ -321,72 +248,129 @@ function state(c, el, s, refresh) {
         ),
       );
 }
-export async function overview(c, root, refresh) {
-  const { m, v, settings: s, plan: p, result: r, strategy, index } = c;
-  const gap = v.amount - s.budget;
+function recommendation(r, a) {
+  const switchText = `Use ${esc(r.candidate)} for ${n(a.routed)} calls`;
+  return a.skipped
+    ? `Skip ${n(a.skipped)} duplicate calls${a.routed ? ", then " + "use " + switchText.slice(4) : ""}`
+    : switchText;
+}
+function explanation(c) {
+  const { m, plan: p, v, settings: s } = c;
+  return `<details class="calculation"><summary>How we calculated this</summary>
+ <p>${why(c, c.strategy)} We assume the same workload and successful outcomes under the original contracts.</p>
+ ${rows({ "Recorded bill": m(v.amount), "Lower service charges": m(p.gross), "One-time setup": m(p.fee), "Reduction after setup": m(p.net), "Estimated bill": m(p.bill), "Target after reserve": m(s.budget - s.reserve) })}
+ <p>${p.headroom >= 0 ? `An extra cost above ${m(p.headroom)} would put you over target.` : "The estimated bill already exceeds the target."} We test each risk separately. None is a probability.</p>
+ ${tab(
+   ["Test", "Bill", "Against target"],
+   Object.entries(p.stress).map(([k, x]) => [
+     stresses[k],
+     m(v.amount - x),
+     balance(s.budget - s.reserve - v.amount + x, m),
+   ]),
+ )}
+ <p>Protected calls stay unchanged. An estimated ${n(p.fallbacks)} calls return to the original model if the proposed model cannot handle them. Check quality and duplicate detection with each owner.</p>
+ </details>`;
+}
+function story(c) {
+  const { m, v, plan: p, result: r, settings: s, index, strategy } = c;
+  const expanded = r.plans.step;
+  const slow = p.stress["Slower adoption"];
+  const worst = p.worstScenario;
+  const target = s.budget - s.reserve;
+  const required = v.amount - target;
+  const scale = Math.max(1, required, p.net, slow);
   const title =
-    v.budget == null && s.budget === v.amount
-      ? "Recorded " + m(v.amount)
-      : gap === 0
-        ? "Exactly on budget."
-        : m(Math.abs(gap)) + (gap > 0 ? " over" : " under") + " budget.";
-  const alt = r.plans.alternative;
-  root.innerHTML = `<div class="kicker">${when(v)} · Closed period</div>
- <div class="row headline"><h1>${title}</h1><button id="editGoal">Plan settings</button></div>
- <p class="lede">${m(v.amount)} recorded · ${v.budget === null && s.budget === v.amount ? "No source budget. Using spend as the target." : m(s.budget) + " budget"}${s.reserve ? " · " + m(s.reserve) + " reserve" : ""}${s.ceiling != null ? " · setup capped at " + m(s.ceiling) : ""}${s.exclude.length ? " · " + s.exclude.length + " protected workflows" : ""}</p>
+    v.budget == null && !p.items.length && target === v.amount
+      ? "Set a target to evaluate the budget."
+      : r.status === "infeasible"
+        ? "No eligible plan reaches the target."
+        : p.items.length
+          ? `${p.items.length === 1 ? "One change" : p.items.length === 2 ? "Two changes" : n(p.items.length) + " changes"} ${p.headroom < 0 ? "still leave a gap" : "could meet your target"}.`
+          : p.headroom >= 0
+            ? "No changes needed."
+            : "No improvement under this goal.";
+  const risk = p.items.length
+    ? `<div class="riskNote"><b>${p.worstHeadroom < 0 ? "What could go wrong?" : "Within the four tests"}</b> ${worst === "Slower adoption" && p.worstHeadroom < 0 ? `At 75% of planned rollout, you’d spend ${m(-p.worstHeadroom)} over target.` : `${stresses[worst]} · ${balance(p.worstHeadroom, m)} against the target.`}</div>`
+    : "";
+  const scenario = (label, x) =>
+    `<div class="forecastLine"><div class="row"><span>${label}</span><b>${m(x)}</b></div><svg role="presentation" width="100%" height="14" aria-hidden="true"><rect y="3" height="8" width="100%" fill="#e4e3de"/><rect y="3" height="8" width="${(100 * Math.max(x, 0)) / scale}%" fill="currentColor"/>${required > 0 ? `<line x1="${(100 * required) / scale}%" x2="${(100 * required) / scale}%" y1="0" y2="14" stroke="#161616" stroke-width="3"/>` : ""}</svg></div>`;
+  return `<div class="decision">
+ <div class="proposed">
+ <div class="row"><div class="kicker">${strategyLabel(c)} · Simulation</div><button class="link" id="stress">Compare plans →</button></div>
+ <h2>${title}</h2>
+ ${r.status === "infeasible" ? `<p>${strategy === "fewest" ? "Closest achievable at these settings. " : ""}Try a different target, setup limit or protected list.</p>` : ""}
  ${
-   p
-     ? `<div class="strategy" role="group" aria-label="Compare strategies">${Object.entries(
-         names,
-       )
-         .filter(([k]) => r.plans[k])
-         .map(
-           ([k, t]) =>
-             `<button id="${k}" aria-pressed="${k === strategy}">${strategyLabel(c, k)}</button>`,
-         )
-         .join("")}</div>
- <div class="planGrid"><div><div class="kicker">If this period repeated</div>
- <h2>${r.status === "infeasible" ? "No eligible plan reaches the target." : p.items.length ? balance(p.headroom, m) + "." : p.headroom < 0 ? "No tested change improves the downside." : "No changes needed."}</h2>
- <p>${r.status === "infeasible" || (!p.items.length && p.headroom < 0) ? balance(p.headroom, m) + " with this selection. " : ""}${r.status === "infeasible" && strategy === "fewest" ? "Showing the largest available reduction after fees." : meaning[strategy]}</p>
- ${comparison(c)}
- <p><b>${p.worstHeadroom < 0 ? "At risk" : "Within tested scenarios"}</b> · ${esc(p.worstScenario)}${p.worstScenario === "Slower adoption" ? " (75% of planned rollout)" : ""} leaves ${balance(p.worstHeadroom, m)}.</p>
- <button id="stress" class="link">Compare plans & risks →</button></div>
- <article class="panel proposal">
- <div class="kicker">${p.items.length} workflow${p.items.length === 1 ? "" : "s"} · ${m(p.fee)} setup included</div>
- <h2>${m(p.net)} net reduction</h2>
- <div class="picked">${[...p.items]
-   .sort((a, b) => b.net - a.net)
-   .map(
-     (a) =>
-       `<button data-proof="${esc(a.id)}" class="choice"><span>${label(index.get(a.id))}<small>${action[a.action]}</small></span><b>${m(a.net)}</b><i>↗</i></button>`,
-   )
-   .join("")}</div>
- ${p.items.length ? `<p class="muted">${n(p.protected)} protected calls · ${n(p.fallbacks)} fallbacks · service outcomes assumed unchanged</p>` : "<p>Keep recorded spend unchanged.</p>"}
- <div id="bundle" tabindex="-1" aria-live="polite">Checking shadow rules…</div>
- ${p.items.length ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}
- </article></div>
- ${strategy === "fewest" && alt ? `<p class="why">${n(r.fits)} of ${n(r.feasible)} allowed combinations fit. The next best fit leaves ${m(alt.headroom)} headroom for ${m(alt.fee)} in setup.</p>` : ""}`
-     : `<article class="panel"><h2>${r.status === "limited" ? "Search bound reached" : "More evidence needed"}</h2><p>${r.status === "limited" ? "Narrow the eligible workflows. No optimality claim is possible." : "Check statement totals, source freshness, currency and contract coverage before modeling changes."} <a href="#archive">Compare a past approval →</a></p></article>`
+   p.items.length
+     ? `<div class="picked">${[...p.items]
+         .sort((a, b) => b.net - a.net)
+         .map((a) => {
+           const w = index.get(a.id);
+           return `<button data-proof="${esc(w.id)}" class="proposalLine"><span><b>${label(w)}</b><span>${recommendation(w, a)}</span><small>${esc(w.owner || "Owner unknown")} · ${m(a.fee)} setup</small></span><strong>${m(a.net)} <span aria-hidden="true">↗</span><small>reduction</small></strong></button>`;
+         })
+         .join("")}</div>`
+     : `<p>Keep the current bill unchanged. ${required > 0 ? "Try comparing other plans." : "Choose Compare plans to see any further reductions."}</p>`
  }
- <div class="row closing"><div><b>${n(v.rows.length)} records · ${v.currency} ${v.totals.unallocated} unallocated</b><br><small>${v.coverage.represented}/${v.coverage.days} days · recorded ${v.recorded.slice(0, 10)} · ${v.totals.statement_delta === "0" ? "Statement matched" : "Statement missing or disputed"}</small></div>
- <a href="#opportunities?row=${c.ref(v.rows[0])}">All workflow decisions →</a></div>`;
+ ${strategy === "fewest" && expanded ? `<p class="suggestion"><b>Another option</b> · ${m(expanded.fee)} setup leaves ${m(expanded.headroom)} to spare with ${expanded.items.length === 1 ? "one change" : n(expanded.items.length) + " changes"}.</p>` : ""}
+ </div>
+ <section class="estimate" aria-label="Estimated outcome">
+ <div class="kicker">If this period repeated</div>
+ <h2>${m(p.bill)} <span>estimated bill</span></h2>
+ <p><strong>${p.headroom === 0 ? "Matches" : m(Math.abs(p.headroom)) + (p.headroom < 0 ? " over" : " below")} the ${m(target)} target</strong>. Includes ${m(p.fee)} setup.</p>
+ ${
+   p.items.length && required > 0
+     ? `<div class="forecast">
+ ${scenario("Estimated reduction", p.net)}
+ ${scenario("At 75% of planned rollout", slow)}
+ <small><i aria-hidden="true"></i> ${m(required)} reduction needed</small></div>`
+     : `<p>Estimated reduction after setup <b>${m(p.net)}</b>.</p>`
+ }
+ ${risk}${explanation(c)}
+ </section>
+ <div class="takeAction"><div id="bundle" tabindex="-1" aria-live="polite">Checking local rules…</div>
+ ${p.items.length ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}</div></div>`;
+}
+export async function overview(c, root, refresh) {
+  const { m, v, settings: s, plan: p, result: r, index } = c;
+  const gap = v.amount - v.budget;
+  const title =
+    v.budget == null
+      ? m(v.amount) + " in recorded spend."
+      : !gap
+        ? "You spent exactly the budget."
+        : `You spent ${m(Math.abs(gap))} ${gap > 0 ? "over" : "under"} budget.`;
+  const limits = [
+    s.budget !== v.budget ? "Plan target " + m(s.budget) : "",
+    s.reserve ? m(s.reserve) + " reserved" : "",
+    s.ceiling != null ? "Setup capped at " + m(s.ceiling) : "",
+    s.exclude.length ? s.exclude.length + " protected workflows" : "",
+  ].filter(Boolean);
+  const issue =
+    r.status === "limited"
+      ? "There are too many combinations to compare exactly. Protect more workflows in Plan settings to narrow the search."
+      : "Check for missing prices, an unsupported currency, an old file or a disputed total. Open workflow decisions to see why a change is blocked.";
+  root.innerHTML = `<div class="mast"><div class="kicker">${when(v)} &nbsp; / &nbsp; Closed period</div>
+ <div class="row"><h1>${title}</h1><div class="mastActions"> ${v.simulated && v.rows.length ? '<button id="startGuide" class="link">Start walkthrough</button>' : ""}<button id="editGoal">Plan settings</button></div></div>
+ ${s.reserve > s.budget ? '<p class="warning">Reserve exceeds the budget. Reduce the reserve or increase the budget in Plan settings.</p>' : ""}
+ <p>${v.budget == null ? (s.budget === v.amount ? "No budget supplied. Using recorded spend for comparison until you set a target." : "No original budget supplied.") : `${m(v.amount)} spent against a ${m(v.budget)} budget.`} ${limits.length ? limits.join(" · ") + "." : "The original bill stays unchanged."}</p></div>
+ ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2><p>${issue} <a href="#archive">Compare a past approval →</a></p><div id="bundle" tabindex="-1" aria-live="polite">Checking saved decisions…</div></article>`}
+ <div class="row closing"><details><summary>${n(v.rows.length)} records · ${v.totals.statement_delta === "0" ? "Statement matched" : "Check statement"}</summary>
+ <p>${v.coverage.represented} of ${v.coverage.days} days covered · ${v.currency} ${v.totals.unallocated} unallocated. ${v.totals.statement_delta === "0" ? "The recorded charges add up to the statement. This does not verify savings." : "Check the statement total in Data before relying on the estimate."}</p>
+ <p>${esc(v.source)} · ${v.start} to ${v.end} (end excluded, UTC) · recorded ${v.recorded}</p></details>
+ ${v.rows.length ? `<a href="#opportunities?row=${c.ref(v.rows[0])}">All workflow decisions →</a>` : ""}</div>`;
   $("editGoal").onclick = () => edit(c, refresh);
   if (p) {
-    $("stress").onclick = () => stress(c);
+    $("stress").onclick = () => compare(c, refresh);
     for (const btn of root.querySelectorAll("[data-proof]"))
       btn.onclick = () => c.evidence(index.get(btn.dataset.proof));
-    for (const btn of root.querySelectorAll(".strategy button"))
-      btn.onclick = () => {
-        if (c.strategy === btn.id) return;
-        c.sequence++;
-        c.strategy = btn.id;
-        c.plan = r.plans[btn.id];
-        c.follow = null;
-        refresh(btn.id);
-      };
-    const el = $("bundle"),
-      st = r.initial || (await c.request("bundle-state"));
+  }
+  const el = $("bundle");
+  try {
+    const st = r.initial || (await c.request("bundle-state"));
     delete r.initial;
     if (el.isConnected) state(c, el, st, refresh);
+  } catch {
+    if (el.isConnected)
+      el.textContent =
+        "Saved decisions unavailable. Reopen the source in Data to check for conflicts before approving.";
   }
 }

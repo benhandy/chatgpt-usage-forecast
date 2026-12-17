@@ -9,12 +9,13 @@
     <link rel="stylesheet" href="/inbox/main.css" />
     <link rel="stylesheet" href="/inbox/risk.css" />
     <link rel="stylesheet" href="/inbox/plan.css" />
+    <link rel="stylesheet" href="/inbox/invoice.css" />
     <script type="module" src="/inbox/app.js"></script>
   </head>
   <body>
     <a href="#main" class="skip">Skip to content</a>
     <header>
-      <a class="brand" href="/inbox"
+      <a class="brand" href="#opportunities"
         ><img src="/mark.svg" width="31" height="30" alt="" />yawn.spend</a
       >
       <nav aria-label="Spending intelligence">
@@ -27,7 +28,8 @@
       </div>
     </header>
     <div id="error" role="alert" hidden></div>
-    <main id="main" tabindex="-1">Checking local evidence…</main>
+    <aside id="walkthrough" tabindex="-1" aria-label="Demo walkthrough" hidden></aside>
+    <main id="main" tabindex="-1">Reading your local billing data…</main>
     <footer>
       <span>yawn.spend &nbsp; / &nbsp; AI Spend Intelligence</span>
       <div class="inline">

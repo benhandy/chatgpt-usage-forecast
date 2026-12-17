@@ -36,7 +36,13 @@ const { chromium } = require("playwright"),
             await axe.run(document, {
               runOnly: {
                 type: "tag",
-                values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
+                values: [
+                  "wcag2a",
+                  "wcag2aa",
+                  "wcag21a",
+                  "wcag21aa",
+                  "wcag22aa",
+                ],
               },
             })
           ).violations.map((v) => [
@@ -76,6 +82,7 @@ const { chromium } = require("playwright"),
       return fs.readFileSync(await file.path(), "utf8");
     };
     await p.goto(url);
+    await p.click("#stress");
     await p.click("#largest");
     await p.click('a[href*="row=triage"]');
     await see("Support triage");
@@ -86,7 +93,7 @@ const { chromium } = require("playwright"),
     await view("preview");
     await click("Cancel");
     await click("Preview impact");
-    await click("Approve shadow rule");
+    await click("Approve simulation");
     await see("8,000 would route");
     const receipt = JSON.parse(await snap("Export rule"));
     assert.equal(receipt.replay.net, 492000000);
@@ -160,13 +167,13 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await p.selectOption("#ranking", { label: "Native usage" });
     await view("native");
     await p.selectOption("#ranking", { label: "Spend" });
-    await click("Inspect pseudonyms");
+    await click("Show account aliases");
     await see("p-72");
     await view("actors");
     await click("Brief & export ↗");
     assert.ok(!(await snap("Evidence JSON")).includes("p-72"));
     await p.keyboard.press("Escape");
-    await click("Hide pseudonyms");
+    await click("Hide account aliases");
     assert.ok(!(await p.innerText("#results")).includes("p-72"));
     await p.click("#filters");
     for (const [field, value] of Object.entries({
@@ -272,7 +279,11 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
       if (op === "archive") return route.fulfill({ json: { saved: null } });
       if (op === "overview")
         return route.fulfill({
-          json: { plans: { fewest: null }, status: "limited" },
+          json: {
+            plans: { fewest: null },
+            status: "limited",
+            initial: { status: "none", conflicts: [], history: [] },
+          },
         });
       if (op === "show" || op === "choice")
         return route.fulfill({
@@ -287,6 +298,8 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
       return route.abort();
     });
     await p.reload();
+    await see("Search limit reached");
+    assert.equal(await p.locator("#planPreview, #startGuide").count(), 0);
     await click("Brief & export ↗");
     assert.ok((await snap("Save CSV")).includes("'=SUM(1,1)"));
     await p.keyboard.press("Escape");
@@ -295,13 +308,28 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await p.getByRole("link", { name: "Previous", exact: true }).click();
     await nav("Explore");
     await click("Next");
+    await see("Showing 26–50 of 105 groups");
+    assert.equal(
+      await p.evaluate(() => document.activeElement.id),
+      "rankSummary",
+    );
+    assert((await p.locator("#rankSummary").boundingBox()).y < 100);
     await click("Previous");
+    await see("Showing 1–25 of 105 groups");
     await p.selectOption("#group", { label: "Team" });
     await p.selectOption("#ranking", { label: "Native usage" });
     assert.equal(await p.locator("#results tbody tr").count(), 2);
     await p.getByRole("button", { name: /104 records/ }).click();
     await click("Next");
+    assert.equal(
+      await p.evaluate(() => document.activeElement.dataset.index),
+      "25",
+    );
     await click("Previous");
+    assert.equal(
+      await p.evaluate(() => document.activeElement.dataset.index),
+      "0",
+    );
     await p.keyboard.press("Escape");
     await p.getByRole("button", { name: /View evidence/ }).click();
     await nav("Inspect decision →");

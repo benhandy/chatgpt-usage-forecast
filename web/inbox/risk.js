@@ -98,7 +98,7 @@ function overview(data) {
     ['Miss rate on own fits',pct(a.misses,a.fits),pct(b.misses,b.fits)],
     ['False warnings',count(a.falseWarnings),count(b.falseWarnings)],
     ['Setup fees',cash(a.fee),cash(b.fee)]]
-  const heading = box('rs-row',box('',el('p','kicker','Synthetic study · Experimental'),
+  const heading = box('rs-row',box('',el('p','kicker','Research · 2025 simulation · USD'),
     el('h1','','Budget risk')), button('Export study JSON', () => download('study', data)))
   const bars = box('rs-bars')
   const deltas = data.seeds.map(seed => -data.pairedDeltas[seed].exposure)
@@ -115,16 +115,16 @@ function overview(data) {
     count(deltas.filter(d=>d>0).length)+' of '+deltas.length+' paired years had lower excess. ',
     'Range of reductions '+cash(Math.min(...deltas))+' to '+cash(Math.max(...deltas))+'.'))
   return box('rs-intro',heading,
+    note('Six fictional companies use the same demand under two policies. The incumbent is the default. The experimental challenger prioritizes the smallest worst-case overrun. Your workspace data stays separate.'),
     box('rs-top',box('rs-hero',el('p','rs-total',cash(Math.abs(delta))),
-      el('h2','',delta>=0 ? 'less over budget' : 'more over budget'),
-      note('Across '+count(data.n)+' synthetic company-months. The challenger triggered '+
+      el('h2','',delta>=0 ? 'less in monthly budget overruns' : 'more in monthly budget overruns'),
+      note('Across '+count(data.n)+' company-months. The challenger triggered '+
         count(b.falseWarnings-a.falseWarnings)+' extra false warnings and added '+cash(b.fee-a.fee)+' in setup fees.'),
       chart),
       box('rs-compare',table('Incumbent and challenger', ['Measure','Incumbent','Challenger'], rows),
-        note('The original study missed '+count(original.misses)+' of '+count(original.fits)+
-          ' projected fits. This comparison uses '+data.seeds.length+' fresh seeds.'))),
+        note('The same '+count(a.fixedN)+' months were forecast to fit under the default policy. A miss means the final bill went over budget. The earlier study missed '+count(original.misses)+' of '+count(original.fits)+' projected fits and is excluded here.'))),
     note(strong(data.passed ? 'All preregistered checks passed. ' : 'Some checks failed. '),
-      'Keep the incumbent as default. These simulations cannot establish customer savings.'),
+      'Keep the incumbent as default. Every policy assumes unchanged service outcomes. These simulations cannot establish customer savings.'),
     comparison(data),checks(data))
 }
 
@@ -148,8 +148,8 @@ function diagnostic(policy) {
     note(meanings[d.status] || 'Unknown diagnostic.'))
   if (!d.pick) return message
   const distinct = new Set(Object.values(d.scenarios)).size
-  message.append(box('rs-facts',stat('Central headroom',cash(d.headroom)),
-    stat('Worst tested bill',cash(d.worst)),stat('Minimum residual excess',cash(d.minimumResidual))),
+  message.append(box('rs-facts',stat('Budget left at expected demand',cash(d.headroom)),
+    stat('Worst tested bill',cash(d.worst)),stat('Smallest worst-case overrun',cash(d.minimumResidual))),
     note('On day '+policy.cutoff+', the incumbent would choose “'+action(d.incumbent)+
       '” and the challenger would choose “'+action(d.pick)+'” with the same opening balance. ',
       distinct === 1 ? 'All scenarios tie.' : 'Highest tested cost under “'+d.driver+'”.',
@@ -158,7 +158,7 @@ function diagnostic(policy) {
       table('Challenger stress scenarios',['Scenario','Remaining days','Projected cost','Over budget'],
         Object.entries(d.scenarios).map(([name,cost]) =>
           [name,scenarios[name] || '—',cash(cost),cash(Math.max(0,cost-d.target))])),
-      note('These tests change only future days. The minimum residual is the smallest worst-case excess across eligible plans. The range carries no probability estimate.')))
+      note('These tests change only future days. Each plan is scored by its largest overrun across all eight tests. The range carries no probability estimate.')))
   return message
 }
 
@@ -243,7 +243,7 @@ async function explore(root, data, api) {
     month.value = m
     examples.forEach(([,ss,cc,mm],i) =>
       choices[i].setAttribute('aria-pressed', String(ss === s && cc === c && mm === m)))
-    announcement.textContent = data.seeds.includes(s) ? 'Fresh evaluation cohort' :
+    announcement.textContent = data.seeds.includes(s) ? 'Included in the new study' :
       'Original study · excluded from the fresh comparison'
     region.replaceChildren(note('Replaying the synthetic year…'))
     try {

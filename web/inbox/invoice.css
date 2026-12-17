@@ -1,0 +1,353 @@
+/* Keep the invoice arithmetic next to the decision, even on narrow screens. */
+.invoice .billTop {
+  margin: 10px 0 22px;
+}
+.billTop h1 {
+  margin: 0;
+  font-size: clamp(32px, 3.4vw, 48px);
+}
+.billTop label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.billTop select {
+  width: auto;
+  margin: 0;
+}
+.invoice details,
+.billWorkflow h3,
+.invoice #billError:empty,
+.billContext h3 {
+  padding: 0;
+  margin: 0;
+}
+.invoice summary,
+.invoice a {
+  padding-block: 11px;
+}
+.invoice a {
+  display: inline-block;
+}
+.invoice strong {
+  color: var(--ink);
+}
+.billGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 6%;
+}
+.billGrid > * {
+  min-width: 0;
+}
+.billGrid:first-child {
+  padding-top: 27px;
+  border-top: 1px solid var(--line);
+}
+.billGrid h2 {
+  font-size: clamp(26px, 3vw, 42px);
+  font-weight: 580;
+  letter-spacing: -0.055em;
+  margin-top: 8px;
+}
+.billGrid .lede {
+  color: var(--ink);
+  margin-bottom: 20px;
+}
+.billGrid p {
+  font-size: 15px;
+}
+.billGrid .muted {
+  font-size: 13px;
+}
+.billGrid p.billIssue,
+#billError:not(:empty) {
+  color: var(--ink);
+  border-left: 2px solid var(--ink);
+  padding-left: 14px;
+}
+.billCharges {
+  table-layout: fixed;
+  white-space: normal;
+  font-size: 14px;
+}
+.billCharges caption {
+  text-align: left;
+  font-weight: 620;
+  font-size: 17px;
+  letter-spacing: -0.025em;
+}
+.billCharges th,
+.billCharges td {
+  background: none;
+  padding: 8px 0 8px 4px;
+}
+.billCharges tr > :first-child {
+  padding-left: 0;
+}
+.billCharges tfoot :is(th, td) {
+  font-size: clamp(16px, 1.5vw, 21px);
+  letter-spacing: -0.04em;
+  font-weight: 600;
+  color: var(--ink);
+  border-top: 1px solid var(--ink);
+  border-bottom: 0;
+}
+.billCharges tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.billContext {
+  border-block: 1px solid var(--line);
+  margin: 22px 0 32px;
+  padding: 18px 0 8px;
+}
+.billContext p {
+  max-width: none;
+  margin: 4px 0;
+}
+.billContext details {
+  max-width: 76ch;
+}
+.billWorkflow {
+  margin: 18px 0 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.billWorkflow p {
+  margin: 4px 0;
+  font-size: 14px;
+}
+.billWorkflow .row {
+  gap: 6px;
+}
+.billTools {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.billTools details {
+  width: min(100%, 76ch);
+}
+.billTools button {
+  flex-shrink: 0;
+}
+#billUpload input {
+  width: 100%;
+  display: block;
+}
+#billPreview:not(:empty) {
+  margin-top: 16px;
+}
+@media (max-width: 740px) {
+  .billGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .billGrid:first-child {
+    padding-top: 20px;
+    row-gap: 16px;
+  }
+  .billWorkflow {
+    margin-bottom: 0;
+  }
+  .billTools {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .invoice .billTop {
+    margin: 6px 0 16px;
+  }
+  .billCharges {
+    font-size: 13px;
+  }
+  .billGrid .lede {
+    font-size: 16px;
+    margin-bottom: 12px;
+  }
+}
+.billGrid .lede span::before {
+  content: "· ";
+}
+@media (max-width: 470px) {
+  .billGrid .lede span {
+    display: block;
+  }
+  .billGrid .lede span::before {
+    content: none;
+  }
+}
+/* Preserve all six decimal places without splitting money across lines. */
+@media (max-width: 520px), (min-width: 741px) and (max-width: 1140px) {
+  .billCharges.longAmounts :is(thead) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .billCharges.longAmounts :is(tbody, tfoot, tr) {
+    display: block;
+  }
+  .billCharges.longAmounts tr {
+    border-bottom: 1px solid var(--line);
+    padding-block: 8px;
+  }
+  .billCharges.longAmounts :is(td, th) {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 0;
+    border: 0;
+  }
+  .billCharges.longAmounts td::before {
+    content: "Expected";
+    color: var(--soft);
+    font-size: 13px;
+  }
+  .billCharges.longAmounts td:last-child::before {
+    content: "Billed";
+  }
+}
+
+/* The same brief drives the dialog, the print preview and the PDF. */
+dialog .briefActions {
+  margin-top: 0;
+}
+#paper {
+  padding: 22px 0 0;
+}
+#paper .briefBrand {
+  display: none;
+}
+#paper h2 {
+  margin: 9px 0 0;
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 580;
+}
+#paper .summary {
+  padding: 14px 0;
+}
+#paper .summary b {
+  font-size: clamp(18px, 2vw, 24px);
+}
+#paper p {
+  margin: 5px 0;
+  line-height: 1.5;
+}
+#paper strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+#paper table {
+  white-space: normal;
+}
+#paper .scroll {
+  margin: 10px 0 14px;
+}
+#paper :is(td, th) {
+  padding: 9px 6px;
+}
+#paper :is(td, th):nth-child(2) {
+  text-align: left;
+}
+#paper .briefSource {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 12px;
+}
+#paper .briefSource p,
+#paper .briefLimits {
+  font-size: 13px;
+}
+@media screen and (max-width: 600px) {
+  #paper :is(td, th) {
+    text-align: right;
+    padding: 4px 0;
+  }
+  #paper :is(td, th):first-child {
+    text-align: left;
+  }
+  .briefActions button {
+    padding-inline: 8px;
+  }
+}
+@media print {
+  dialog[open]:has(#paper) {
+    border-radius: 0;
+    max-width: none;
+  }
+  dialog:has(#paper) #body {
+    margin: 0;
+  }
+  #paper {
+    padding: 0;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  #paper .briefBrand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--ink);
+    padding-bottom: 15px;
+    margin-bottom: 24px;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  #paper .briefBrand .brand {
+    font-size: 21px;
+  }
+  #paper h2 {
+    font-size: 32px;
+  }
+  #paper .summary {
+    margin: 16px 0;
+    padding: 14px 0;
+  }
+  #paper .summary b {
+    font-size: 24px;
+  }
+  #paper h3 {
+    margin: 22px 0 6px;
+  }
+  #paper p {
+    font-size: 13px;
+    color: #3c3c38;
+  }
+  #paper .briefInvoice {
+    border-top: 1px solid var(--line);
+    margin-top: 16px;
+    break-inside: avoid;
+  }
+  #paper .briefInvoice h3 {
+    margin-top: 16px;
+  }
+  #paper .briefSource p,
+  #paper .briefLimits {
+    font-size: 12px;
+  }
+}
+#paper .summary.wideAmounts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 12px;
+}
+#paper .summary.wideAmounts > div:nth-child(odd) {
+  border-left: 0;
+  padding-left: 0;
+}
+@media screen and (max-width: 600px) {
+  #paper .summary.wideAmounts {
+    grid-template-columns: 1fr;
+  }
+  #paper .summary.wideAmounts > div {
+    border: 0;
+    padding-left: 0;
+  }
+}
+#paper td:first-child small {
+  display: block;
+  font-weight: 450;
+}
+@media screen and (max-width: 600px) {
+  #paper td:first-child {
+    display: block;
+  }
+}

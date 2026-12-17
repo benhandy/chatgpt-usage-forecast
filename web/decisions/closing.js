@@ -3,8 +3,8 @@ export function invoices(d, api) {
   const m = d.metrics,
     b = d.invoice;
   $("main").innerHTML =
-    `<h1>${b ? "$" + b.totals[0][1] + " payable." : "Waiting for the invoice."}</h1>
- <p class="lead">${money(m.spend)} in recorded usage. ${b ? "Credits affect payment separately." : "The simulated statement arrives after June closes."}</p>`;
+    `<h1>${b ? "$" + b.totals[0][1] + " payable." : d.case === "Imported" ? "No invoice for this snapshot." : "Waiting for the invoice."}</h1>
+ <p class="lead">${money(m.spend)} in recorded usage. ${b ? "Credits affect payment separately." : d.case === "Imported" ? "Imported snapshots stop on June 20 and have no invoice. Choose the June case to replay a full close." : "Advance to Invoice received to review the simulated statement."}</p>`;
   if (!b) return;
   $("main").innerHTML +=
     `<section class="panel"><div class="row"><h2>June service reconciliation</h2>

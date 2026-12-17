@@ -32,12 +32,32 @@ export function currency(c) {
 }
 export const date = (s) =>
   new Date(s * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+// Source windows have an exclusive end. Calendar labels include the last billed day.
+export function period(start, end) {
+  const first = new Date(start + "T00:00:00Z"),
+    stop = new Date(end + "T00:00:00Z");
+  const last = new Date(stop.getTime() - 86400000);
+  const format = (date, fields) =>
+    date.toLocaleDateString("en-US", { timeZone: "UTC", ...fields });
+  if (
+    first.getUTCDate() === 1 &&
+    stop.getUTCDate() === 1 &&
+    first.getUTCFullYear() === last.getUTCFullYear() &&
+    first.getUTCMonth() === last.getUTCMonth()
+  )
+    return format(first, { month: "long", year: "numeric" });
+  const stamp = (d) =>
+    format(d, { month: "short", day: "numeric", year: "numeric" });
+  return start === last.toISOString().slice(0, 10)
+    ? stamp(first)
+    : stamp(first) + " – " + stamp(last);
+}
 export const when = (v) =>
-  `${esc(v.workspace)} &nbsp; / &nbsp; ${v.start} – ${v.end} (exclusive) UTC &nbsp; / &nbsp; ${v.simulated ? "Fictional replay" : "Local import"}`;
+  `${esc(v.workspace)} &nbsp; / &nbsp; ${period(v.start, v.end)} &nbsp; / &nbsp; ${v.simulated ? "Demo data" : v.source === "synthetic-import" ? "Local import · synthetic example" : "Local import"}`;
 export const action = {
-  route: "Route eligible calls",
+  route: "Switch eligible calls",
   clean: "Remove duplicates",
-  both: "Deduplicate, then route",
+  both: "Remove duplicates, then switch",
   hold: "No change",
 };
 export const rows = (o) =>
@@ -47,8 +67,8 @@ export const rows = (o) =>
 export function quality(r) {
   const q = r.quality;
   return q
-    ? `<p><strong>${q.passed}/${q.count} candidate passes</strong> vs ${q.base}/${q.count} baseline · p95 ${q.before} → ${q.latency} ms including fallbacks. ${esc(q.reasons.join(" · "))}</p>`
-    : "<p>Paired evaluation unavailable. Routing blocked.</p>";
+    ? `<p><strong>${q.passed}/${q.count} quality checks passed</strong> on the proposed model vs ${q.base}/${q.count} on the current model. Response time at the 95th percentile ${q.before} → ${q.latency} ms including retries on the original model. ${esc(q.reasons.join(" · "))}</p>`
+    : "<p>A model switch needs comparable quality checks.</p>";
 }
 export function plans(r, m) {
   return r.plans.length
