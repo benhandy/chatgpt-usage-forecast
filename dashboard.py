@@ -73,7 +73,8 @@ def publish(work, db, args):
 
 
 def refresh_source(args):
-    return sync(state_path(args), lambda: load(args), lambda w, db: publish(w, db, args))
+    return sync(state_path(args), lambda: load(args), lambda w, db: publish(w, db, args),
+                context=secrets.token_hex(16))
 
 
 def scheduled(args):
