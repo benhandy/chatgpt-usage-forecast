@@ -42,11 +42,11 @@ python3 dashboard.py --demo --port "$DEMO_PORT" > "$work/demo.log" &
 pid=$!
 for ((i=0; i<100; i++)); do
   kill -0 "$pid"
-  if grep -Fq "Open http://127.0.0.1:$DEMO_PORT/" "$work/demo.log"; then break; fi
+  if grep -Fq "Open http://127.0.0.1:$DEMO_PORT/home" "$work/demo.log"; then break; fi
   sleep 0.1
 done
-grep -F "Open http://127.0.0.1:$DEMO_PORT/" "$work/demo.log"
-for suite in browser decisions stress inbox portfolio import_feedback clarity rollout statement; do
+grep -F "Open http://127.0.0.1:$DEMO_PORT/home" "$work/demo.log"
+for suite in arrival browser decisions stress inbox portfolio import_feedback clarity rollout statement; do
   echo "Running tests/$suite.cjs"
   mkdir -p "$shots/$suite"
   SHOTS="$shots/$suite" node "tests/$suite.cjs"
