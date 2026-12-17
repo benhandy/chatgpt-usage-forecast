@@ -162,7 +162,18 @@ def snapshot(raw, day, actors):
     return dict(view,simulated=raw is None)
 
 
-def query(path, request, file=None):
+def query(path, request, file=None, uploads=None):
+    if request.get('op') == 'preflight':
+        check(uploads is not None and request.keys() == {'op','raw'})
+        return uploads.preflight(request['raw'])
+    if 'upload' in request:
+        check(uploads is not None)
+        request = dict(request)
+        token = request.pop('upload')
+        if request == {'op':'forget'}:
+            return uploads.forget(token)
+        view = snapshot(uploads.read(token),utc().date().isoformat(),request.get('op')=='actors')
+        return dispatch(path,request,view)
     if request.get('op')=='study':
         from risk import load_summary
         return load_summary()

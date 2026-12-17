@@ -8,6 +8,7 @@ import sqlite3
 import time
 
 from opportunities import service as inbox
+from opportunities.upload import Uploads
 from lab.service import query as stress_query
 from decisions.service import handle as replay
 from ledger import read_ledger
@@ -178,7 +179,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({}, 403)
         try:
             size = int(self.headers.get("Content-Length", "-1"))
-            if not 0 < size <= 2_000_000:
+            limit = 24_000_000 if self.path == "/opportunities" and server.args.demo else 2_000_000
+            if not 0 < size <= limit:
                 return self.reply({}, 413)
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
@@ -187,9 +189,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not server.args.demo or not server.db_path:
                     return self.reply({}, 404)
                 file = getattr(server.args, 'opportunities', None)
-                path = server.db_path.with_name('imports.sqlite3' if file else 'opportunities.sqlite3')
+                if not hasattr(server, 'uploads'):
+                    server.uploads = Uploads()
+                path = server.db_path.with_name('imports.sqlite3' if file or 'upload' in data
+                                                else 'opportunities.sqlite3')
                 try:
-                    return self.reply(inbox.query(path, data, file))
+                    return self.reply(inbox.query(path, data, file, server.uploads))
                 except (KeyError, ValueError, TypeError, UnicodeError, AttributeError, IndexError,
                         ArithmeticError, OSError, RecursionError, sqlite3.Error):
                     return self.reply({"error": "Unavailable evidence or expired decision. Check the input and refresh."}, 400)
