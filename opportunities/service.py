@@ -53,6 +53,7 @@ def analyze(row, t, book, current, alone):
             picked=result['pick']
             return dict(result, bridge=bridge(row,t,before),
                         sensitivity=sensitivity(row,t,picked) if picked else {},
+                        tested=t['evaluation']['tested'] if t['evaluation'] else None,
                         candidate=t['evaluation']['candidate'] if t['evaluation'] else None,
                         assumptions={k:v for k,v in t.items() if k!='evaluation'})
         blocked.append('Price does not reproduce the full bill')
@@ -106,9 +107,12 @@ def dispatch(path,request,v):
     op=request['op']
     if not v['simulated']:
         check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
+    if 'snapshot' in request:
+        request=dict(request)
+        check(request.pop('snapshot')==[v['fingerprint'],v['current']])
     if op in ('list','actors'):
         check(set(request)=={'op'})
-        return v
+        return dict(v)
     r=next((r for r in v['rows'] if r['id']==request.get('id')), None)
     check(r is not None)
     if op in ('show','start','resolve','reopen'):

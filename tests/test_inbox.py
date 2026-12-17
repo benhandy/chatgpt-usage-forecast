@@ -103,3 +103,10 @@ class Inbox(unittest.TestCase):
         file.write_text('{')
         with self.assertRaises(ValueError):
             fetch('list')
+
+    def test_stale_page_cannot_preview_new_contract(self):
+        v=handle(None,dict(op='list'),self.data,True)
+        request=dict(op='preview',id='triage',snapshot=[v['fingerprint'],v['current']])
+        self.data['terms']['triage']['routeFee']+=1
+        with self.assertRaises(ValueError):
+            handle(self.db,request,self.data,True)
