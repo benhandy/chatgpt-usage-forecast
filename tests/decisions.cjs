@@ -57,7 +57,11 @@ const dir = process.env.SHOTS;
     };
     const action = async (fn) => {
       const [r] = await Promise.all([
-        p.waitForResponse((r) => r.url() === root + "replay"),
+        p.waitForResponse(
+          (r) =>
+            r.url() === root + "replay" &&
+            r.request().postDataJSON().op !== "status",
+        ),
         fn(),
       ]);
       assert.equal(r.status(), 200);
@@ -74,6 +78,19 @@ const dir = process.env.SHOTS;
     await restart();
     await see("#result", "2,400");
     await shot("overview");
+    await click("#sensitivityOpen");
+    await see("#cases", "480");
+    await shot("demand");
+    await audit("demand");
+    await p.fill("#high", "130");
+    await action(() => click("#sensitivity button"));
+    await see("#cases", "130%");
+    await action(() => click("#use2"));
+    await see("#caption", "130%");
+    await action(() => click("#reset"));
+    await action(() => click('[data-day="22"]'));
+    await click("#below summary");
+    await action(() => click("#reset"));
     await click("#daily");
     assert.equal(await p.locator("dialog tbody tr").count(), 30);
     await p.keyboard.press("Escape");
@@ -136,6 +153,11 @@ const dir = process.env.SHOTS;
     await click("#summary a");
     await see("h1", "Lower");
     await shot("usage");
+    await click("main details:first-of-type summary");
+    await click("details.notice summary");
+    await click("#trace0");
+    await see("#groups", "Retrieval");
+    await p.fill("#query", "");
     for (let i = 0; i < 7; i++) await choose("#pivot", { index: i });
     await choose("#scope", "Gemini");
     await choose("#sort", "Name");
@@ -202,7 +224,18 @@ const dir = process.env.SHOTS;
     await see("main", "105");
     await see("main", "11,385");
     await transition("#move0-0", "Investigate reply volume");
+    await see("main", "Largest variance · Customer replies");
     await shot("review");
+    await audit("review");
+    await p.reload();
+    await see("main", "11,385");
+    await p.setViewportSize({ width: 320, height: 800 });
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await p.setViewportSize({ width: 1440, height: 990 });
     await click("#brief0");
     await click("#Owner");
     const md = await download("#md");
@@ -229,6 +262,10 @@ const dir = process.env.SHOTS;
     await stage(3);
     await see("h1", "12,120");
     await shot("invoice");
+    await audit("invoice");
+    await p.setViewportSize({ width: 390, height: 844 });
+    await shot("invoice-mobile");
+    await p.setViewportSize({ width: 1440, height: 990 });
     await action(() => choose("#variant", "Exceptions"));
     await see("main", "12,128");
     await choose("#variant", "Conflict");
@@ -298,6 +335,15 @@ const dir = process.env.SHOTS;
         await action(() => click("#reset"));
       }
     }
+    const peer = await browser.newPage();
+    await peer.goto(root + "june");
+    await peer.click("#more");
+    await peer.click("#restart");
+    await peer.waitForSelector("dialog", { state: "hidden" });
+    await p.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await click("#reload");
+    await see("h1", "tomorrow");
+    await peer.close();
     console.log(
       "Browser errors",
       errors,
