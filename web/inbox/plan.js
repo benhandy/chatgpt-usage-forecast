@@ -1,4 +1,4 @@
-import { bindLine, line, rollout } from "./rollout.js";
+import { bindLine, difference, line, rollout } from "./rollout.js";
 import { $, esc, modal, close, save, tab } from "/decisions/ui.js";
 import {
   currency,
@@ -91,8 +91,8 @@ function edit(c, refresh) {
     }" autocomplete="off" maxlength="21"></label>`;
   modal(
     "Plan settings",
-    `<p>${esc(v.currency)} · Set a target for the same workload. A reserve keeps part of the budget unspent. Recorded spend stays at ${m(v.amount)}.</p>
- <form id="limits"><div class="goalInputs">${money("budget", "Budget", s.budget)}${money("reserve", "Reserve", s.reserve)}${money("ceiling", "Setup limit (optional)", s.ceiling)}</div>
+    `<p>${esc(v.currency)} · The target is your planning budget minus the reserve. Setup counts toward the target. Recorded spend stays at ${m(v.amount)}.</p>
+ <form id="limits"><div class="goalInputs">${money("budget", "Planning budget", s.budget)}${money("reserve", "Reserve", s.reserve)}${money("ceiling", "Total setup limit (optional)", s.ceiling)}</div>
  <h3>Protect entire workflows</h3><p class="muted">Checked records stay unchanged. Existing protected calls always bypass routing.</p>
  <div class="protectList">${
    v.rows
@@ -205,7 +205,7 @@ function preview(c, q, commit, focus) {
   modal(
     "Review the planned changes",
     `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
- <p>This review uses the plan as proposed${rollout(c) ? ", even when you inspect the 75% estimate" : ""}. Estimated bill <strong>${m(p.bill)}</strong>.</p>
+ <p>Estimated workspace bill as planned <strong>${m(p.bill)}</strong>.${rollout(c) ? " The 75% rollout is a risk test only." : ""}</p>
  <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}.</p>
  <p>All ${n(p.protected)} protected calls in these workflows bypass changes. Approving saves a simulation here. No provider settings, real requests or charges will change.</p>
  ${p.items
@@ -347,14 +347,14 @@ function explanation(c, test) {
   const slow = p.stress["Slower adoption"];
   const comparison = ([name, plan, slower]) =>
     `<tr><th scope="row">${name}</th><td data-label="As planned">${m(plan)}</td><td data-label="75% of plan">${m(slower)}</td></tr>`;
-  const byWorkflow = test?.reductions && p.items.length > 1
+  const byWorkflow = test?.reductions
     ? [...p.items].sort((a, b) => b.net - a.net).map((item) => [
         label(c.index.get(item.id)), item.net, BigInt(test.reductions[item.id]),
       ])
     : [];
   const summary = test
     ? `<table class="rolloutMath">
- <caption>Estimated bill by rollout</caption>
+ <caption>Estimated workspace bill by rollout</caption>
  <thead><tr><th scope="col">Same work</th><th scope="col">As planned</th><th scope="col">75% of plan</th></tr></thead>
  <tbody>${[
    ["Recorded bill", v.amount, v.amount],
@@ -362,18 +362,21 @@ function explanation(c, test) {
    ["One-time setup", p.fee, test.fee],
    ["Net reduction", p.net, slow],
    ["Estimated bill", p.bill, test.bill],
-   ["Target after reserve", target, target],
- ].map(comparison).join("")}</tbody>
- ${byWorkflow.length ? `<tbody><tr class="byWork"><th colspan="3" scope="rowgroup">Net reduction by workflow</th></tr>${byWorkflow.map(comparison).join("")}</tbody>` : ""}
+ ].map(comparison).join("")}
+ <tr><th scope="row">Against ${m(target)} target${s.reserve ? " after reserve" : ""}</th>
+ <td data-label="As planned">${difference(p.headroom, m)}</td>
+ <td data-label="75% of plan">${difference(test.headroom, m)}</td></tr></tbody>
+ ${byWorkflow.length ? `<tbody><tr class="byWork"><th colspan="3" scope="rowgroup">Net reduction by workflow after setup</th></tr>${byWorkflow.map(comparison).join("")}</tbody>` : ""}
  </table>`
     : rows({ "Recorded bill": m(v.amount), "Lower service charges": m(p.gross), "One-time setup": m(p.fee), "Reduction after setup": m(p.net), "Estimated bill": m(p.bill), "Target after reserve": m(target) });
   return `<details class="calculation"><summary>Check the math</summary>
+ <p>Subtract the service reduction from the recorded bill, then add setup once.${test ? " Both estimates assume the same workload and successful outcomes. Only the planned rollout goes to review." : ""}</p>
  ${summary}
  ${slow < 0 || test && Object.values(test.reductions).some(x => BigInt(x) < 0n)
    ? "<p>A negative reduction means a higher bill.</p>" : ""}
- <p>${why(c, c.strategy)} We assume the same workload and successful outcomes under the original contracts.</p>
- <p>${v.amount > target ? m(v.amount - target) + " reduction needed. " : ""}${p.headroom >= 0 ? `An extra cost above ${m(p.headroom)} would put you over target.` : "The estimated bill already exceeds the target."} We test each risk separately. None is a probability.</p>
- ${test ? "<p>For slower rollout we take 75% of each workflow’s planned adoption and round down to a whole percentage point.</p>" : ""}
+ <p><strong>${strategyLabel(c)}</strong> · ${why(c, c.strategy)} ${v.amount > target ? m(v.amount - target) + " net reduction needed to reach the target." : ""}</p>
+ <h3>What could change the estimate?</h3>
+ <p>Each test changes one assumption under the original contracts. None predicts the likelihood of an outcome.${test ? " For slower rollout, we take 75% of each workflow’s planned adoption and round down to a whole percentage point." : ""}</p>
  ${tab(
    ["Test", "Bill", "Against target"],
    Object.entries(p.stress).map(([k, x]) => [
@@ -418,7 +421,7 @@ function story(c) {
         ${!empty ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}
       </div>
       <div class="auditLinks">
-        ${r.included ? `<button id="includedCost" class="link">Why leave the ${m(r.included.amount)} expense alone?</button>` : ""}
+        ${r.included ? `<button id="includedCost" class="link">Why keep ${label(c.index.get(r.included.id))} at ${m(r.included.amount)}?</button>` : ""}
         ${explanation(c, test)}
       </div>
     </section>
@@ -436,33 +439,87 @@ function opening(c) {
   return v.amount <= v.budget ? "AI spending is within budget." : "Where can you cut AI costs?";
 }
 
-export async function overview(c, root, refresh) {
-  const { m, v, settings: s, plan: p, result: r, index } = c;
+// Allocation totals arrive as decimal strings, sometimes with more precision
+// than the plan's integer millionths. Keep each digit when formatting them.
+export function sourceAmount(raw, currency) {
+  if (raw == null) return "unavailable";
+  const [whole, fraction] = raw.replace(/^-/, "").split(".");
+  return (
+    (raw.startsWith("-") ? "−" : "") +
+    (currency === "USD" ? "$" : esc(currency) + " ") +
+    esc(whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")) +
+    (fraction ? "." + esc(fraction) : "")
+  );
+}
+
+export function recordedEvidence(v) {
+  const { statement_delta: delta, unallocated } = v.totals;
+  const { days, represented } = v.coverage;
+  const coverage = `${n(represented)}/${n(days)} days`;
+  const notes = [
+    `Source ${esc(v.source)}`,
+    coverage,
+    unallocated !== "0" ? sourceAmount(unallocated, v.currency) + " unassigned" : "",
+  ].filter(Boolean);
+  const issues = [];
+  if (represented < days) issues.push("Check missing days. Their cost is unknown.");
+  if (delta == null) issues.push("No statement supplied.");
+  else if (delta !== "0")
+    issues.push(`The statement is ${sourceAmount(delta.replace(/^-/, ""), v.currency)} ${delta.startsWith("-") ? "below" : "above"} recorded charges.`);
+  return { notes, issues, coverage };
+}
+
+function recordedBill({ m, v }) {
+  const { notes, issues } = recordedEvidence(v);
   const gap = v.amount - v.budget;
   const caption = v.budget == null ? "No budget supplied"
+    : issues.length ? "Budget comparison withheld"
     : !gap ? "Exactly on budget"
     : `${m(Math.abs(gap))} ${gap > 0 ? "over" : "under"} budget`;
+  return `<div class="recorded">
+    <span><b>${issues.length ? "Recorded charges" : "Recorded bill"}</b> <span>${caption}${v.budget != null ? " (" + m(v.budget) + ")" : ""}</span></span>
+    <strong>${m(v.amount)}</strong>
+    <small>${notes.join(" · ")}</small>
+    ${issues.length ? `<small><b>${issues.join(" ")}</b></small>` : ""}
+  </div>`;
+}
+
+function evidenceIssue(v, status) {
+  if (status === "limited")
+    return "There are too many combinations to compare exactly. Protect more workflows in Plan settings to narrow the search.";
+  if (v.totals.statement_delta == null)
+    return "Add the statement total to your source and reopen it in Data to check the charges.";
+  if (v.totals.statement_delta !== "0")
+    return "Reconcile the charges with the statement, then reopen the corrected source in Data.";
+  if (v.coverage.represented < v.coverage.days)
+    return "Check the export for missing days, then reopen the full period in Data.";
+  if (v.currency !== "USD")
+    return "Only USD contracts support price comparisons. You can still inspect charges in Explore.";
+  if (v.rows.some((row) => row.reasons?.includes("Stale or future evidence")))
+    return "Open a recent file in Data. Pricing needs a period closed and recorded within the past seven days.";
+  return "Open workflow decisions to check prices, ownership and eligibility for each change.";
+}
+
+export async function overview(c, root, refresh) {
+  const { m, v, settings: s, plan: p, result: r, index } = c;
   const limits = [
     v.budget == null && s.budget === v.amount ? "Recorded spend is the starting target" : "",
-    s.budget !== v.budget ? "Plan target " + m(s.budget) : "",
+    s.budget !== (v.budget ?? v.amount) ? "Planning budget " + m(s.budget) : "",
     s.reserve ? m(s.reserve) + " reserved" : "",
     s.ceiling != null ? "Setup capped at " + m(s.ceiling) : "",
     s.exclude.length ? n(s.exclude.length) + " protected workflows" : "",
     c.strategy !== "fewest" || r.status === "infeasible" ? strategyLabel(c) : "",
   ].filter(Boolean);
-  const issue = r.status === "limited"
-    ? "There are too many combinations to compare exactly. Protect more workflows in Plan settings to narrow the search."
-    : "Check for missing prices, an unsupported currency, an old file or a disputed total. Open workflow decisions to see why a change is blocked.";
   root.className = "statement";
   root.innerHTML = `<div class="mast">
     <div class="kicker">${when(v)} · Closed period</div>
     <h1>${opening(c)}</h1>
-    ${p?.items.length ? "<p>Test the same workload at a lower cost. Only the estimate changes.</p>" : ""}
-    <div class="recorded"><span><b>Recorded bill</b> <span>${caption}${v.budget != null ? " (" + m(v.budget) + ")" : ""}</span></span><strong>${m(v.amount)}</strong></div>
+    ${p?.items.length ? "<p>Simulation only. No savings verified.</p>" : ""}
+    ${recordedBill(c)}
     ${limits.length ? `<p>${limits.join(" · ")}</p>` : ""}
     ${s.reserve > s.budget ? '<p class="warning">Reserve exceeds the budget. Reduce the reserve or increase the budget in Plan settings.</p>' : ""}
     </div>
-    ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2><p>${issue} <a href="#archive">Compare a past approval →</a></p><div id="bundle" tabindex="-1" aria-live="polite">Checking saved decisions…</div></article>`}
+    ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2><p>${evidenceIssue(v, r.status)} <a href="#archive">Compare a past approval →</a></p><div id="bundle" tabindex="-1" aria-live="polite">Checking saved decisions…</div></article>`}
     <div class="mastActions">
       <button id="editGoal" class="link">Plan settings</button>
       ${v.simulated && v.rows.length ? '<button id="startGuide" class="link">Start walkthrough</button>' : ""}
@@ -480,8 +537,8 @@ export async function overview(c, root, refresh) {
       $("includedCost").onclick = () => {
         modal("Why switching models costs more", `
           <h3>${label(row)} · ${m(hint.amount)}</h3>
-          <p>The contract includes ${n(hint.pool)} units. This work uses ${n(hint.before)}. Switching to ${esc(row.candidate)} would use ${n(hint.after)}, still within the allowance.</p>
-          <p>The service bill stays at ${m(hint.amount)} either way. Switching would add <strong>${m(hint.fee)} in setup</strong>.</p>
+          <p>For this workflow, switching from ${esc(row.model)} to ${esc(row.candidate)} would add <strong>${m(hint.fee)} in setup</strong>. The service charge would stay at ${m(hint.amount)}.</p>
+          <p>The contract includes ${n(hint.pool)} units. Both the current usage (${n(hint.before)}) and the proposed usage (${n(hint.after)}) fit inside that allowance.</p>
           <button id="seeTerms" class="link">Check the contract and prices →</button>`);
         $("seeTerms").onclick = () => c.evidence(row);
       };

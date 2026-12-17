@@ -56,6 +56,13 @@ header #import {
   overflow-wrap: normal;
 }
 .recorded b, .recorded strong { font-weight: 590 }
+.recorded small {
+  width: 100%;
+  font-size: 14px;
+  letter-spacing: -.01em;
+  color: var(--quiet);
+}
+.recorded small b { color: var(--ink) }
 .estimate { position: relative; margin-top: 0 }
 .estimate > h2 { margin-top: 18px }
 .picked {
@@ -255,7 +262,8 @@ header #import {
 .calculation summary { line-height: 36px }
 @media (max-width: 640px) {
   .auditLinks { align-items: flex-start; flex-direction: column }
-  #includedCost, .calculation summary, .takeAction > :is(button,a),
+  #includedCost { min-height: 42px; line-height: 1.5 }
+  .calculation summary, .takeAction > :is(button,a),
   .mastActions button { min-height: 42px; line-height: 42px }
 }
 .calculation summary, .alternative summary {
@@ -400,6 +408,7 @@ dialog:has(.alternatives) {
   .mast p { font-size: 14px; line-height: 1.35 }
   .recorded { margin-top: 16px; font-size: 18px; padding: 10px 0; line-height: 1.35 }
   .recorded span span { display: block; padding: 0; font-size: 13px }
+  .recorded small { font-size: 12px }
   .proposalLine { grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 9px 0 }
   .ordinal { display: none }
   .task b { font-size: 16px }
