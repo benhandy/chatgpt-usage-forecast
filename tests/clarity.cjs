@@ -116,6 +116,10 @@ const out = process.env.SHOTS;
     assert.equal(await p.locator("dialog .alternative").count(), 4);
     await see("dialog", "$54.28");
     await see("dialog", "Add Daily digest");
+    const extra = p.locator(".alternative").filter({has: p.locator("#step")});
+    await extra.locator("summary").click();
+    for (const detail of ["ops-growth", "skip 1,200 duplicates", "2,000 protected", "1,000 protected"])
+      assert((await extra.innerText()).includes(detail), detail);
     await press("step");
     await see("main", "$7,164");
     await see("main", "$93");

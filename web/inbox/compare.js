@@ -84,6 +84,13 @@ function changedWork(c, proposal, current) {
     (changes.length > 2 ? " and " + n(changes.length - 2) + " more" : "")
   );
 }
+function work(c, item) {
+  const row = c.index.get(item.id);
+  const changes = [];
+  if (item.skipped) changes.push(`skip ${n(item.skipped)} duplicates`);
+  if (item.routed) changes.push(`route ${n(item.routed)} calls to ${esc(row.candidate)}`);
+  return `<p><b>${label(row)}</b> · ${esc(row.owner || "Owner unknown")} · ${changes.join(", then ")} · ${n(item.protected)} protected · ${c.m(item.net)} net</p>`;
+}
 export function compare(c, refresh) {
   const { result: r, settings: s, m, v, plan: p } = c,
     all = options(c),
@@ -133,7 +140,7 @@ export function compare(c, refresh) {
  }</div>
  <div class="delta">${selected ? n(a.items.length) + (a.items.length === 1 ? " change" : " changes") : "vs selected · " + difference(a, p, m)} · ${n(a.protected)} protected calls in affected workflows</div>
  <details><summary>Actions and risks</summary><p>${why(c, k)}</p>
- ${a.items.map((x) => `<p><b>${label(c.index.get(x.id))}</b> · ${action[x.action]} · ${m(x.net)} net</p>`).join("") || "Keep current usage."}
+ ${a.items.map((x) => work(c, x)).join("") || "Keep current usage."}
  ${others.map((x) => `<p>${strategyLabel(c, x)} · ${why(c, x)}</p><button data-select="${x}" id="${x}">Use ${strategyLabel(c, x)} as goal</button>`).join("")}
  ${tab(
    ["If this changes", "Reduction", "Against target"],
@@ -150,6 +157,13 @@ export function compare(c, refresh) {
  <p>${sharedWorst ? "75% of the planned rollout gives the worst result or ties it for each choice. " : ""}Each test changes one assumption across all affected workflows. Tests have no assigned probabilities.</p>
  <p>${n(r.combinations)} combinations before the setup cap. Work without reliable evidence stays at its original cost.</p>`,
   );
+  // Opening the last disclosure can otherwise reveal nothing above the fold.
+  for (const details of $("body").querySelectorAll(".alternative details")) {
+    details.ontoggle = () => {
+      if (details.open)
+        details.closest(".alternative").scrollIntoView({ block: "nearest" });
+    };
+  }
   for (const btn of $("body").querySelectorAll("[data-select]")) {
     btn.onclick = () => {
       c.sequence++;
