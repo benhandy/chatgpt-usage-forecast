@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Credit forecast · Spending decisions</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/decisions/main.css" />
+    <script type="module" src="/decisions/app.js"></script>
+  </head>
+  <body>
+    <a href="#main" class="skip">Skip to report</a>
+    <header>
+      <a class="brand" href="#overview"
+        ><img src="/mark.svg" width="29" height="28" alt="" />Credit forecast</a
+      >
+      <nav aria-label="Dashboard">
+        <a href="#overview">Overview</a><a href="#usage">Usage</a
+        ><a href="#owners">Owners</a><a href="#plans">Plans</a
+        ><a href="#invoices">Invoices</a>
+      </nav>
+      <a href="/" class="back">April credits ↗</a>
+    </header>
+    <div id="toolbar"></div>
+    <div role="alert" id="error" hidden></div>
+    <main id="main" tabindex="-1"></main>
+    <footer><strong>yawn.</strong><span id="stamp"></span></footer>
+    <dialog aria-labelledby="title">
+      <div class="row">
+        <h2 id="title"></h2>
+        <button id="close" aria-label="Close">✕</button>
+      </div>
+      <div id="body"></div>
+      <p id="problem" role="alert"></p>
+    </dialog>
+  </body>
+</html>
