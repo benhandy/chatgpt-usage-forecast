@@ -46,20 +46,27 @@ export function imports(api) {
       "northstar.json",
       JSON.stringify(await api.send({ op: "example" }), null, 2),
     );
-  $("file").onchange = async (e) => {
+  const field = $("file");
+  field.onchange = async (e) => {
     const file = e.target.files[0],
       id = ++current;
     $("preview").replaceChildren();
     $("problem").textContent = "";
     if (!file) return;
-    if (file.size > 250000) throw Error("Use a JSON file under 250 KB.");
-    const source = JSON.parse(await file.text());
-    const { metrics: m, token } = await api.send({ op: "preview", source });
-    if (current !== id || !$("preview")) return;
-    $("preview").innerHTML =
-      `<p>${m.coverage[0]} rows · May ${money(m.prior)} · June ${money(m.spend)} · Budget ${money(source.budget)}</p><hr><div class="inline">${button("confirm", "Confirm import", "black")}${button("cancel", "Cancel")}</div>`;
-    $("confirm").onclick = () =>
-      api.write({ op: "import", source, token }, "overview");
-    $("cancel").onclick = close;
+    try {
+      if (file.size > 250000) throw Error("Use a JSON file under 250 KB.");
+      const source = JSON.parse(await file.text());
+      const { metrics: m, token } = await api.send({ op: "preview", source });
+      if (current !== id || !field.isConnected || !$("preview")) return;
+      $("preview").innerHTML =
+        `<p>${m.coverage[0]} rows · May ${money(m.prior)} · June ${money(m.spend)} · Budget ${money(source.budget)}</p><hr><div class="inline">${button("confirm", "Confirm import", "black")}${button("cancel", "Cancel")}</div>`;
+      $("confirm").onclick = () =>
+        api.write({ op: "import", source, token }, "overview");
+      $("cancel").onclick = close;
+    } catch (err) {
+      if (current === id && field.isConnected)
+        $("problem").textContent =
+          err instanceof SyntaxError ? "Check JSON syntax." : err.message;
+    }
   };
 }
