@@ -1,6 +1,7 @@
 import { $, esc, tab, modal, save } from "/decisions/ui.js";
 import { action, label, n, period, when } from "./common.js";
 import { strategyLabel, stresses } from "./compare.js";
+import { recordedEvidence, sourceAmount } from "./plan.js";
 import { rollout } from "./rollout.js";
 import { invoiceIssue, variance } from "./bill.js";
 const csvCell = (x) => {
@@ -13,21 +14,9 @@ const csvCell = (x) => {
   );
 };
 
-// Allocation totals arrive as decimal strings, sometimes with more precision
-// than the plan's integer millionths. Keep each digit when formatting them.
-function sourceAmount(raw, currency) {
-  if (raw == null) return "unavailable";
-  const [whole, fraction] = raw.replace(/^-/, "").split(".");
-  return (
-    (raw.startsWith("-") ? "−" : "") +
-    (currency === "USD" ? "$" : esc(currency) + " ") +
-    esc(whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")) +
-    (fraction ? "." + esc(fraction) : "")
-  );
-}
-
-function workspacePosition({ v, m }) {
+function workspacePosition({ v, m }, issues) {
   if (v.budget == null) return m(v.amount) + " recorded · No budget supplied";
+  if (issues.length) return "Budget comparison withheld";
   const difference = v.amount - v.budget;
   return difference === 0
     ? "Exactly on budget"
@@ -101,18 +90,19 @@ function invoice(c) {
   </div>`;
 }
 
-function source(v, p) {
+function source(v, p, coverage) {
   const amount = (x) => sourceAmount(x, v.currency);
   const delta = v.totals.statement_delta;
   return `<div class="briefSource">
     <p><strong>Workspace records</strong> · ${amount(v.totals.assigned)} assigned to teams · ${amount(v.totals.unallocated)} unassigned · ${delta === "0" ? "Statement matched" : delta == null ? "Statement missing" : "Statement minus charges " + amount(delta)}</p>
-    <p>${esc(v.source)} · Revision ${n(v.revision)} · Recorded ${esc(v.recorded.replace("T", " ").replace("Z", " UTC"))} · ${v.fingerprint.slice(0, 12)}</p>
+    <p>Source ${esc(v.source)} · ${coverage} · Revision ${n(v.revision)} · Recorded ${esc(v.recorded.replace("T", " ").replace("Z", " UTC"))} · ${v.fingerprint.slice(0, 12)}</p>
     ${p ? "<p>The plan is a simulation. Implementation and realized savings remain unverified.</p>" : ""}
   </div>`;
 }
 
 export function finance(c) {
   const { v, plan: p, m, settings: s, follow: f, strategy } = c;
+  const { issues, coverage } = recordedEvidence(v);
   const chosen = new Map(p?.items.map((a) => [a.id, a]));
   const later = new Map(f?.rows.map((a) => [a.id, a]));
   const context = p
@@ -142,11 +132,12 @@ export function finance(c) {
     <article id="paper">
       <div class="briefBrand"><span class="brand"><img src="/mark.svg" width="25" height="24" alt="">yawn.spend</span>Finance brief</div>
       <div class="kicker">${when(v)} · Closed period · ${esc(v.currency)}</div>
-      <h2>${workspacePosition(c)}</h2>
+      <h2>${workspacePosition(c, issues)}</h2>
+      ${issues.length ? `<p>${issues.join(" ")}</p>` : ""}
       <div class="summary${stats.some(([, amount]) => amount.length > 10) ? " wideAmounts" : ""}">${stats.map(([k, x]) => `<div><span>${k}</span><b>${x}</b></div>`).join("")}</div>
       ${simulation(c, context)}
       ${invoice(c)}
-      ${source(v, p)}
+      ${source(v, p, coverage)}
     </article>`,
   );
   $("print").onclick = () => window.print();
@@ -233,7 +224,9 @@ export function finance(c) {
           c.result.version,
           c.archive?.digest,
           p?.worstHeadroom,
-          b?.reasons.join(" · ") || r.reasons.join(" · "),
+          [b?.reasons.join(" · ") || r.reasons.join(" · "),
+            ...(issues.length ? [coverage, ...issues] : []),
+          ].filter(Boolean).join(" · "),
           s.budget,
           v.budget,
           v.simulated ? "demo" : "local import",

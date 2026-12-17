@@ -67,9 +67,11 @@ def day(value):
     return value
 
 
-def money(text):
+def money(text, *, aggregate=False):
     """Integer trillionths of the currency unit throughout summation and allocation."""
-    check(isinstance(text, str) and re.fullmatch(r'(0|[1-9][0-9]{0,14})(\.[0-9]{1,12})?', text),
+    # A sum of up to 100,000 charges can have five more digits than a row.
+    digits = 19 if aggregate else 14
+    check(isinstance(text, str) and re.fullmatch(r'(0|[1-9][0-9]{0,%d})(\.[0-9]{1,12})?' % digits, text),
           'Use a nonnegative decimal string with at most 12 places.')
     whole, _, fraction = text.partition('.')
     return int(whole)*SCALE + int(fraction.ljust(12, '0'))

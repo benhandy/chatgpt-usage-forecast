@@ -12,7 +12,7 @@ export function rollout(c) {
   };
 }
 
-function difference(x, m) {
+export function difference(x, m) {
   return x > 0 ? m(x) + " under" : x < 0 ? m(-x) + " over" : "On target";
 }
 
@@ -27,8 +27,8 @@ export function line(p, test, target, m) {
     <p>${note} · ${m(fee)} setup included</p></div>`;
   return `<div class="rollout${wide ? " longAmounts" : ""}">
     <div class="readout layers" role="status" aria-atomic="true">
-      ${amount(p.bill, "as planned", m(p.net) + " less", p.fee)}
-      ${amount(bill, "at 75%", change, test.fee)}
+      ${amount(p.bill, "as planned", m(p.net) + " less than billed", p.fee)}
+      ${amount(bill, "at 75% of plan", change, test.fee)}
     </div>
     ${delta === 0n ? "" : `<button class="play" id="explainRollout" aria-label="Play comparison">
       <span>Play comparison</span><span>Skip to 75% rollout</span>

@@ -1,6 +1,7 @@
 // Rehearse Harbor's bill in the same document used for a real plan review.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
 
 (async () => {
@@ -24,6 +25,9 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     await p.getByRole("link", { name: "Retry" }).click();
     await p.waitForSelector("#planPreview");
     await p.evaluate(() => document.fonts.ready);
+    assert.match(await p.innerText(".recorded"), /Source gateway-1 · 30\/30 days · \$310 unassigned/);
+    assert.match(await p.innerText(".mast"), /No savings verified/);
+    assert.match(await p.innerText("#includedCost"), /Research synthesis at \$3,200/);
 
     // The downside strategy can prefer no action even when another plan fits.
     const notice = await p.evaluate(async () => {
@@ -129,8 +133,19 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     await shown(slow);
     await p.click("#includedCost");
     await facts(p.locator("dialog[open]"), "$3,200", "$140", "900,000");
+    assert.match(await p.innerText("dialog"), /Research synthesis[\s\S]*from Atlas v4 to Swift v2/);
     await p.keyboard.press("Escape");
     assert(await p.isVisible("#includedCost:focus"));
+    await shown(slow);
+    const math = p.locator(".calculation summary");
+    await math.press("Enter");
+    const columns = p.locator(".rolloutMath tbody").first();
+    assert.deepEqual(await columns.locator("tr").evaluateAll((rows) =>
+      rows.map(row => [...row.querySelectorAll("td")].map(cell => cell.innerText))), [
+      ["$7,940", "$7,940"], ["$772", "$579"], ["$120", "$120"],
+      ["$652", "$459"], ["$7,288", "$7,481"], ["$12 under", "$181 over"],
+    ]);
+    await math.press("Space");
     await shown(slow);
     await p.emulateMedia({ media: "print" });
     assert(await explain.isHidden());
@@ -138,6 +153,7 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     await p.emulateMedia({ media: "screen", reducedMotion: "no-preference" });
     assert.deepEqual(errors, []);
     p.off("request", unexpected);
+    assert.match(await p.innerText("#planPreview"), /Review full plan/);
     await p.click("#planPreview");
     await p.waitForSelector("#planApprove");
     await facts(p.locator("dialog[open]"), "$652", "$12", "8,000", "1,500");
@@ -154,8 +170,56 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     await p.clock.runFor(6000);
     await stopped();
     await shown(plan);
+    // A partial or disputed statement is still inspectable, without a budget verdict.
+    await p.setViewportSize({ width: 320, height: 760 });
+    const evidence = {
+      schema: "spend-1", workspace: "Pine", source: "charges-2", revision: 2, currency: "USD",
+      start: "2025-06-01", end: "2025-07-01", recorded: "2025-07-01T00:00:00Z",
+      rows: [{ id: "one", provider: "OpenAI", product: "API", account: "pine",
+        amount: "1200" }],
+    };
+    for (const [statement, issue] of [
+      ["1199.999999999999", "$0.000000000001 below recorded charges"],
+      [null, "No statement supplied"],
+      ["1200", "29/30 days"],
+    ]) {
+      if (statement === "1200") evidence.rows[0].start = "2025-06-02";
+      await p.click("#import");
+      await p.setInputFiles("#baseFile", {
+        name: "synthetic.json", mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify({
+          evidence: { ...evidence, statement }, terms: {}, budget: 1000000000,
+        })),
+      });
+      await p.click("#useFile");
+      await p.waitForSelector("dialog", { state: "hidden" });
+      const record = await p.innerText(".recorded");
+      for (const item of ["charges-2", "$1,200 unassigned", issue, "Budget comparison withheld"])
+        assert(record.includes(item), record);
+      if (statement === "1200") assert.match(record, /cost is unknown/);
+      assert.doesNotMatch(record, /over budget|under budget|on budget/);
+      assert.equal(await p.locator("#planPreview").count(), 0);
+      assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await p.click("#brief");
+      await p.emulateMedia({ media: "print" });
+      assert.equal(await p.innerText("#paper h2"), "Budget comparison withheld");
+      assert((await p.innerText("#paper")).includes(issue));
+      await p.emulateMedia({ media: "screen" });
+      const download = async (id) => {
+        const [file] = await Promise.all([p.waitForEvent("download"), p.click(id)]);
+        return fs.readFileSync(await file.path(), "utf8");
+      };
+      const csv = await download("#csv");
+      assert(csv.includes(issue) && csv.includes('"unavailable","none"'));
+      const { view, selection } = JSON.parse(await download("#json"));
+      assert.equal(selection.plan, null);
+      assert.equal(view.coverage.represented, statement === "1200" ? 29 : 30);
+      assert.equal(view.totals.statement_delta,
+        statement == null ? null : statement === "1200" ? "0" : "-0.000000000001");
+      await p.click("#close");
+    }
     assert.deepEqual(errors, []);
-    console.log("PASS · bill playback, takeover, itemized effects, evidence, print and navigation");
+    console.log("PASS · bill playback, takeover, itemized effects, evidence, print, exports and navigation");
   } finally {
     await browser.close();
   }

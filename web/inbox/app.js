@@ -54,6 +54,11 @@ let ctx;
 const nav = async (focus) => {
   const source = ctx;
   const revision = ++navigation;
+  // Retire the old step before replacing the bill. Otherwise a keyboard
+  // activation can race the receipt lookup and land on a detached button.
+  const walkthrough = $("walkthrough");
+  walkthrough.hidden = true;
+  walkthrough.replaceChildren();
   await render(focus);
   if (source && source === ctx && revision === navigation)
     guide(source, location.hash.slice(1).split("?")[0], nav);

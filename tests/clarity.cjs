@@ -134,8 +134,26 @@ const out = process.env.SHOTS;
     await extra.locator("summary").click();
     for (const detail of ["ops-growth", "skip 1,200 duplicates", "2,000 protected", "1,000 protected"])
       assert((await extra.innerText()).includes(detail), detail);
+    // Hold the selected plan's receipt lookup. A fast Enter must never land
+    // on the old step, which is replaced when that lookup finishes.
+    let release, held = false;
+    const pending = new Promise((resolve) => { release = resolve; });
+    await p.route("**/opportunities", async (route) => {
+      if (route.request().postDataJSON()?.op === "bundle-state") {
+        held = true;
+        await pending;
+      }
+      await route.fallback();
+    }, { times: 1 });
     await press("step");
     await see("main", "$7,164");
+    try {
+      assert.equal(await p.locator("#guideNext").count(), 0, "stale walkthrough control");
+    } finally {
+      release();
+    }
+    await see("#walkthrough", "3 / 5");
+    assert(held, "exercised the pending receipt lookup");
     await see("main", "$93");
     await p.locator("dialog").waitFor({ state: "hidden" });
     await press("guideNext");

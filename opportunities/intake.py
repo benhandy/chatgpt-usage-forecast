@@ -1,6 +1,7 @@
 """Stateless, closed-period Workspace summaries. No contracts or prices inferred."""
 import csv
 from io import StringIO
+from itertools import pairwise
 import re
 
 import forecast
@@ -66,14 +67,18 @@ def provider(value):
     return alias
 
 
+def comparison(total, budget):
+    return dict(budget=None if budget is None else display(budget),
+                difference=None if budget is None else display(total - budget))
+
+
 def summary(kind, start, end, count, days, unit, total, budget, providers):
     remainder = total - sum(providers.values())
     require(remainder >= 0, 'The provider breakdown exceeds the total. Check the amounts.')
     ranked = sorted(providers.items(), key=lambda item: (-item[1], item[0]))
     return dict(kind=kind, start=start.isoformat(), end=end.isoformat(), days=days, count=count,
                 currency=unit, total=display(total), unallocated=display(remainder),
-                budget=None if budget is None else display(budget),
-                difference=None if budget is None else display(total - budget),
+                **comparison(total, budget),
                 providers=[dict(name=name, amount=display(value)) for name, value in ranked])
 
 
@@ -112,7 +117,7 @@ def records(reader, width):
     for number, row in enumerate(reader, 1):
         require(number <= MAX_ROWS, ROWS)
         require(reader.line_num == number + 1 and len(row) == width,
-                f'Row {number}. Each row needs the same columns as the header. {CSV}')
+                f'Row {number} (line {number + 1} including the header). Each row needs the same columns as the header. {CSV}')
         yield row
 
 
@@ -164,7 +169,7 @@ def credits(labels, rows, today):
             decimal(value, 'Daily credits')  # Bound size before the engine parses a Fraction.
             samples.append((closed(day, today), value))
         except Invalid as error:
-            raise Invalid(f'Row {number}. {error}') from None
+            raise Invalid(f'Row {number} (line {number + 1} including the header). {error}') from None
     require(samples, ROWS)
     start, end = min(samples)[0], max(samples)[0]
     try:
@@ -194,13 +199,26 @@ def charges(columns, rows, today, budget):
             key = (day, name, amount)
             require(key not in seen, 'Duplicate charge. Verify identical rows or combine confirmed charges.')
         except Invalid as error:
-            raise Invalid(f'Row {number}. {error}') from None
+            raise Invalid(f'Row {number} (line {number + 1} including the header). {error}') from None
         seen.add(key)
         dates.add(day)
         providers[name] = providers.get(name, 0) + amount
     require(seen, ROWS)
-    return summary('charges', min(dates), max(dates), len(seen), len(dates),
-                   unit, sum(providers.values()), budget, providers)
+    first, last = min(dates), max(dates)
+    result = summary('charges', first, last, len(seen), len(dates),
+                     unit, sum(providers.values()), budget, providers)
+    if (last - first).days + 1 > len(dates):
+        # Only gaps between supplied dates are knowable. Bound the response
+        # without enumerating every day in a potentially very long period.
+        ranges = []
+        count = 0
+        for left, right in pairwise(sorted(dates)):
+            if right - left > forecast.DAY:
+                count += 1
+                if len(ranges) < 3:
+                    ranges.append([(left + forecast.DAY).isoformat(), (right - forecast.DAY).isoformat()])
+        result['gaps'] = dict(count=count, ranges=ranges)
+    return result
 
 
 def analyze(data):
@@ -209,6 +227,14 @@ def analyze(data):
         require(isinstance(data, dict), FORMAT)
         today = utc().date()
         budget = None if data.get('budget', '') == '' else decimal(data['budget'], 'Budget')
+        if data.get('kind') == 'compare':
+            # Stateless arithmetic only. A comparison cannot open or amend evidence.
+            require(data.keys() == {'kind', 'total', 'budget'}, FORMAT)
+            try:
+                total = money(data['total'], aggregate=True)
+            except ValueError:
+                raise Invalid('Check the recorded total and try again.') from None
+            return comparison(total, budget)
         if data.get('kind') == 'manual':
             return manual(data, today, budget)
         require(data.get('kind') == 'csv' and {'kind', 'raw'} <= data.keys()

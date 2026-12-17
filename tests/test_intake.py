@@ -38,6 +38,7 @@ class IntakeTests(unittest.TestCase):
         charges = analyze(upload(HEADER + SECOND + FIRST))
         self.assertEqual(charges, dict(kind='charges', start='2025-02-10', end='2025-02-27',
                                        count=2, days=2, total='840', currency='USD',
+                                       gaps=dict(count=1, ranges=[['2025-02-11', '2025-02-26']]),
                                        providers=[dict(name='One', amount='440'), dict(name='Two', amount='400')],
                                        budget=None, difference=None, unallocated='0'))
         changed = analyze(upload(HEADER + FIRST + SECOND.replace('400', '410')))
@@ -56,6 +57,38 @@ class IntakeTests(unittest.TestCase):
                 for result in (manual, charges):
                     self.assertEqual(result['difference'], delta)
                     self.assertEqual(result['budget'], budget)
+
+    def test_gaps_have_inclusive_endpoints_and_bounded_output(self):
+        dates = ['2024-03-09', '2024-02-28', '2024-03-01', '2024-03-04', '2024-03-06']
+        raw = HEADER + ''.join(f'{d},Oak,0,USD\n' for d in dates)
+        self.assertEqual(analyze(upload(raw))['gaps'], dict(count=4, ranges=[
+            ['2024-02-29', '2024-02-29'], ['2024-03-02', '2024-03-03'],
+            ['2024-03-05', '2024-03-05']]))
+        self.assertNotIn('gaps', analyze(upload(HEADER + FIRST)))
+        self.assertNotIn('gaps', analyze(upload(HEADER + FIRST + SECOND.replace('27', '11'))))
+
+    def test_recompare_without_resending_charges(self):
+        raw = (ROOT / 'web/inbox/charges.csv').read_text(encoding='utf-8')
+        for value in ('250', '247.75', '247.750000000001', '0', ''):
+            v = analyze(upload(raw, budget=value))
+            request = dict(kind='compare', total=v['total'], budget=value)
+            self.assertEqual(analyze(request), dict(budget=v['budget'], difference=v['difference']))
+        self.assertEqual(analyze(request), dict(budget=None, difference=None))
+        for invalid in (dict(raw=raw), dict(total=1), dict(total='1e2'), dict(total=None),
+                        dict(budget='-1'), dict(budget='9' * 16), dict(total='9' * 21)):
+            self.rejected(request | invalid)
+        self.rejected(dict(kind='compare', total='2'))
+        self.rejected(upload('date,credits\n2025-01-02,5', budget='25'))
+
+    def test_large_aggregate_does_not_relax_per_row_limits(self):
+        high = '999999999999999.999999999999'
+        raw = HEADER + FIRST.replace('440', high) + SECOND.replace('400', high)
+        total = analyze(upload(raw))['total']
+        self.assertEqual(total, '1999999999999999.999999999998')
+        self.assertEqual(analyze(dict(kind='compare', total=total, budget=high)),
+                         dict(budget=high, difference=high))
+        self.rejected(upload(HEADER + FIRST.replace('440', total)))
+        self.rejected(dict(MANUAL, total=total))
 
     def test_partial_manual_split_and_equal_contributions(self):
         providers = [dict(name='B', amount='1.75'), dict(name='A', amount='1.75')]

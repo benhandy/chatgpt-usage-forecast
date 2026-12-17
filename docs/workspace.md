@@ -2,12 +2,24 @@
 
 Start with `python3 dashboard.py --demo`. The printed address opens [Home](http://127.0.0.1:8765/home). The name of the flag comes from the local sandbox. You can start with your own de-identified file. Home requests only static assets. An empty [Workspace](http://127.0.0.1:8765/workspace) waits for your input.
 
+## Check the sample bill
+
+1. Save the [synthetic CSV](../web/inbox/charges.csv) and select **Choose a file**. The preview shows $247.75 across September 1–3, 2025. Provider A contributes $152.75 and Provider B contributes $95.
+2. Select **Compare with a budget**, enter `250` for those dates and choose **Compare**. Select **$2.25** or **Check the math** to inspect the addition and subtraction. You can also use Tab and Enter.
+3. Choose **Open analysis** to make the preview active. **Change budget** lets you edit or remove the comparison without choosing the file again. Only the recorded total and the new budget are needed for the calculation. The comparison leaves planner targets, invoices and provider limits untouched.
+
+![The sample bill is $2.25 under budget. Provider A accounts for the larger share.](workspace.png)
+
+**Try a missing day.** In a copy, delete the September 2 charge. Choose **Change source**, select the copy and compare it with the same budget. Only $152.75 is recorded. Check the math to find the missing date. Ask for the day's records before treating the difference as money available to spend. The file alone cannot establish whether there are missing charges on represented days or outside its first and last dates.
+
+A replacement stays separate until you open it. If a check fails, correct the indicated field and retry the same file or return to the previous analysis. In a CSV, data row 1 follows the header on file line 2.
+
 ## Choose the evidence you have
 
 | What you have | What you can learn |
 |---|---|
 | One completed period | Enter inclusive dates, a currency code and actual spend. A budget adds an exact over/under comparison. Optional provider amounts can leave a visible remainder. |
-| [Charge spreadsheet](../web/inbox/charges.csv) | Replace the example rows and choose the saved CSV. Check dates, rows, currency and total. Open the analysis to see which providers account for the most spend. Gaps are unknown. |
+| [Charge spreadsheet](../web/inbox/charges.csv) | Replace the example rows and choose the saved CSV. Check dates, rows, currency and total. The preview includes the provider breakdown and an optional budget comparison. Gaps are unknown. |
 | [Daily credits](../examples/daily-credits.csv) | One total per UTC day with no gaps or duplicate dates. The forecast validator checks coverage. Pricing requires a compatible [plan](../README.md#1-set-the-billing-assumptions). |
 | [Spend JSON](evidence.md) | Check the statement, ownership and supporting records. A missing agreement, stale evidence or disputed amount can limit the analysis. |
 | [Opportunity scenario](opportunities.md) | Reprice supported independent contracts, inspect quality, protect calls and rehearse changes. A [second comparable invoice](follow.md) supports a follow-up comparison. |
