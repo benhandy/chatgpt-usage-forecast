@@ -14,7 +14,8 @@ let mode = null,
 let visible = true,
   frame = 0,
   last = null;
-let contact,
+let pointer,
+  contact,
   dragged = false,
   dismissed = false;
 
@@ -63,7 +64,7 @@ function describe() {
       ? "Arrow keys to move · Esc to hide"
       : mode === "tap"
         ? "Drag to move · Tap again to hide"
-        : touch.matches
+        : touch.matches && mode !== "hover" && mode !== "mouse"
           ? "Tap the glass"
           : "Hover over the glass";
 }
@@ -87,25 +88,37 @@ function locate(event) {
 }
 
 function leave() {
+  pointer = null;
   dismissed = false;
   if (mode === "hover" || mode === "mouse") show(null);
 }
 function move(event) {
-  const [u, v] = locate(event);
   if (contact && event.pointerId === contact.id) {
     if (Math.abs(event.clientX - contact.x) > 6) dragged = true;
-    if (dragged) show("tap", travel(u, v - 37));
+    if (dragged) {
+      const [u, v] = locate(event);
+      show("tap", travel(u, v - 37));
+    }
     return;
   }
   if (event.pointerType === "touch") return;
+  const { clientX, clientY } = event;
+  pointer = { clientX, clientY };
+  track();
+}
+
+// Scrolling or resizing can move the case beneath a stationary pointer.
+function track() {
+  if (!pointer || !visible || document.hidden) return;
+  const [u, v] = locate(pointer);
   const near = inside(u, v, 8);
   control.style.cursor = near ? "pointer" : "default";
   if (!near) {
     leave();
     return;
   }
-  if (dismissed || mode === "keys") return;
-  show(mode === "mouse" ? "mouse" : "hover", travel(u, v));
+  if (dismissed) return;
+  show(mode && mode !== "hover" ? "mouse" : "hover", travel(u, v));
 }
 
 function activate(event) {
@@ -114,7 +127,11 @@ function activate(event) {
   if (dragged && !keyboard) return;
   const useHome = keyboard || event.target === cue;
   const [u, v] = useHome ? home : locate(event);
-  if (!useHome && !inside(u, v, 8)) return;
+  if (!useHome && !inside(u, v, 8)) {
+    show(null);
+    return;
+  }
+  if (keyboard || tapped) pointer = null;
   dismissed = !!mode && mode !== "hover";
   if (dismissed) {
     show(null);
@@ -124,9 +141,12 @@ function activate(event) {
 }
 
 function enterKeys(event) {
-  const delta = { ArrowLeft: [-22, 0], ArrowRight: [22, 0], ArrowUp: [0, -18], ArrowDown: [0, 18] }[event.key];
+  const delta = { ArrowLeft: [-22, 0], ArrowRight: [22, 0], ArrowUp: [0, -18], ArrowDown: [0, 18] }[
+    event.key
+  ];
   if (!delta || event.ctrlKey || event.altKey || event.metaKey) return;
   event.preventDefault();
+  pointer = null;
   const [u, v] = mode ? [goalX, goalY] : home;
   show("keys", travel(u + delta[0], v + delta[1]));
 }
@@ -135,6 +155,7 @@ function suspend() {
   stop();
   if (!visible || document.hidden) {
     contact = null;
+    pointer = null;
     opacity = 0;
     mode = null;
     paint();
@@ -144,6 +165,8 @@ function suspend() {
 
 function enable() {
   if (!window.IntersectionObserver || !window.PointerEvent) return;
+  window.addEventListener("scroll", track, { passive: true });
+  window.addEventListener("resize", track);
   control.addEventListener("pointermove", move);
   control.addEventListener("pointerleave", (event) => {
     if (event.pointerType !== "touch") leave();
@@ -151,6 +174,7 @@ function enable() {
   control.addEventListener("pointerdown", (event) => {
     dragged = false;
     if (!event.isPrimary || event.pointerType === "mouse" || !inside(...locate(event), 8)) return;
+    pointer = null;
     contact = { id: event.pointerId, x: event.clientX };
     control.setPointerCapture(event.pointerId);
   });
@@ -163,7 +187,10 @@ function enable() {
   });
   control.addEventListener("click", activate);
   control.addEventListener("keydown", enterKeys);
-  control.addEventListener("blur", () => show(null));
+  control.addEventListener("blur", () => {
+    pointer = null;
+    show(null);
+  });
   document.addEventListener("pointerdown", (event) => {
     if (!control.contains(event.target)) show(null);
   });

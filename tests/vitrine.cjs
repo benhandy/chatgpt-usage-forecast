@@ -116,6 +116,13 @@ async function crossPosts(page, browser) {
   await move(590);
   await move(401);
   assert.equal(await emblem.evaluate((el) => el.style.opacity), "1");
+  await page.mouse.wheel(0, 235);
+  await page.waitForFunction(
+    () => scrollY > 180 && document.querySelector("#explore").getAttribute("aria-pressed") === "false",
+    null,
+    { timeout: 3000 },
+  );
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.setViewportSize(phone);
   assert((await emblem.boundingBox()).width < front.width);
   console.log("PASS · actual pixels on both sides of each occluding post, side scale, Escape and resize");
@@ -147,6 +154,9 @@ async function touch(browser) {
   await p.touchscreen.tap(x, y);
   const start = await p.locator(mark).boundingBox();
   assert(start.y + start.height < y, "Finger covers the mark");
+  await p.touchscreen.tap(x, art.y + 18);
+  assert.equal(await p.getAttribute(reveal, "aria-pressed"), "false");
+  await p.touchscreen.tap(x, y);
   await drag(117, 0);
   assert((await p.locator(mark).boundingBox()).x > start.x + 60);
   assert.equal(await p.getAttribute(reveal, "aria-pressed"), "true");
