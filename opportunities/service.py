@@ -107,7 +107,7 @@ def dispatch(path,request,v):
     op=request['op']
     if not v['simulated']:
         check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
-    if op in ('plan','follow') or (isinstance(op,str) and op.startswith('bundle-')):
+    if op in ('plan','follow','choice','overview') or (isinstance(op,str) and op.startswith('bundle-')):
         from .decision import decision
         return decision(path,v,request)
     if 'snapshot' in request:

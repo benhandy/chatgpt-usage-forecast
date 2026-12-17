@@ -17,6 +17,20 @@ def decision(path, view, request):
     check(strategy in result['plans'])
     plan = result['plans'][strategy]
     fields = {k:v for k,v in request.items() if k not in ('snapshot','constraints','strategy')}
+    if op == 'overview':
+        from shadow.portfolio import handle
+        check(set(fields) == {'op'})
+        if plan is None and result['plans']['fewest'] is not None:
+            strategy,plan = 'fewest',result['plans']['fewest']
+        state = handle(path,view,constraints,strategy,plan,{'op':'state'},pricing=VERSION)
+        return dict(result, initial=state)
+    if op == 'choice':
+        from evidence.selected import investigate
+        check(fields.keys() == ({'op','id','operation'} if fields.get('operation')=='show'
+                                else {'op','id','operation','version'}))
+        row = next((r for r in view['rows'] if r['id'] == fields['id']), None)
+        check(row is not None)
+        return investigate(path,view,row,plan,fields['operation'],fields.get('version'))
     if op == 'follow':
         check(fields.keys() == ({'op','scenario','raw'} if fields.get('scenario')=='upload'
                                  else {'op','scenario'}))

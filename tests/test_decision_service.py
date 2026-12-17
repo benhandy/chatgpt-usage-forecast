@@ -41,3 +41,11 @@ class Integration(unittest.TestCase):
         rule = query(self.db,dict(op='state',id='extract'))['receipt']
         self.assertEqual(rule['spec']['action'],'clean')
         self.assertEqual(rule['replay']['net'],160000000)
+
+    def test_review_and_overview_use_duplicate_only(self):
+        proposal = dict(self.request,strategy='fewest')
+        initial = query(self.db,dict(proposal, op='overview'))
+        self.assertEqual(initial['initial']['status'],'none')
+        response = query(self.db,dict(proposal,op='choice',operation='show',id='extract'))
+        self.assertEqual(response['metrics']['planned'],560000000)
+        self.assertEqual(response['action'],'clean')
