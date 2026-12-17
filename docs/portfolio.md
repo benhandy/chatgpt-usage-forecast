@@ -30,14 +30,14 @@ Only independent changes with positive net benefit that pass the [evidence check
 
 1. **Fewest changes** (`fewest`, the default) ranks plans that meet the target by number of records changed, then lower setup, then higher net reduction. The next distinct rank on that scale is `alternative`, when available.
 2. **Largest reduction** (`largest`) maximizes net reduction, then minimizes changed records and setup. Even when no plan fits, this gives the closest achievable result.
-3. **Smallest tested shortfall** (`downside`) minimizes the worst amount over target across the baseline and four [tests](opportunities.md#reproduce-the-calculation). Each test applies the same change in assumptions across all selected records. Ties prefer fewer changes, lower setup, then higher baseline net reduction. The double setup test shows the risk if prices rise. It grants no permission to exceed the setup limit.
+3. **Smallest worst-case gap** (`downside`) minimizes the worst amount over target across the baseline and four [tests](opportunities.md#reproduce-the-calculation). Each test applies the same change in assumptions across all selected records. Ties prefer fewer changes, lower setup, then higher baseline net reduction. The double setup test shows the risk if prices rise. It grants no permission to exceed the setup limit.
 4. **Lowest setup for a larger reduction** (`step`) considers plans that meet the target and strictly improve on the net reduction from `fewest`. It chooses the lowest setup, then the highest net reduction, then the fewest changed records. Setup can even fall if changing more workflows is cheaper. This option is absent if no plan fits, none improves on `fewest`, or the winner is already `largest`. Other objectives can still select the same actions. Each approval keeps its original objective.
 
 ### What would another $20 buy at Harbor?
 
 Five of Harbor's 16 combinations meet the $7,300 target under the original assumptions. These four distinct selections illustrate the trade-offs.
 
-| Selection | Changed workflows | Setup | Reduction after setup | Modeled bill | Remaining budget | Over budget at 75% adoption |
+| Selection | Changed workflows | Setup | Reduction after setup | Modeled bill | Remaining budget | Over budget at 75% of planned rollout |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Fewest changes | 2 | $120 | $652 | $7,288 | $12 | $181 |
 | Lowest setup for a larger reduction | 3 | $140 | $776 | $7,164 | $136 | $93 |
