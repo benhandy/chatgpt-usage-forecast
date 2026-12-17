@@ -81,3 +81,15 @@ class EndpointTests(unittest.TestCase):
             self.assertEqual(self.request('/stress',body={'op':'begin'})[0],200)
             self.server.args.demo = False
             self.assertEqual(self.request('/stress',body={'op':'begin'})[0],404)
+
+    def test_inbox_is_local_and_explicit(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            self.server.db_path = Path(tmp)/'forecast/demo.sqlite3'
+            query = {'op':'list'}
+            self.assertEqual(self.request('/opportunities',origin='https://example.org',body=query)[0],403)
+            self.assertEqual(self.request('/opportunities',body=query)[0],200)
+            self.assertEqual(self.request('/opportunities',body=dict(op='preview',id='shared'))[0],400)
+            self.server.args.demo = False
+            self.assertEqual(self.request('/opportunities',body=query)[0],404)

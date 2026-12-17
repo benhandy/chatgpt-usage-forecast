@@ -126,3 +126,17 @@ def source(file):
     if isinstance(data,dict) and data.get('schema')=='spend-1':
         return dict(evidence=data,terms={},budget=None)
     return data
+
+
+def query(path, request, file=None):
+    if request.get('op')=='study':
+        from risk import load_summary
+        return load_summary()
+    if request.get('op')=='risk':
+        from risk.report import SEEDS, case
+        from lab.protocol import HELD_OUT
+        seed,company,month=(request[k] for k in ('seed','company','month'))
+        check(all(type(n) is int for n in (seed,company,month)))
+        check(seed in (*SEEDS,*HELD_OUT) and 0<=company<6 and 1<=month<=12)
+        return case(seed,company,month)
+    return handle(path,request,source(file),file is None)
