@@ -7,6 +7,7 @@ import sys
 import sqlite3
 import time
 
+from lab.service import query as stress_query
 from decisions.service import handle as replay
 from ledger import read_ledger
 from intelligence import directory, publish as report, transition, weekly_report
@@ -170,6 +171,13 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("Invalid request.")
+            if self.path == "/stress":
+                if not server.args.demo or not server.db_path:
+                    return self.reply({}, 404)
+                try:
+                    return self.reply(stress_query(server.db_path.parent.parent / 'stress', data))
+                except (KeyError, TypeError, AttributeError, IndexError, ArithmeticError):
+                    return self.reply({"error": "Invalid experiment input."}, 400)
             if self.path == "/replay":
                 if not server.args.demo or not server.db_path:
                     return self.reply({}, 404)

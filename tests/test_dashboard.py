@@ -62,3 +62,13 @@ class EndpointTests(unittest.TestCase):
             self.assertEqual(json.loads(body)['metrics']['spend'], 960000)
             self.server.args.demo = False
             self.assertEqual(self.request('/replay')[0], 404)
+
+    def test_lab_policy(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            self.server.db_path = Path(tmp)/'forecast/demo.sqlite3'
+            self.assertEqual(self.request('/stress',origin='https://example.org')[0],403)
+            self.assertEqual(self.request('/stress',body={'op':'begin'})[0],200)
+            self.server.args.demo = False
+            self.assertEqual(self.request('/stress',body={'op':'begin'})[0],404)
