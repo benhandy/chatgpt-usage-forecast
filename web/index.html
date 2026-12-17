@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/mark.svg" type="image/svg+xml" />
-    <title>yawn.spend · AI Spend Intelligence</title>
+    <title>yawn.spend · Credit forecast</title>
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/app.js"></script>
     <script defer src="/review.js"></script>
@@ -34,12 +34,15 @@
       <div id="workspace" hidden>
         <section class="title">
           <div>
-            <div id="meta"></div>
+            <div class="context">
+              <a href="/inbox" id="inbox" hidden>Workflow inbox ↗</a>
+              <span id="meta"></span>
+            </div>
             <h1 id="heading">Credit forecast</h1>
             <div id="banner" aria-live="polite"></div>
           </div>
           <div class="actions">
-            <a class="button" href="/inbox" id="inbox" hidden>Opportunities ↗</a><a class="button" href="/lab" id="lab" hidden>Stress lab ↗</a><a class="button" href="/june" id="june" hidden>June spending demo ↗</a><button id="save" data-icon="save">Save plan</button
+            <button id="save" data-icon="save">Save plan</button
             ><button id="brief" class="primary" data-icon="file">Weekly brief</button>
           </div>
         </section>
@@ -147,6 +150,11 @@
           <div id="review" aria-live="polite"></div>
         </div>
         <div id="backtest" hidden></div>
+        <aside id="examples" aria-label="Separate demos" hidden>
+          <b>Other demos</b>
+          <a href="/june" id="june">June planner ↗</a>
+          <a href="/lab" id="lab">Stress lab ↗</a>
+        </aside>
         <footer><b>yawn.</b><span id="foot"></span></footer>
       </div>
     </main>

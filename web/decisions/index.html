@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>yawn.spend · Spending decisions</title>
+    <title>yawn.spend · June planner</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/decisions/main.css" />
     <script type="module" src="/decisions/app.js"></script>
@@ -19,12 +19,18 @@
         ><a href="#owners">Owners</a><a href="#plans">Plans</a
         ><a href="#invoices">Invoices</a>
       </nav>
-      <div class="inline"><a href="/inbox" class="back">Spend overview ↗</a><a href="/lab" class="back">Stress lab ↗</a><a href="/" class="back">April credits ↗</a></div>
+      <a href="/inbox" class="back">Workflow inbox ↗</a>
     </header>
     <div id="toolbar"></div>
     <div role="alert" id="error" hidden></div>
     <main id="main" tabindex="-1"></main>
-    <footer><strong>yawn.</strong><span id="stamp"></span></footer>
+    <footer>
+      <strong>yawn.</strong><span id="stamp"></span>
+      <div class="inline">
+        <a href="/" class="back">April credit forecast ↗</a>
+        <a href="/lab" class="back">Stress lab ↗</a>
+      </div>
+    </footer>
     <dialog aria-labelledby="title">
       <div class="row">
         <h2 id="title"></h2>

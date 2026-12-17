@@ -72,7 +72,7 @@ function draw() {
   $("stamp").textContent = stamp(data);
   const cases = [...d.cases, ...(d.case === "Imported" ? ["Imported"] : [])];
   $("toolbar").innerHTML =
-    `<div class="row"><span class="mono">Northstar / Simulated · Jun ${m.through}, 2025 UTC · ${m.coverage.join("/")} rows</span>
+    `<div class="row"><span class="mono">Northstar · ${d.case === "Imported" ? "Imported simulation" : "Simulation"} · USD / Through Jun ${m.through}, 2025 UTC · ${m.coverage.join("/")} rows</span>
  <div class="inline"><select aria-label="Demo case" id="case">${options(cases, d.case)}</select>
  <select aria-label="Replay stage" id="stage" ${d.case === "Imported" ? "disabled" : ""}>${options(phases, phases[d.stage])}</select>
  ${button("more", "Demo settings", "link")}</div></div>
@@ -93,7 +93,7 @@ function draw() {
   $("more").onclick = () => {
     modal(
       "Demo settings",
-      `<p>${stamp(d)} · Run ${d.run}</p><p>Advancing reveals fixed observations. Earlier stages are read-only after advancing. Restart archives this run locally and opens a clean copy.</p><hr><div class="inline">${button("restart", "Restart replay")}${button("import", "Import scenario")}</div>`,
+      `<p>${stamp(d)} · Run ${d.run}</p><p>This June replay uses its own spending records, separate from April credits and the workflow inbox. The screen shows dollars. JSON amounts are in cents.</p><p>Advancing reveals fixed observations. Earlier stages are read-only after advancing. Restart archives this run locally and opens a clean copy.</p><hr><div class="inline">${button("restart", "Restart replay")}${button("import", "Import scenario")}</div>`,
     );
     $("restart").onclick = () => write({ op: "restart" }, "overview");
     $("import").onclick = () => imports(api);

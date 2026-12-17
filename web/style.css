@@ -206,11 +206,22 @@ a:hover,
   margin: 40px 0 32px;
   align-items: center;
 }
+.context {
+  display: flex;
+  gap: 6px 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--secondary);
+}
+.context:has(:not([hidden])) {
+  margin-bottom: 13px;
+}
+#inbox {
+  padding-block: 3px;
+}
 #meta {
   font: 12px/1.6 var(--mono);
   letter-spacing: 0;
-  color: var(--secondary);
-  margin-bottom: 13px;
   white-space: pre-wrap;
 }
 h1 {
@@ -225,6 +236,20 @@ h1 {
   font-size: 15px;
   color: #424242;
   max-width: 850px;
+}
+#examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin-top: 28px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+#examples a {
+  padding-block: 9px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .title .actions {
   flex: none;
