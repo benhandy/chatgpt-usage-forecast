@@ -14,7 +14,7 @@ class Review(unittest.TestCase):
                          fingerprint='first', workspace='w', source='api',
                          recorded='2025-07-01T00:00:00Z', totals=dict(statement_delta='0'))
         self.row = dict(start='2025-06-01', end='2025-07-01',
-                        scope='triage', actor='p-12', owner='Ops',
+                        scope='triage', id='first', actor='p-12', owner='Ops',
                         requests=10000, retries=500, amount=1_200_000_000,
                         outcomes=10000, reasons=[],
                         pick=dict(after=608_000_000, fee=100_000_000, action='route'),
@@ -64,3 +64,16 @@ class Review(unittest.TestCase):
         self.row.update(reasons=['Critical failure'], owner=None)
         self.assertEqual(self.run_step()['owner'], 'Unassigned')
         self.assertEqual(self.run_step()['status'], 'open')
+
+    def test_same_account_and_workflow_with_distinct_rows(self):
+        started = self.run_step('start', self.run_step())
+        self.run_step('resolve', started)
+        self.row['id'] = 'second'
+        self.assertEqual(self.run_step()['status'], 'open')
+        self.run_step('start', self.run_step())
+        self.row['id'] = 'first'
+        self.assertEqual(self.run_step()['status'], 'resolved')
+
+    def test_unrepresentable_bridge(self):
+        self.row['bridge'] = dict(reference=2**53-1, volume=1)
+        self.assertIsNone(self.run_step()['metrics']['volumeAdjusted'])
