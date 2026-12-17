@@ -596,3 +596,33 @@ td strong {
     gap: 4px;
   }
 }
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+  gap: 6px;
+  margin: 20px 0 8px;
+}
+.calendar button {
+  padding: 11px 5px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  border-color: #bdbcb6;
+}
+.calendar button[aria-pressed="true"] {
+  background: #161616;
+  color: white;
+}
+.calendar span {
+  display: block;
+  font: 12px var(--mono);
+}
+.calendar b {
+  display: block;
+  margin-top: 4px;
+  font-weight: 610;
+}
+@media (max-width: 540px) {
+  .calendar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

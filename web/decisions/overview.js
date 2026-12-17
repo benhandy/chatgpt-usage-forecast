@@ -73,6 +73,7 @@ export function overview(d, api) {
       `<div class="row"><span>${money(f.base.pace)}/day · ${c.demand}% of recent demand</span><b>${f.crossing ? "Over on Jun " + f.crossing : "Within budget"}</b></div><p>Last 7 complete days · ${money(f.safe)}/day affordable through June 30</p>`;
     $("when").textContent = "June " + c.start;
     $("start").setAttribute("aria-valuetext", "June " + c.start);
+    const focusKey = document.activeElement.dataset.key;
     $("controls").innerHTML =
       ["skip", "Swift"]
         .map((k) => {
@@ -83,22 +84,40 @@ export function overview(d, api) {
         })
         .join("") +
       `<small>${p.overlap ? money(p.overlap) + "/day overlap removed · " + p.routed.toLocaleString("en") + " calls rerouted" : "Only eligible calls count. Review exclusions below."}</small>`;
+    if (focusKey)
+      document
+        .querySelector('[data-key="' + focusKey + '"]')
+        ?.focus({ preventScroll: true });
     $("result").innerHTML =
       `<strong>${money(f.normal - p.cost)} avoided</strong><p>${gap(p)} · Wait one day ${money(p.delay, true)}</p>${f.changed ? "<p>Prior choice unavailable. Showing best fit.</p>" : ""}`;
     $("mobile").textContent =
       money(p.cost) + " · " + gap(p) + " · Delay " + money(p.delay, true);
     $("pin").textContent = pin ? "Compare" : "Pin A";
     $("save").disabled = blocked(d);
+    const dayFocus = document.activeElement.dataset.day;
+    const expanded = $("below").querySelector("details")?.open;
     $("below").innerHTML =
       `<div class="row"><h2>Why this plan?</h2>${button("breakdown", "Compare all options →", "link")}</div>
  <p>${names(p)} · ${money(p.pace)}/day from June ${c.start}. ${p.latest ? "Latest feasible start is June " + p.latest + "." : "No start fits the current constraints."} ${p.overlap ? "Remove duplicate calls before routing the rest." : ""}</p>
- <details><summary>See the calculation</summary><p>${money(m.spend)} spent + ${c.start - m.through - 1} days × ${money(f.base.pace)} + ${31 - c.start} days × ${money(p.pace)} + ${money(p.fee)} setup = ${money(p.cost)}. Daily totals round once to cents, ties to even. Safe pace rounds down. Demand and rollout are assumptions.</p></details>`;
+ <div class="calendar">${f.calendar.map((point) => `<button data-day="${point.day}" aria-pressed="${point.day === c.start}" title="June ${point.day} · ${money(point.cost)} projected"><span>Jun ${point.day}</span><b>${point.gap ? money(point.gap) : "Fits"}</b></button>`).join("")}</div>
+ <small>Budget gap by start date · Select a day to keep these actions and move the start.</small>
+ <details ${expanded ? "open" : ""}><summary>See the calculation</summary><p>${money(m.spend)} spent + ${c.start - m.through - 1} days × ${money(f.base.pace)} + ${31 - c.start} days × ${money(p.pace)} + ${money(p.fee)} setup = ${money(p.cost)}. Daily totals round once to cents, ties to even. Safe pace rounds down. Demand and rollout are assumptions.</p></details>`;
     $("breakdown").onclick = $("find").onclick;
+    document.querySelectorAll("[data-day]").forEach((el) => {
+      el.onclick = () => {
+        $("start").value = el.dataset.day;
+        manual = p.actions;
+        schedule();
+      };
+      if (el.dataset.day === dayFocus) el.focus({ preventScroll: true });
+    });
     chart(d);
   }
   const inputs = ["goal", "demand", "rollout", "start", "protect"];
   let manual = cfg.actions;
+  const editor = $("editor").firstElementChild;
   async function update() {
+    if (!editor.isConnected) return;
     const values = Object.fromEntries(
       inputs.map((k) => [k, k === "protect" ? $(k).value : +$(k).value]),
     );
@@ -107,7 +126,7 @@ export function overview(d, api) {
     const id = ++serial;
     try {
       const data = await api.send({ op: "model", options: values });
-      if (id !== serial || !$("start") || api.current() !== d) return;
+      if (id !== serial || !editor.isConnected || api.current() !== d) return;
       d.model = data.model;
       manual = d.model.changed ? null : manual;
       $("actions").inert = false;
@@ -124,6 +143,7 @@ export function overview(d, api) {
     $("below").inert = true;
     const bad = inputs.find((k) => !$(k).checkValidity());
     if (bad) {
+      $("mobile").textContent = "Check " + bad;
       $("result").textContent =
         "Check " + bad + ". Showing last valid forecast.";
       return;
