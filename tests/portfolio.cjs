@@ -207,6 +207,12 @@ const { execFileSync } = require("node:child_process");
     const csv = await download("csv");
     assert.match(csv, /Invoice extraction[^\n]+?"clean"/);
     assert.ok(!csv.includes("p-72"));
+    assert(
+      csv.includes(
+        '"demo","simulation","fictional","comparable","comparable","unverified"',
+      ),
+    );
+    assert(csv.includes('"outside selection","comparable","unverified"'));
     await p.pdf({
       path: out + "/finance.pdf",
       format: "Letter",
@@ -246,6 +252,13 @@ for word in ('$1,920','$1,268','$652','$7,288','Remove duplicates','realized'):
       if (["disputed", "owner", "stale"].includes(scenario))
         assert.equal(check.variance, null);
       if (scenario === "demand") await shot("demand");
+      if (scenario === "disputed") {
+        await click("brief");
+        const disputed = await download("csv");
+        assert(disputed.includes('"withheld","withheld","unverified"'));
+        assert(!disputed.includes('"comparable","unverified"'));
+        await click("close");
+      }
     }
     await p.locator("#billResult summary").first().click();
     await click("billReset");

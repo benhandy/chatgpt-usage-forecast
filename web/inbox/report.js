@@ -197,6 +197,12 @@ export function finance(c) {
         "evidence",
         "planning_budget_micros",
         "original_budget_micros",
+        "source_mode",
+        "plan_basis",
+        "invoice_mode",
+        "workflow_comparison",
+        "selected_total_comparison",
+        "savings_status",
       ],
       ...v.rows.map((r) => {
         const a = chosen.get(r.id),
@@ -227,6 +233,18 @@ export function finance(c) {
           b?.reasons.join(" · ") || r.reasons.join(" · "),
           s.budget,
           v.budget,
+          v.simulated ? "demo" : "local import",
+          p ? "simulation" : "unavailable",
+          f ? (f.simulated ? "fictional" : "local import") : "none",
+          !f
+            ? "no invoice"
+            : !b
+              ? "outside selection"
+              : b.variance == null
+                ? "withheld"
+                : "comparable",
+          !f ? "no invoice" : f.variance == null ? "withheld" : "comparable",
+          "unverified",
         ];
       }),
     ];
