@@ -255,7 +255,7 @@ for word in ('$1,920','$1,268','$652','$7,288','Remove duplicates','realized'):
     await p.selectOption("#team", "Research");
     await p.fill("#search", "research");
     await p.click('[data-clear="search"]');
-    await p.click("[data-open]");
+    await p.click("[data-drill]");
     await p.click('dialog a[href*="row="]');
     await p.waitForSelector("#detail h2");
     await p.goBack();
@@ -275,7 +275,7 @@ for word in ('$1,920','$1,268','$652','$7,288','Remove duplicates','realized'):
     await click("actors");
     await see("Hide pseudonyms");
     await p.fill("#search", "Invoice extraction");
-    await p.click("[data-open]");
+    await p.click("[data-drill]");
     await p.click('dialog a[href*="row="]');
     await p.waitForSelector('[data-row="extract"][aria-pressed="true"]');
     assert.ok(!p.url().includes("extract") && !p.url().includes("--1"));

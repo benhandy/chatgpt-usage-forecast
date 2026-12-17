@@ -299,11 +299,11 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await p.selectOption("#group", { label: "Team" });
     await p.selectOption("#ranking", { label: "Native usage" });
     assert.equal(await p.locator("#results tbody tr").count(), 2);
-    await click("104 records");
+    await p.getByRole("button", { name: /104 records/ }).click();
     await click("Next");
     await click("Previous");
     await p.keyboard.press("Escape");
-    await click("View evidence");
+    await p.getByRole("button", { name: /View evidence/ }).click();
     await nav("Inspect decision →");
     await p.waitForSelector('[data-row="Atlas"][aria-pressed="true"]');
     assert.ok(!p.url().includes("Atlas"));

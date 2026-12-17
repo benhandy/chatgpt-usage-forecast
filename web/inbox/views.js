@@ -114,21 +114,17 @@ export function usage(v, root, memory = {}) {
     const page = grouped.slice(offset, offset + 25);
     $("results").innerHTML = page.length
       ? tab(
-          ["Rank", "Unit", esc($("group").value), "Usage", "Spend", "Evidence"],
+          ["Rank", esc($("group").value), "Spend", "Usage", "Unit"],
           page.map((g, i) => [
             native && g.unit === "Unknown" ? "—" : g.rank,
-            esc(g.unit),
-            `<button class="link" data-open="${i}">${esc(g.name)}</button>`,
-            ["Mixed", "Unknown"].includes(g.unit) ? "—" : n(g.units),
+            `<button class="link" data-drill="${i}">${esc(g.name)} <small>${g.rows.length === 1 ? "View evidence" : g.rows.length + " records"} ↗</small></button>`,
             m(g.amount),
-            `<button data-drill="${i}">${g.rows.length === 1 ? "View evidence" : g.rows.length + " records"}</button>`,
+            ["Mixed", "Unknown"].includes(g.unit) ? "—" : n(g.units),
+            esc(g.unit),
           ]),
         ) +
         `<div class="inline">${offset ? '<button id="prev">Previous</button>' : ""}${offset + 25 < grouped.length ? '<button id="next">Next</button>' : ""}</div>`
       : "<p>No complete records match these filters.</p>";
-    for (const btn of root.querySelectorAll("[data-open]"))
-      btn.onclick = () =>
-        root.querySelector('[data-drill="' + btn.dataset.open + '"]').click();
     if ($("next"))
       $("next").onclick = () => {
         offset += 25;
@@ -215,14 +211,12 @@ export function usage(v, root, memory = {}) {
   if (memory.position) {
     const { idx, scroll } = memory.position;
     memory.position = null;
-    requestAnimationFrame(() => {
-      if (root.isConnected) {
-        root
-          .querySelector(`[data-drill="${idx}"]`)
-          ?.focus({ preventScroll: true });
-        window.scrollTo(0, scroll);
-      }
-    });
+    if (root.isConnected) {
+      root
+        .querySelector(`[data-drill="${idx}"]`)
+        ?.focus({ preventScroll: true });
+      window.scrollTo(0, scroll);
+    }
   }
 }
 export async function owners(v, root, r, c) {
