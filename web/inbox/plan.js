@@ -149,16 +149,18 @@ function edit(c, refresh) {
 function preview(c, q, commit) {
   const { index, m, plan: p, strategy } = c;
   modal(
-    "Preview impact",
+    "Review the planned changes",
     `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
+ <p>This review uses the plan as proposed${rollout(c) ? ", even when you inspect the 75% estimate" : ""}. Estimated bill <strong>${m(p.bill)}</strong>.</p>
  <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}.</p>
  <p>All ${n(p.protected)} protected calls bypass changes. Approving saves a simulation here. No provider settings, real requests or charges will change.</p>
  ${p.items
    .map((a) => {
      const r = index.get(a.id);
      return `<h3>${label(r)} · ${esc(r.owner)}</h3>
- <p>${action[a.action]} · ${m(a.before)} → ${m(a.after)} service + ${m(a.fee)} setup.</p>
+ <p>${n(r.protected)} protected calls stay unchanged. ${action[a.action]} · ${m(a.before)} → ${m(a.after)} service + ${m(a.fee)} setup.</p>
  <p>${n(a.skipped)} duplicates skipped · ${n(a.routed)} routed ${a.routed ? "to " + esc(r.candidate) : ""} · ${n(a.fallbacks)} fallbacks. ${n(r.outcomes)} distinct successes assumed unchanged.</p>
+ ${a.skipped ? "<p>Check the business IDs before removing duplicates. A repeated request can represent a separate job.</p>" : ""}
  ${a.routed ? quality(r) : ""}`;
    })
    .join("")}
@@ -186,7 +188,7 @@ function state(c, el, s, refresh) {
   el.innerHTML = `${
     receipt
       ? `<p><strong>Simulation ${s.status === "active" ? "approved" : esc(s.status)}</strong> · v${receipt.version} · ${esc(receipt.spec.strategy === "fewest" && receipt.spec.plan.headroom < 0 ? "Closest achievable" : names[receipt.spec.strategy])}</p>
- <small>${n(receipt.rules.length)} simulated rules · expires ${date(receipt.ruleUntil)}. This is a local replay. No live traffic changed. No savings have been verified.</small>`
+ <small>${n(receipt.rules.length)} simulated rules · expires ${date(receipt.ruleUntil)}. Saved on this machine. No live traffic changed. No savings have been verified.</small>`
       : ""
   }
  ${s.status === "changed" ? "<p>A member rule changed. Review individual rules before trying another plan.</p>" : ""}
