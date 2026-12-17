@@ -55,11 +55,15 @@ function reading(v) {
   const caution = partial
     ? `<p class="missing"><b>Only ${v.days} of ${days} days show charges.</b> The rest are unknown. Check for missing records.</p>`
     : "";
+  const missing = v.gaps?.ranges.map(([start, end]) =>
+    dates.formatRange(new Date(start), new Date(end)));
+  const more = missing && v.gaps.count - missing.length;
+  const ranges = missing ? `<p><b>Dates to check</b> · ${missing.join(" · ")}${more ? " · " + more + (more === 1 ? " more gap" : " more gaps") : ""}</p>` : "";
   const parts = (v.providers || []).map(p => amount(p.amount));
   if (first && v.unallocated !== "0") parts.push(amount(v.unallocated));
   const sum = parts.length < 2 ? "" : parts.length <= 5
     ? `<p class="equation">${parts.join(" + ")} = <b>${total}</b></p>`
-    : "<p>The recorded total includes every listed contribution. Expand the provider list to see them all.</p>";
+    : "<p>The total includes all listed providers and any unallocated spend.</p>";
   const facts = rows({
     "Dates (inclusive)": v.start === v.end ? v.start : v.start + " to " + v.end,
     ...(v.kind === "manual" ? {} : { "Rows checked": v.count.toLocaleString("en-US") }),
@@ -81,7 +85,7 @@ function reading(v) {
     dates: dates.formatRange(new Date(v.start), new Date(v.end)),
     caution,
     lead: detail ? `<p>${detail.trim()}</p>` : "",
-    proof: `<section id="proof" aria-label="Calculation" hidden>${sum}${equation}${facts}<p>${note}</p></section>`,
+    proof: `<section id="proof" aria-label="Calculation" hidden>${sum}${equation}${ranges}${facts}<p>${note}</p></section>`,
   };
 }
 
@@ -428,7 +432,7 @@ export function createDesk({ init, hasBill, restore, release }) {
       ${view.title}<span class="explain">Check the math</span></button>`;
     const foot = opened ? `${actions(button("change", "Change source") + button("clear", "Clear session"))}
       <div>${sample()}</div>` : actions(back());
-    const sourceNote = opened ? "This session ends on reload or after an hour." : "Checked on this computer. Open to use these figures in this tab.";
+    const sourceNote = opened ? "This session ends on reload or after an hour." : "Checked locally. Open to use these figures in this tab.";
     page(title, breakdown(v) + comparison + replace + (controls ? actions(controls) : ""),
       (opened ? "Analysis" : "Preview") + " · " + source[v.kind] + " · " + view.dates, true, {
         lead: view.caution + view.lead + view.proof,

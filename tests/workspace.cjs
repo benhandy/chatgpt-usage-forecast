@@ -97,6 +97,8 @@ const tied = sparse.replace("440", "400");
     assert.doesNotMatch(await p.innerText("h1"), /under|less|surplus|saved/i);
     await press("openAnalysis");
     assert.match(await text(), /2 of 6/);
+    await p.click("#showMath");
+    assert.match(await p.innerText("#proof"), /Dates to check.*Apr 6.*9, 2025/);
     await replace(tied);
     assert.match(await text(), /tie|each|equal/i);
     await press("resume");

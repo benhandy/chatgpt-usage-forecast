@@ -38,6 +38,7 @@ class IntakeTests(unittest.TestCase):
         charges = analyze(upload(HEADER + SECOND + FIRST))
         self.assertEqual(charges, dict(kind='charges', start='2025-02-10', end='2025-02-27',
                                        count=2, days=2, total='840', currency='USD',
+                                       gaps=dict(count=1, ranges=[['2025-02-11', '2025-02-26']]),
                                        providers=[dict(name='One', amount='440'), dict(name='Two', amount='400')],
                                        budget=None, difference=None, unallocated='0'))
         changed = analyze(upload(HEADER + FIRST + SECOND.replace('400', '410')))
@@ -56,6 +57,15 @@ class IntakeTests(unittest.TestCase):
                 for result in (manual, charges):
                     self.assertEqual(result['difference'], delta)
                     self.assertEqual(result['budget'], budget)
+
+    def test_gaps_have_inclusive_endpoints_and_bounded_output(self):
+        dates = ['2024-03-09', '2024-02-28', '2024-03-01', '2024-03-04', '2024-03-06']
+        raw = HEADER + ''.join(f'{d},Oak,0,USD\n' for d in dates)
+        self.assertEqual(analyze(upload(raw))['gaps'], dict(count=4, ranges=[
+            ['2024-02-29', '2024-02-29'], ['2024-03-02', '2024-03-03'],
+            ['2024-03-05', '2024-03-05']]))
+        self.assertNotIn('gaps', analyze(upload(HEADER + FIRST)))
+        self.assertNotIn('gaps', analyze(upload(HEADER + FIRST + SECOND.replace('27', '11'))))
 
     def test_recompare_without_resending_charges(self):
         raw = (ROOT / 'web/inbox/charges.csv').read_text(encoding='utf-8')

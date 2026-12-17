@@ -1,6 +1,7 @@
 """Stateless, closed-period Workspace summaries. No contracts or prices inferred."""
 import csv
 from io import StringIO
+from itertools import pairwise
 import re
 
 import forecast
@@ -203,8 +204,21 @@ def charges(columns, rows, today, budget):
         dates.add(day)
         providers[name] = providers.get(name, 0) + amount
     require(seen, ROWS)
-    return summary('charges', min(dates), max(dates), len(seen), len(dates),
-                   unit, sum(providers.values()), budget, providers)
+    first, last = min(dates), max(dates)
+    result = summary('charges', first, last, len(seen), len(dates),
+                     unit, sum(providers.values()), budget, providers)
+    if (last - first).days + 1 > len(dates):
+        # Only gaps between supplied dates are knowable. Bound the response
+        # without enumerating every day in a potentially very long period.
+        ranges = []
+        count = 0
+        for left, right in pairwise(sorted(dates)):
+            if right - left > forecast.DAY:
+                count += 1
+                if len(ranges) < 3:
+                    ranges.append([(left + forecast.DAY).isoformat(), (right - forecast.DAY).isoformat()])
+        result['gaps'] = dict(count=count, ranges=ranges)
+    return result
 
 
 def analyze(data):
