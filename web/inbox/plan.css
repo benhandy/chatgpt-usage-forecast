@@ -423,7 +423,10 @@ dialog:has(.alternatives) {
   header .brand { font-size: 17px }
   header .brand img { width: 21px }
   header button { font-size: 12px; padding: 6px }
-  .takeAction { gap: 6px 12px; font-size: 13px }
+  .mast .kicker { letter-spacing: .015em; word-spacing: -1px }
+  .recorded { margin-top: 12px; padding-block: 8px }
+  .proposalLine { padding-block: 7px }
+  .takeAction { padding-top: 10px; gap: 6px 12px; font-size: 13px }
   .recorded span span { font-size: 12px }
   .proposalLine:not(.wideRow) .effect small { max-width: 110px }
 }
