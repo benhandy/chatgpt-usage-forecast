@@ -1,0 +1,137 @@
+"""Versioned local shadow rules. The caller supplies a freshly computed server offer."""
+import hashlib
+import json
+import secrets
+import time
+
+from operations import transaction
+from .policy import check, identifier, replay, validate
+
+FORMAT = 'shadow-1'
+PREVIEW_SECONDS = 900
+RULE_SECONDS = 7 * 86400
+
+
+def clock(now):
+    return int(time.time()) if now is None else now
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+
+def digest(value):
+    return hashlib.sha256(encode(value).encode()).hexdigest()
+
+
+def latest(db, scope):
+    db.execute('''CREATE TABLE IF NOT EXISTS shadow_events (
+        scope TEXT, version INTEGER, operation TEXT, at INTEGER,
+        receipt TEXT, status TEXT, quote TEXT, PRIMARY KEY(scope,version))''')
+    row = db.execute('''SELECT version,receipt,status,quote FROM shadow_events
+                        WHERE scope=? ORDER BY version DESC LIMIT 1''', (identifier(scope),)).fetchone()
+    if not row:
+        return 0, None, 'none', None
+    version, receipt, status, quote = row
+    return version, json.loads(receipt), status, quote
+
+
+def effective(receipt, status, now, evidence):
+    if receipt:
+        check(receipt.get('schema') == FORMAT, 'Incompatible rule receipt. Use the original version.')
+        if receipt['ruleUntil'] <= now:
+            return 'expired'
+        if evidence is not None and receipt['spec']['evidence'] != evidence:
+            return 'stale'
+    return status
+
+
+def view(db, scope, now, evidence):
+    version, receipt, status, _ = latest(db, scope)
+    status = effective(receipt, status, now, evidence)
+    history = []
+    for step, op, stamp, raw, original in db.execute(
+            '''SELECT version, operation, at, receipt, status FROM shadow_events
+               WHERE scope=? ORDER BY version DESC LIMIT 50''', (scope,)):
+        r = json.loads(raw) or {}
+        history.append(dict(version=step, operation=op, at=stamp, status=original,
+                            ruleVersion=r.get('version'), ruleUntil=r.get('ruleUntil')))
+    return dict(version=version, status=status, receipt=receipt, history=history,
+                canRollback=status in ('active', 'paused'))
+
+
+def state(path, scope, evidence=None, *, now=None):
+    with transaction(path) as db:
+        return view(db, scope, clock(now), evidence)
+
+
+def preview(path, spec, *, now=None):
+    spec = validate(spec)
+    with transaction(path) as db:
+        stamp = clock(now)
+        version, receipt, status, _ = latest(db, spec['scope'])
+        check(effective(receipt, status, stamp, spec['evidence']) != 'active',
+              'Pause the active shadow rule first.')
+        db.execute('''CREATE TABLE IF NOT EXISTS shadow_quotes (
+            id TEXT PRIMARY KEY, version INTEGER, offer TEXT, expires INTEGER, until INTEGER)''')
+        db.execute('DELETE FROM shadow_quotes WHERE expires<=?', (stamp,))
+        token = secrets.token_hex(24)
+        expires, until = stamp + PREVIEW_SECONDS, stamp + RULE_SECONDS
+        db.execute('INSERT INTO shadow_quotes VALUES (?,?,?,?,?)',
+                   (digest(token), version, digest([FORMAT, spec]), expires, until))
+        return dict(token=token, expires=expires, version=version, ruleUntil=until, spec=spec)
+
+
+def record(db, scope, version, stamp, operation, receipt, status, quote=None):
+    db.execute('INSERT INTO shadow_events VALUES (?,?,?,?,?,?,?)',
+               (scope, version, operation, stamp, encode(receipt), status, quote))
+
+
+def approve(path, spec, token, *, now=None):
+    spec = validate(spec)
+    scope = spec['scope']
+    check(isinstance(token, str) and len(token) == 48, 'Invalid preview token.')
+    key = digest(token)
+    with transaction(path) as db:
+        stamp = clock(now)
+        version, previous, status, last = latest(db, scope)
+        if key == last and previous['spec'] == spec:
+            return view(db, scope, stamp, spec['evidence'])
+        stale = 'Preview expired or changed. Review the latest evidence.'
+        check(db.execute("SELECT 1 FROM sqlite_master WHERE name='shadow_quotes'").fetchone(), stale)
+        row = db.execute('SELECT version, offer, expires, until FROM shadow_quotes WHERE id=?', (key,)).fetchone()
+        check(row and row[0] == version and row[1] == digest([FORMAT, spec]) and row[2] > stamp, stale)
+        prior_status = effective(previous, status, stamp, spec['evidence'])
+        check(prior_status != 'active', 'Conflicting active shadow rule.')
+        receipt = dict(schema=FORMAT, mode='shadow', spec=spec, version=version+1, at=stamp,
+                       ruleUntil=row[3], replay=replay(spec),
+                       previous=previous['version'] if prior_status == 'paused' else None)
+        receipt['digest'] = digest(receipt)
+        record(db, scope, version+1, stamp, 'approve', receipt, 'active', key)
+        db.execute('DELETE FROM shadow_quotes WHERE id=?', (key,))
+        return view(db, scope, stamp, spec['evidence'])
+
+
+def change(path, scope, version, operation, evidence=None, *, now=None):
+    with transaction(path) as db:
+        stamp = clock(now)
+        current, receipt, status, _ = latest(db, scope)
+        check(type(version) is int and version == current, 'Rule changed. Refresh before editing.')
+        status = effective(receipt, status, stamp, evidence)
+        check(status in ('active', 'paused'), 'No current rule to update.')
+        if operation == 'pause':
+            check(status == 'active', 'Rule is already paused.')
+            status = 'paused'
+        else:
+            check(operation == 'rollback', 'Unsupported rule action.')
+            prior = receipt['previous']
+            receipt = None
+            if prior:
+                row = db.execute('SELECT receipt FROM shadow_events WHERE scope=? AND version=?',
+                                 (scope, prior)).fetchone()
+                candidate = json.loads(row[0])
+                if effective(candidate, 'active', stamp, evidence) == 'active':
+                    receipt = candidate
+            status = 'active' if receipt else 'none'
+        record(db, scope, current+1, stamp, operation, receipt, status)
+        return view(db, scope, stamp, evidence)
