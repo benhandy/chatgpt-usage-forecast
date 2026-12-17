@@ -215,6 +215,59 @@ async function touch(browser) {
   console.log("PASS · touch reveal, deliberate drag and native vertical scrolling");
 }
 
+async function recover(browser) {
+  for (const failure of ["add", "draw"]) {
+    const p = await browser.newPage({ viewport: desktop });
+    // Exercise both an exception on input and one inside a scheduled frame.
+    await p.route("**/home/trail.js", route => route.fulfill({
+      contentType: "text/javascript",
+      body: `export const marks = 2;
+             export class Trail {
+               reset() {}
+               add() {}
+               draw() {}
+               ${failure}() { throw Error("Test failure in ${failure}"); }
+             }`,
+    }));
+    await p.goto(url);
+    await p.locator(reveal).waitFor();
+    const error = p.waitForEvent("pageerror");
+    await p.mouse.move(902, 355);
+    assert.match((await error).message, /Test failure/);
+    assert(await p.locator(reveal).isHidden());
+    assert(await p.locator(mark).isHidden());
+    assert.notEqual(await p.evaluate(() => getComputedStyle(document.elementFromPoint(902, 355)).cursor), "none");
+    assert(await p.locator(".glass").isVisible());
+    await p.locator(".primary").first().click();
+    assert(p.url().endsWith("/workspace"));
+    await p.close();
+  }
+  console.log("PASS · native cursor and navigation survive input and animation failures");
+}
+
+async function preferences(browser) {
+  const p = await browser.newPage({ viewport: desktop });
+  await p.goto(url);
+  await p.locator(reveal).waitFor();
+  for (const media of [{ reducedMotion: "reduce" }, { forcedColors: "active" }]) {
+    await p.mouse.move(784, 247);
+    await p.mouse.move(1135, 397, { steps: 6 });
+    await p.waitForFunction(() => document.querySelector("#art").dataset.mode === "mouse");
+    await p.emulateMedia(media);
+    await p.waitForFunction(() => !document.querySelector("#art").dataset.mode);
+    await p.mouse.move(892, 407);
+    assert.notEqual(await p.locator(reveal).evaluate(el => getComputedStyle(el).cursor), "none");
+    assert(await p.locator(".echo").evaluateAll(els => els.every(el => +el.style.opacity === 0)));
+    await p.locator(reveal).press("Enter");
+    assert.equal(await p.getAttribute("#art", "data-mode"), "still");
+    await p.keyboard.press("Escape");
+    await p.emulateMedia({ reducedMotion: "no-preference", forcedColors: "none" });
+    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  await p.close();
+  console.log("PASS · live reduced motion and forced colors keep native input and keyboard exploration");
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   try {
@@ -226,6 +279,8 @@ async function touch(browser) {
     await projection(p);
     await crossPosts(p, browser);
     await touch(browser);
+    await preferences(browser);
+    await recover(browser);
   } finally {
     await browser.close();
   }
