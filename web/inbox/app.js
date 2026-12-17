@@ -19,15 +19,16 @@ import { importer } from "./importer.js";
 async function inbox(v, root, r) {
   const m = currency(v.currency),
     eligible = v.rows.filter((w) => w.pick),
+    chosen = new Map(ctx.plan?.items.map((a) => [a.id, a.net])),
     offset = Math.floor(v.rows.indexOf(r) / 15) * 15;
   root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Workflow decisions</h1>
- <p class="lede">Each workflow shows its largest available reduction. The action can differ from the <a href="#opportunities">selected plan</a>.</p>
+ <p class="lede">Each amount is the largest reduction for that workflow alone. Compare it with the <a href="#opportunities">selected plan</a>. <a href="#usage">Return to Explore →</a></p>
  <div class="split"><div><div class="row caption"><h2>Opportunities</h2><span>${eligible.length} of ${n(v.rows.length)} supported</span></div>
  ${v.rows
    .slice(offset, offset + 15)
    .map(
      (w) =>
-       `<button class="choice" data-row="${esc(w.id)}" aria-pressed="${w === r}"><span>${label(w)}<small>${esc(w.team || "Unassigned")} · ${m(w.amount)} spent</small></span><b>${w.pick ? m(w.pick.net) : "<small>Review</small>"}${w.pick ? "<small>net benefit</small>" : ""}</b><i aria-hidden="true">→</i></button>`,
+       `<button class="choice" data-row="${esc(w.id)}" aria-pressed="${w === r}"><span>${label(w)}<small>${esc(w.team || "Unassigned")} · ${m(w.amount)} spent</small></span><b>${w.pick ? m(w.pick.net) : "<small>Review</small>"}${w.pick ? `<small>${chosen.has(w.id) && chosen.get(w.id) !== w.pick.net ? "Plan · " + m(chosen.get(w.id)) : "standalone"}</small>` : ""}</b><i aria-hidden="true">→</i></button>`,
    )
    .join("")}
  <p class="inline">${offset ? `<a href="#opportunities?row=${ref(v, v.rows[offset - 15])}">Previous</a>` : ""}${v.rows.length > offset + 15 ? `<a href="#opportunities?row=${ref(v, v.rows[offset + 15])}">Next</a>` : ""}</p>

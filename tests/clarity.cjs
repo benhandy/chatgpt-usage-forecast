@@ -52,7 +52,13 @@ const out = process.env.SHOTS;
               await axe.run(document, {
                 runOnly: {
                   type: "tag",
-                  values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+                  values: [
+                    "wcag2a",
+                    "wcag2aa",
+                    "wcag21a",
+                    "wcag21aa",
+                    "wcag22aa",
+                  ],
                 },
               })
             ).violations.map((v) => [v.id, v.nodes[0].target]),
@@ -145,6 +151,8 @@ const out = process.env.SHOTS;
     await p.click("[data-drill]");
     await p.click('dialog a[href*="row="]');
     await p.waitForSelector("#detail");
+    await see("main", "Return to Explore");
+    await see('[data-row="extract"]', "Plan · $160");
     await p.goBack();
     await p.waitForSelector("#search");
     assert.equal(await p.inputValue("#search"), "triage");
