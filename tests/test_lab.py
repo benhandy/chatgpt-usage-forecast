@@ -166,3 +166,16 @@ class Scores(unittest.TestCase):
         self.assertEqual(sum(m[k] for k in ('tp','fp','tn','fn')), (actual['crossing'] or 31)-7)
         _,stats,_=score(w,0,dict(DEFAULT,lag=1))
         self.assertEqual(stats['Recent']['episode'],'uncovered')
+
+from lab.policy import decide
+
+
+class Challenger(unittest.TestCase):
+    def test_confirmation_and_deadline(self):
+        result=dict(pick='clean',forecast=106,choices=[dict(key='clean',gap=0,tomorrow=100)])
+        self.assertEqual(decide('Threshold',result,100),'clean')
+        self.assertEqual(decide('Confirmation',result,100),'hold')
+        self.assertEqual(decide('Confirmation',result,100,True),'clean')
+        result['choices'][0]['tomorrow']=101
+        self.assertEqual(decide('Confirmation',result,100),'clean')
+        self.assertIsNone(decide('Threshold',dict(pick=None),100))

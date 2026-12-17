@@ -70,3 +70,23 @@ def recommend(view):
     menu = price(view)
     best = min(menu['choices'], key=rank, default=None)
     return dict(menu, pick=best['key'] if best else None)
+
+
+POLICIES = ('Threshold', 'Incumbent', 'Confirmation')
+
+
+def decide(strategy, result, budget, previous=False):
+    """One decision per cycle. Threshold acts on any feasible duplicate mitigation at 105%."""
+    if result['pick'] is None:
+        return None
+    if strategy == 'Threshold':
+        return ('clean' if 100*result['forecast'] >= 105*budget
+                and any(p['key']=='clean' for p in result['choices']) else 'hold')
+    if strategy not in POLICIES:
+        raise ValueError('Unknown policy')
+    if strategy == 'Confirmation' and result['pick']!='hold' and not previous:
+        if result['forecast']<=budget or not any(p['gap']==0 for p in result['choices']):
+            return 'hold'
+        if min(p['tomorrow'] for p in result['choices'])<=budget:
+            return 'hold'
+    return result['pick']
