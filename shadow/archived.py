@@ -84,7 +84,7 @@ def _read(db, view):
         check(receipt['schema'] == portfolio.SCHEMA and receipt['mode'] == 'shadow')
         check(receipt['version'] == version and receipt['at'] == at)
         check(spec['pricing'] == 'portfolio-1' and spec['currency'] == 'USD')
-        check(spec['strategy'] in ('fewest', 'largest', 'downside', 'alternative'))
+        check(spec['strategy'] in portfolio.STRATEGIES)
         check(all(spec[k] == view[k] for k in ('workspace', 'source', 'revision', 'currency',
                                                'start', 'end', 'amount')))
         original = {k:v for k, v in spec.items() if k not in ('selection', 'current')}
