@@ -98,8 +98,9 @@ def claude(page, kind, enterprise):
         else:
             shape(metrics, ['total_tokens', 'requests'],
                   ['uncached_input_tokens', 'cache_read_input_tokens', 'output_tokens'])
-            if 'output_tokens' in metrics:
-                count(metrics['output_tokens'])
+            check(sum(count(metrics[k]) for k in ('cache_read_input_tokens',
+                      'uncached_input_tokens', 'output_tokens') if k in metrics)
+                  <= count(metrics['total_tokens']), 'Token components exceed total.')
             fields = dict(requests=count(metrics['requests']), unit='tokens',
                           units=count(metrics['total_tokens']),
                           cached=metrics.get('cache_read_input_tokens'),
