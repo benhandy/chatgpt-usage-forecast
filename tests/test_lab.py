@@ -124,3 +124,25 @@ class Options(unittest.TestCase):
         for company in range(6):
             v=snapshot(generate(9,company,5,[]),11)
             self.assertEqual(recommend(v)['forecast'],forecasts(v)['Recent'])
+
+from lab.settlement import execute, settle
+
+
+class Actuals(unittest.TestCase):
+    def test_independent_tally(self):
+        row = dict(batch=2400,batchRate=8,overlap=600,duplicate=900,protected=1000,retries=10,
+                   quality=99,latency=350,rate=100,adoption=100)
+        units, skipped, moved, pause = execute(row, ['skip','Swift'], dict(DEFAULT,rollout=100))
+        self.assertEqual((skipped,moved,pause),(550,1400,False))
+        self.assertEqual(units, (3900-550-1400)*8+1400*3+5050)
+        row['quality']=80
+        self.assertEqual(execute(row,['Swift'],DEFAULT)[2:],(0,True))
+
+    def test_fees_and_failures(self):
+        w = generate(7,0,1,[dict(kind='Failed rollout',start=1,days=31,strength=100)])
+        a = settle(w,0,DEFAULT)
+        b = settle(w,0,DEFAULT,'both',10,detail=True)
+        self.assertEqual(b['cost']-a['cost'],20000)
+        self.assertEqual(b['path'][-1],b['cost'])
+        self.assertEqual(a['outcomes'],b['outcomes'])
+        self.assertEqual(settle(w,0,DEFAULT,'both',29,7)['fee'],0)
