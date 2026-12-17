@@ -39,7 +39,7 @@ for module in ("app", "common", "year", "study", "timeline", "case", "blind", "e
 LAB["/inbox"] = ("inbox/index.html", "text/html")
 for module in ("app", "common", "views", "policy", "risk", "plan", "compare", "bill", "report", "importer"):
     LAB[f"/inbox/{module}.js"] = (f"inbox/{module}.js", "text/javascript")
-for style in ("main", "risk", "plan"):
+for style in ("main", "risk", "plan", "invoice"):
     LAB[f"/inbox/{style}.css"] = (f"inbox/{style}.css", "text/css")
 ASSETS.update(LAB)
 
