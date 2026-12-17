@@ -29,7 +29,7 @@ def analyze(row, t, book, current, alone):
     if not row['outcomes'] or not row['requests'] or any(row[k] is None for k in
             ('protected','eligible','duplicates','overlap','retries','failures')):
         blocked.append('Missing call, outcome or eligibility evidence')
-    elif (row['requests']>10**9 or row['outcomes']+row['duplicates']>row['requests'] or
+    elif (row['requests']>10**9 or row['outcomes']+row['duplicates']+max(row['retries'],row['failures'])>row['requests'] or
           row['eligible']+max(row['retries'],row['failures'])+row['protected']+
           row['duplicates']-row['overlap']>row['requests']):
         blocked.append('Cannot isolate successful, duplicate and retry traffic')
@@ -98,13 +98,20 @@ def offer(r, fingerprint):
 def handle(path, request, data, simulated):
     op=request['op']
     v=book(data, data['evidence']['end'] if simulated else utc().date().isoformat(),op=='actors')
+    if not simulated:
+        check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
     v['simulated']=simulated
     if op in ('list','actors'):
         check(set(request)=={'op'})
         return v
     r=next((r for r in v['rows'] if r['id']==request.get('id')), None)
     check(r is not None)
-    key, version = r['scope'], v['fingerprint']
+    if op in ('show','start','resolve','reopen'):
+        from evidence.review import investigate
+        check(request.keys()==({'op','id'} if op=='show' else {'op','id','version'}))
+        return investigate(path,v,r,op,request.get('version'))
+    key = r['scope']
+    version = digest([v['fingerprint'],r['pick'],r['reasons']])
     fields={'state':set(),'preview':set(),'approve':{'token'},'pause':{'version'},'rollback':{'version'}}
     check(op in fields and request.keys()=={'op','id'}|fields[op])
     if op=='state':

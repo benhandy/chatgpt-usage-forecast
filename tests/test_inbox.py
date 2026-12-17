@@ -56,3 +56,33 @@ class Inbox(unittest.TestCase):
         self.data['terms']['triage']['priorCalls']=10**12
         with self.assertRaises(ValueError):
             book(self.data,'2025-07-01')
+
+    def test_aging_snapshot_invalidates_previous_approval(self):
+        from unittest.mock import patch
+        from datetime import datetime, timezone
+        def call(op,**kw):
+            return handle(self.db,dict(op=op,id='triage',**kw),self.data,False)
+        with patch('opportunities.service.utc') as now:
+            now.return_value=datetime(2025,7,1,tzinfo=timezone.utc)
+            call('approve',token=call('preview')['token'])
+            now.return_value=datetime(2025,7,10,tzinfo=timezone.utc)
+            self.assertEqual(call('state')['status'],'stale')
+
+    def test_owner_followthrough(self):
+        def review(op, **kw):
+            return handle(self.db,dict(op=op,id='triage',**kw),self.data,True)
+        opened=review('show')
+        self.assertEqual(review('start',version=opened['version'])['status'],'reviewing')
+        with self.assertRaises(ValueError):
+            review('start',version=opened['version'])
+
+    def test_future_record_and_inconsistent_success_counts(self):
+        from unittest.mock import patch
+        from datetime import datetime, timezone
+        self.data['evidence']['rows'][1]['outcomes']=4500
+        v=book(self.data,'2025-07-01')
+        self.assertIsNone(next(r for r in v['rows'] if r['id']=='extract')['pick'])
+        self.data['evidence']['recorded']='2025-07-01T18:00:00Z'
+        with patch('opportunities.service.utc',return_value=datetime(2025,7,1,12,tzinfo=timezone.utc)):
+            with self.assertRaises(ValueError):
+                handle(self.db,dict(op='list'),self.data,False)
