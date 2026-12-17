@@ -16,6 +16,7 @@ let visible = true,
   last = null;
 let pointer,
   contact,
+  downType,
   dragged = false,
   dismissed = false;
 
@@ -125,7 +126,11 @@ function track() {
 
 function activate(event) {
   const keyboard = !event.detail;
-  const tapped = event.pointerType === "touch" || event.pointerType === "pen";
+  // WebKit can label the compatibility click as a mouse event after
+  // releasing touch capture. Trust the primary pointer that began the tap.
+  const source = downType || event.pointerType;
+  downType = null;
+  const tapped = !keyboard && (source === "touch" || source === "pen");
   if (dragged && !keyboard) return;
   const useHome = keyboard || event.target === cue;
   const [u, v] = useHome ? home : locate(event);
@@ -179,8 +184,10 @@ function enable() {
     if (event.pointerType !== "touch") leave();
   });
   control.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary) return;
+    downType = event.pointerType;
     dragged = false;
-    if (!event.isPrimary || event.pointerType === "mouse" || !inside(...locate(event), 8)) return;
+    if (event.pointerType === "mouse" || !inside(...locate(event), 8)) return;
     pointer = null;
     contact = { id: event.pointerId, x: event.clientX };
     control.setPointerCapture(event.pointerId);
@@ -189,6 +196,7 @@ function enable() {
     if (contact?.id === event.pointerId) contact = null;
   });
   control.addEventListener("pointercancel", () => {
+    downType = null;
     contact = null;
     show(null);
   });

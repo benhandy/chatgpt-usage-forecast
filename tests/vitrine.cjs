@@ -171,7 +171,19 @@ async function touch(browser) {
   assert(start.y + start.height < y, "Finger covers the mark");
   await p.touchscreen.tap(x, art.y + 18);
   assert.equal(await p.getAttribute(reveal, "aria-pressed"), "false");
+  // Reproduce WebKit's touch down / mouse click ordering using a real
+  // emulated tap. Only the final compatibility event changes pointer type.
+  await p.evaluate(() => {
+    window.addEventListener(
+      "click",
+      (event) => Object.defineProperty(event, "pointerType", { value: "mouse" }),
+      { capture: true, once: true },
+    );
+  });
   await p.touchscreen.tap(x, y);
+  assert.match(await p.locator(".cue").innerText(), /Drag to move/);
+  const lifted = await p.locator(mark).boundingBox();
+  assert(lifted.y + lifted.height < y, "Mouse compatibility click lost the touch offset");
   await drag(117, 0);
   assert((await p.locator(mark).boundingBox()).x > start.x + 60);
   assert.equal(await p.getAttribute(reveal, "aria-pressed"), "true");
