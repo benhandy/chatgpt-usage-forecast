@@ -18,7 +18,6 @@ import { importer } from "./importer.js";
 async function inbox(v, root, r) {
   const m = currency(v.currency),
     eligible = v.rows.filter((w) => w.pick),
-    top = eligible[0],
     offset = Math.floor(v.rows.indexOf(r) / 15) * 15;
   root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Workflow decisions</h1>
  <p class="lede">Each workflow shows its largest available reduction. The action can differ from the <a href="#opportunities">selected plan</a>.</p>
@@ -40,7 +39,7 @@ async function inbox(v, root, r) {
           "opportunities?row=" + ref(v, ctx.index.get(b.dataset.row));
       else $("detail").focus();
     };
-  await detail(v, r, $("detail"));
+  await detail(v, r, $("detail"), ctx.plan);
   if (root.isConnected && location.hash.includes("?row=")) {
     if (matchMedia("(max-width:740px)").matches) $("detail").scrollIntoView();
     $("detail").focus({ preventScroll: true });
@@ -60,6 +59,7 @@ const nav = async (focus) => {
     if (a.hash === "#" + (["follow", "archive"].includes(key) ? "owners" : key))
       a.setAttribute("aria-current", "page");
   }
+  $("brief").hidden = key === "study";
   if (key === "study") return study(root, api);
   if (!ctx) throw Error();
   const { v } = ctx,
@@ -75,7 +75,7 @@ const nav = async (focus) => {
     return;
   }
   const record = r || v.rows[0];
-  if (key === "usage") return usage(v, root, ctx.explore);
+  if (key === "usage") return usage(v, root, ctx.explore, ctx.plan);
   if (key === "archive") {
     $("brief").disabled = true;
     try {
@@ -131,7 +131,7 @@ async function init(upload = null) {
   const next = workspace(v);
   next.upload = upload || undefined;
   next.ref = (r) => ref(v, r);
-  next.evidence = (r) => evidence(v, r);
+  next.evidence = (r) => evidence(v, r, next.plan);
   next.explore = {};
   await next.load();
   const old = ctx?.upload;

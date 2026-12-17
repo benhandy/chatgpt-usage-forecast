@@ -2,7 +2,7 @@ import { ref, action } from "./common.js";
 import { $, esc, tab, modal, save } from "/decisions/ui.js";
 import { api, when, rows, n, label, currency, quality } from "./common.js";
 import { evidence } from "./policy.js";
-export function usage(v, root, memory = {}) {
+export function usage(v, root, memory = {}, selected) {
   const fields = {
     provider: "Provider",
     product: "Product",
@@ -15,7 +15,7 @@ export function usage(v, root, memory = {}) {
   let data = v,
     offset = 0;
   const options = (xs) => xs.map((x) => `<option>${esc(x)}</option>`).join("");
-  root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Highest usage</h1><p class="lede">Compare like units. High usage alone says nothing about waste.</p>
+  root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Where did spending go?</h1><p class="lede">Follow the cost from a workflow to its model, owner and alternatives.</p>
 <form><div class="searchBar">
  <label>Search<input id="search" type="search" placeholder="Workflow, team, model…" autocomplete="off"></label>
  <label>Group by<select id="group">${options(["Workflow", "Team", "Model"])}</select></label>
@@ -30,8 +30,8 @@ export function usage(v, root, memory = {}) {
  <label>From<input type="date" id="from" value="${v.start}"></label><label>Until (exclusive)<input type="date" id="until" value="${v.end}"></label>
 </div>
  <div class="row"><div class="inline" id="chips"></div><button class="link" type="button" id="clear">Reset filters</button>
- <button type="button" id="actors">Inspect pseudonyms</button></div></form>
- <p class="muted" id="privacy">Includes only complete rows within the dates. Native ranks compare the same product and model for tokens or account for other units. No conversation data.</p><div id="results" aria-live="polite"></div>`;
+ <button type="button" id="actors">Show account aliases</button></div></form>
+ <p class="muted" id="privacy">Only complete records within the dates count. Native usage ranks comparable units separately. High usage alone does not imply waste.</p><div id="results" aria-live="polite"></div>`;
   function render() {
     const native = $("ranking").value === "Native usage",
       group = $("group").value.toLowerCase(),
@@ -112,8 +112,10 @@ export function usage(v, root, memory = {}) {
     }
     if (offset >= grouped.length) offset = 0;
     const page = grouped.slice(offset, offset + 25);
+    const total = grouped.reduce((sum, g) => sum + g.amount, 0);
     $("results").innerHTML = page.length
-      ? tab(
+      ? `<p><strong>${m(total)}</strong> across ${n(grouped.length)} ${grouped.length === 1 ? "group" : "groups"}. ${native ? "Ranks restart for each comparable unit." : `Largest · <b>${esc(grouped[0].name)}</b> at ${m(grouped[0].amount)}.`}</p>` +
+        tab(
           ["Rank", esc($("group").value), "Spend", "Usage", "Unit"],
           page.map((g, i) => [
             native && g.unit === "Unknown" ? "—" : g.rank,
@@ -124,7 +126,7 @@ export function usage(v, root, memory = {}) {
           ]),
         ) +
         `<div class="inline">${offset ? '<button id="prev">Previous</button>' : ""}${offset + 25 < grouped.length ? '<button id="next">Next</button>' : ""}</div>`
-      : "<p>No complete records match these filters.</p>";
+      : "<p>No complete records match these filters. Check the dates or reset filters.</p>";
     if ($("next"))
       $("next").onclick = () => {
         offset += 25;
@@ -139,7 +141,7 @@ export function usage(v, root, memory = {}) {
       btn.onclick = () => {
         memory.position = { idx: btn.dataset.drill, scroll: window.scrollY };
         const rs = page[+btn.dataset.drill].rows;
-        if (rs.length === 1) return evidence(v, rs[0]);
+        if (rs.length === 1) return evidence(v, rs[0], selected);
         const show = (start) => {
           modal(
             "Matching records",
@@ -155,7 +157,7 @@ export function usage(v, root, memory = {}) {
           if ($("more")) $("more").onclick = () => show(start + 25);
           if ($("backPage")) $("backPage").onclick = () => show(start - 25);
           for (const b of $("body").querySelectorAll("[data-index]"))
-            b.onclick = () => evidence(v, rs[+b.dataset.index]);
+            b.onclick = () => evidence(v, rs[+b.dataset.index], selected);
         };
         show(0);
       };
@@ -194,7 +196,9 @@ export function usage(v, root, memory = {}) {
     }
     if (!root.isConnected) return;
     data = next;
-    $("actors").textContent = reveal ? "Hide pseudonyms" : "Inspect pseudonyms";
+    $("actors").textContent = reveal
+      ? "Hide account aliases"
+      : "Show account aliases";
     if (reveal) $("group").add(new Option("Actor", "Actor"));
     else $("group").remove(3);
     $("group").value = reveal ? "Actor" : "Workflow";
@@ -224,6 +228,7 @@ export async function owners(v, root, r, c) {
   root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Owner reviews</h1>
  <p class="lede">Decisions stay local. <a href="#archive">Compare a past approval →</a>  ${c.plan?.items.length ? '<a href="#follow">Check the next bill →</a>' : ""}</p>
  <label>Review scope <select id="scope"><option>Selected plan</option><option>Standalone workflow</option></select></label>
+ <p class="muted" id="scopeHelp"></p>
  <div class="split"><section><label class="selectrow">Workflow record<select id="ownerRow"></select></label><div id="metrics"></div></section><section class="panel" id="review"></section></div>`;
   const fill = (term = "") => {
     const select = $("ownerRow");
@@ -280,10 +285,14 @@ export async function owners(v, root, r, c) {
         reviewing: ["resolve", "Resolve review"],
         resolved: ["reopen", "Reopen review"],
       }[o.status];
+    $("scopeHelp").textContent =
+      $("scope").selectedIndex === 0
+        ? "These numbers follow the plan selected in Overview. Review status belongs to the workflow."
+        : "This view considers the largest reduction for this workflow alone, outside your plan limits.";
     $("metrics").innerHTML =
-      `<h3>${o.action ? esc(action[o.action]) : o.action === null ? "No supported plan" : "Standalone workflow"}</h3>${rows({ Recorded: m(t.actual), "Volume-adjusted reference": m(t.volumeAdjusted), Variance: m(t.variance), "Prior reviewed plan": m(t.reviewedPlan), "Drift from plan": m(t.drift), "Proposed cost with fees": m(t.planned), Setup: m(t.fee), "Retry rate": t.retryBps == null ? "—" : t.retryBps / 100 + "%", "Paired quality change": t.qualityDeltaBps == null ? "—" : t.qualityDeltaBps / 100 + " pp", "Unallocated in source": v.currency + " " + v.totals.unallocated, "Statement delta": v.totals.statement_delta })}
- <p class="muted">— means missing or incomparable. Drift requires the same volume and outcomes in adjacent periods. Actual savings remain unverified.</p><button id="evidence">View evidence</button>`;
-    $("evidence").onclick = () => evidence(v, r);
+      `<h3>${o.action ? esc(action[o.action]) : o.action === null ? "No supported plan" : "Standalone workflow"}</h3>${rows({ Recorded: m(t.actual), "Reference at this volume": m(t.volumeAdjusted), Difference: m(t.variance), "Prior reviewed plan": m(t.reviewedPlan), "Difference from prior plan": m(t.drift), "Proposed cost with fees": m(t.planned), Setup: m(t.fee), "Retry rate": t.retryBps == null ? "—" : t.retryBps / 100 + "%", "Paired quality change": t.qualityDeltaBps == null ? "—" : t.qualityDeltaBps / 100 + " pp", "Unallocated in source": v.currency + " " + v.totals.unallocated, "Statement difference": v.totals.statement_delta })}
+ <p class="muted">— means missing or incomparable. A prior plan comparison requires the same volume and outcomes in adjacent periods. Actual savings remain unverified.</p><button id="evidence">View evidence</button>`;
+    $("evidence").onclick = () => evidence(v, r, c.plan);
     $("review").innerHTML =
       `<div class="kicker">${esc(o.status)} · ${o.due ? "Due " + o.due : "No deadline"}</div><h2>${esc(o.owner)}</h2>
  <ul>${o.signals.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>

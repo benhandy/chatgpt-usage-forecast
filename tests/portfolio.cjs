@@ -283,7 +283,7 @@ for word in ('$1,920','$1,268','$652','$7,288','Remove duplicates','realized'):
     await see("Local import");
     await go("usage");
     await click("actors");
-    await see("Hide pseudonyms");
+    await see("Hide account aliases");
     await p.fill("#search", "Invoice extraction");
     await p.click("[data-drill]");
     await p.click('dialog a[href*="row="]');

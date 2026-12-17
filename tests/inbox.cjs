@@ -87,7 +87,7 @@ const { chromium } = require("playwright"),
     await view("preview");
     await click("Cancel");
     await click("Preview impact");
-    await click("Approve shadow rule");
+    await click("Approve simulation");
     await see("8,000 would route");
     const receipt = JSON.parse(await snap("Export rule"));
     assert.equal(receipt.replay.net, 492000000);
@@ -161,13 +161,13 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await p.selectOption("#ranking", { label: "Native usage" });
     await view("native");
     await p.selectOption("#ranking", { label: "Spend" });
-    await click("Inspect pseudonyms");
+    await click("Show account aliases");
     await see("p-72");
     await view("actors");
     await click("Brief & export ↗");
     assert.ok(!(await snap("Evidence JSON")).includes("p-72"));
     await p.keyboard.press("Escape");
-    await click("Hide pseudonyms");
+    await click("Hide account aliases");
     assert.ok(!(await p.innerText("#results")).includes("p-72"));
     await p.click("#filters");
     for (const [field, value] of Object.entries({
