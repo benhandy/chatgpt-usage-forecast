@@ -338,3 +338,29 @@ input[type="range"] {
     margin-top: 18px;
   }
 }
+@media (max-width: 375px) {
+  .annual .inline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .annual select {
+    width: 100%;
+    min-width: 0;
+  }
+  #report h1 {
+    font-size: 32px;
+  }
+}
+@media (max-width: 1050px) {
+  .annual .wrapx {
+    scroll-padding-left: 145px;
+  }
+  .annual .wrapx::after {
+    content: "Scroll across for later months →";
+    display: block;
+    font-size: 12px;
+    color: var(--soft);
+    position: sticky;
+    left: 0;
+    margin-top: 10px;
+  }
+}
