@@ -33,6 +33,25 @@ def rollout_comparisons(view, plans):
     return cases
 
 
+def included_work(view):
+    """Only recommend leaving a cost alone if a priced switch actually incurs a fee."""
+    largest = None
+    for row in view['rows']:
+        if row['pick'] or not row['plans'] or (largest and row['amount'] <= largest['amount']):
+            continue
+        terms = row['assumptions']
+        units = row['requests'] * terms['baseUnits']
+        if not 0 < units <= terms['pool']:
+            continue
+        for option in row['plans']:
+            if (option['action'] == 'route' and option['routed'] and option['fee'] > 0
+                    and option['before'] == option['after'] == row['amount'] > 0
+                    and 0 <= units - option['freed'] <= terms['pool']):
+                largest = dict(id=row['id'], amount=row['amount'], fee=option['fee'],
+                               pool=terms['pool'], before=units, after=units-option['freed'])
+    return largest
+
+
 def decision(path, view, request):
     op = request['op']
     constraints = request['constraints']
@@ -52,7 +71,8 @@ def decision(path, view, request):
         if plan is None and result['plans']['fewest'] is not None:
             strategy,plan = 'fewest',result['plans']['fewest']
         state = handle(path,view,constraints,strategy,plan,{'op':'state'},pricing=VERSION)
-        return dict(result, initial=state, rollouts=rollout_comparisons(view, result['plans']))
+        return dict(result, initial=state, included=included_work(view),
+                    rollouts=rollout_comparisons(view, result['plans']))
     if op == 'choice':
         from evidence.selected import investigate
         check(fields.keys() == ({'op','id','operation'} if fields.get('operation')=='show'

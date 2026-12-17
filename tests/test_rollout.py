@@ -2,7 +2,7 @@
 from copy import deepcopy
 import unittest
 
-from opportunities.decision import rollout_comparisons
+from opportunities.decision import included_work, rollout_comparisons
 from opportunities.fixtures import demo
 from opportunities.portfolio import solve
 from opportunities.service import book
@@ -56,6 +56,21 @@ class Rollout(unittest.TestCase):
         self.assertNotIn('fewest', self.compare(budget=7940000000))
         self.assertEqual(self.compare(ceiling=0), {})
         self.assertEqual(rollout_comparisons({'rows': []}, {'fewest': None}), {})
+
+    def test_allowance_requires_verified_terms_and_a_real_setup_loss(self):
+        data = demo()
+        def example():
+            return included_work(book(data, '2025-07-01'))
+        self.assertEqual(example(), dict(id='research', amount=3200000000, fee=140000000,
+                                         before=780000, after=373000, pool=900000))
+        terms = data['terms']['research']
+        terms.update(pool=0, minimum=3200000000, fixed=0)
+        self.assertIsNone(example())  # A minimum can also produce identical bills.
+        terms.update(pool=900000, fixed=3200000000, minimum=0, routeFee=0)
+        self.assertIsNone(example())
+        terms.update(routeFee=140000000, evaluation=None)
+        self.assertIsNone(example())
+        self.assertIsNone(included_work(book(demo(), '2026-07-01')))
 
     def test_loss_can_push_a_bill_over_the_javascript_integer_limit(self):
         data = demo()
