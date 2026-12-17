@@ -120,3 +120,63 @@ export function assign(d, write) {
     );
   };
 }
+
+export function scenarios(d, api, apply) {
+  const options = d.model.cfg,
+    base = options.demand;
+  modal(
+    "How much room do we have?",
+    `<p>Recalculate the best available plan for three demand assumptions, holding the June ${options.start} start and ${options.rollout}% rollout fixed. Scenarios carry no assigned probability.</p>
+ <form id="sensitivity"><div class="pair">
+ <label>Lower demand · %<input required id="low" type="number" min="50" max="${base}" value="${Math.max(50, base - 20)}"></label>
+ <label>Higher demand · %<input required id="high" type="number" min="${base}" max="150" value="${Math.min(150, base + 20)}"></label>
+ </div><button>Recalculate</button></form><div id="cases"></div>`,
+  );
+  const form = $("sensitivity");
+  let serial = 0;
+  form.oninput = () => {
+    serial++;
+    $("cases").replaceChildren();
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const id = ++serial;
+    try {
+      const rows = await api.send({
+        op: "sensitivity",
+        options,
+        low: +$("low").value,
+        high: +$("high").value,
+      });
+      if (id !== serial || !form.isConnected) return;
+      $("problem").textContent = "";
+      $("cases").innerHTML =
+        tab(
+          ["Demand", "Unchanged", "Best cost", "Gap", "Last start"],
+          rows.map((r, i) => [
+            button("use" + i, r.demand + "% ↗", "link"),
+            money(r.baseline),
+            money(r.cost),
+            money(r.gap),
+            r.latest
+              ? r.actions.length
+                ? "Jun " + r.latest
+                : "No change"
+              : "No fit",
+          ]),
+        ) +
+        "<p>Choose a percentage to apply the recommended combination.</p>" +
+        rows.map((r) => `<p><b>${r.demand}%</b> · ${names(r)}</p>`).join("");
+      rows.forEach(
+        (r, i) =>
+          ($("use" + i).onclick = () => {
+            close();
+            apply(r.demand);
+          }),
+      );
+    } catch (err) {
+      api.fail(err);
+    }
+  };
+  form.requestSubmit();
+}

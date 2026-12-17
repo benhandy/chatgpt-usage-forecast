@@ -10,7 +10,7 @@ import {
   blocked,
 } from "./ui.js";
 import { chart } from "./chart.js";
-import { compare, assign, names, gap } from "./portfolio.js";
+import { compare, assign, names, gap, scenarios } from "./portfolio.js";
 let pin;
 const stat = (label, val) =>
   `<div><div class="muted">${label}</div><strong>${money(val)}</strong></div>`;
@@ -70,7 +70,14 @@ export function overview(d, api) {
       stat("Unchanged", f.normal) +
       stat("With plan", p.cost);
     $("caption").innerHTML =
-      `<div class="row"><span>${money(f.base.pace)}/day · ${c.demand}% of recent demand</span><b>${f.crossing ? "Over on Jun " + f.crossing : "Within budget"}</b></div><p>Last 7 complete days · ${money(f.safe)}/day affordable through June 30</p>`;
+      `<div class="row"><span>${money(f.base.pace)}/day · ${c.demand}% of recent demand</span><b>${f.crossing ? "Over on Jun " + f.crossing : "Within budget"}</b></div><p>Last 7 complete days · ${money(f.safe)}/day affordable through June 30</p>${button("sensitivityOpen", "Test demand scenarios →", "link")}`;
+    $("sensitivityOpen").disabled = blocked(d);
+    $("sensitivityOpen").onclick = () =>
+      scenarios(d, api, (demand) => {
+        $("demand").value = demand;
+        manual = null;
+        schedule();
+      });
     $("when").textContent = "June " + c.start;
     $("start").setAttribute("aria-valuetext", "June " + c.start);
     const focusKey = document.activeElement.dataset.key;
@@ -140,6 +147,7 @@ export function overview(d, api) {
     clearTimeout(timer);
     serial++;
     $("actions").inert = true;
+    $("sensitivityOpen").disabled = true;
     $("below").inert = true;
     const bad = inputs.find((k) => !$(k).checkValidity());
     if (bad) {
