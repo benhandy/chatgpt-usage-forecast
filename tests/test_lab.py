@@ -316,3 +316,15 @@ class Blind(unittest.TestCase):
             with self.assertRaises(ValueError):
                 access(path,choose)
             self.assertNotEqual(case['token'],begin(path)['token'])
+
+from lab.service import query
+
+
+class Demo(unittest.TestCase):
+    def test_bad_seed(self):
+        with self.assertRaises(ValueError):
+            query(Path('.'),dict(op='year',seed=999))
+
+    def test_absent_study(self):
+        with TemporaryDirectory() as tmp:
+            self.assertTrue(query(Path(tmp),dict(op='study'))['missing'])
