@@ -260,3 +260,11 @@ class Spike(unittest.TestCase):
         self.assertEqual((alert['ref'], alert['delta']), ('2025-06-20/shared', 3000))
         self.assertEqual(alert['typical'], 4200)
         self.assertEqual(sum(alert['series']), 7*4200-3000)
+
+
+class RateVersion(unittest.TestCase):
+    def test_observed_model_changes_only_in_followup(self):
+        self.assertNotIn('Swift', {r['model'] for r in records(fixture())})
+        later = [r for r in records(fixture(stage=1)) if r['id']=='batch']
+        self.assertEqual(later[-1]['rateId'], 'Swift-3c')
+        self.assertEqual(later[-8]['rateId'], 'Atlas-8c')

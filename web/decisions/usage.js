@@ -144,10 +144,10 @@ export function usage(d, api) {
             k,
             `<p>Fictional rates effective on the service day. Calls × rate = charge. Duplicate status is a synthetic cohort annotation. Required retries are excluded from suppression.</p>` +
               tab(
-                ["Source ID", "Model", "Calls", "Rate", "USD", "Evidence"],
+                ["Source ID", "Rate version", "Calls", "Rate", "USD", "Evidence"],
                 matches.map((r) => [
                   r.ref,
-                  r.model,
+                  r.rateId,
                   r.calls,
                   money(r.rate),
                   money(r.amount),

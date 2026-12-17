@@ -51,5 +51,9 @@ def records(source):
     for day in source['days']:
         for meta, n, rate in zip(COHORTS, day['calls'], day['rates']):
             if n is not None:
-                yield dict(zip(COLUMNS, meta), date=day['date'], calls=n, rate=rate,
+                row = dict(zip(COLUMNS, meta))
+                if day['date'] > '2025-06-20' and row['id'] == 'batch':
+                    row.update(model='Swift', evidence='Observed route')
+                rate_id = f"{row['model']}-{rate}c"
+                yield dict(row, date=day['date'], calls=n, rate=rate, rateId=rate_id,
                            amount=n * rate, ref=day['date'] + '/' + meta[0])
