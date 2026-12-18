@@ -334,12 +334,14 @@ for word in ('$1,920','$1,268','$652','$7,288','Remove duplicates','realized'):
     await see("Comparison unchanged");
     await see("$492 over plan");
     assert.ok(!(await p.innerText("body")).includes("never-print"));
+    await p.click("#invoiceProof > summary");
     await p.locator("#billResult a").first().click();
     await p.selectOption("#ownerRow", "1");
     await see("$560");
     await p.selectOption("#scope", { index: 1 });
     await see("$475");
     await go("follow");
+    await p.click("#invoiceProof > summary");
     await p.locator('#billResult a[href*="extract"]').click();
     await see("$560");
     await p.selectOption("#scope", { index: 1 });

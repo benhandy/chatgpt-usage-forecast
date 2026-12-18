@@ -1,3 +1,4 @@
+import { html, bind } from "./outcome.js";
 import { strategyLabel } from "./compare.js";
 import { esc, save } from "/decisions/ui.js";
 import { date, action, rows, n, period } from "./common.js";
@@ -21,6 +22,9 @@ export const variance = (x, m) =>
 // The server withholds the difference for the whole selection if any line
 // fails a check. Never infer it from the two displayed totals.
 const recovery = {
+  "Different or missing approval receipt":"Use the invoice linked to this saved decision.",
+  "Different service window lengths":"Compare complete periods of equal duration or two full billing months.",
+  "Setup line missing":"Supply the setup amount, including an explicit zero if none was paid.",
   "Stale follow-up evidence":
     "The invoice period ended more than seven days before this check. Use a more recent pair of periods.",
   "Owner changed":
@@ -119,32 +123,11 @@ function report(c, b) {
   const { v, plan, m } = c;
   const original = b.rows.reduce((sum, r) => sum + c.index.get(r.id).amount, 0);
   const other = v.amount - original;
-  const issue = invoiceIssue(c, b);
-  const same = b.variance != null && b.actual === original && plan.net > 0;
-  const source = b.simulated
-    ? b.scenario === "upload"
-      ? "Fictional invoice · Local file"
-      : "Fictional invoice"
-    : "Imported invoice";
-  return `<div class="billGrid">
-      <div>
-        <div class="kicker">${period(b.start, b.end)} · ${source} · ${esc(b.currency)}</div>
-        <h2 aria-live="polite">${variance(b.variance, m)}${b.variance == null ? "" : " for " + n(b.total) + (b.total === 1 ? " workflow" : " workflows")}</h2>
-        <p class="lede">${strategyLabel(c)} <span>${m(b.planned)} expected · ${b.actual == null ? "Billed total unavailable" : m(b.actual) + "&nbsp;billed"}</span></p>
-        <p>${b.rows
-          .slice(0, 3)
-          .map((r) => esc(r.workflow))
-          .join(
-            " · ",
-          )}${b.rows.length > 3 ? " and " + n(b.rows.length - 3) + " more" : ""}</p>
-        ${issue ? `<p class="billIssue">${issue}</p>` : ""}
-        ${same ? `<p>The plan projected a ${m(plan.net)} reduction from ${m(original)}. The bill matched the original total, so the same amount appears here as an overrun.</p>` : ""}
-        <p><strong>Did the plan work?</strong> Savings are unverified. A simulation changes no traffic. Confirm which changes went live and whether service quality held up.</p>
-      </div>
-      <div>
-        ${charges(b, plan.fee, m)}
-        <p class="muted">${n(b.matched)} of ${n(b.total)} comparable · ${n(b.excluded)} other records excluded${b.actual == null ? " · A dash means unavailable." : ""}</p>
-      </div>
+  return `${html(c, b)}
+    <details id="invoiceProof"><summary>Invoice lines and coverage</summary>
+    <div class="billDetail">
+      ${charges(b, plan.fee, m)}
+      <p class="muted">${n(b.matched)} of ${n(b.total)} comparable · ${n(b.excluded)} other records outside this decision · A dash means unavailable.</p>
     </div>
     <div class="billContext">
       <h3>${period(v.start, v.end)} · Whole workspace</h3>
@@ -159,7 +142,7 @@ function report(c, b) {
           "Unchanged workspace costs": m(other),
           "Workspace estimate": m(plan.bill),
         })}
-        <p>The plan reuses original demand. The later bill covers only the selected workflows. It includes invoiced service, setup, credits and adjustments. We show a difference from plan only if all selected records are comparable.</p>
+        <p>The plan reuses original demand. The comparison table covers selected workflows. The whole bill requires matching charges for every workspace record. It includes invoiced service, setup, credits and adjustments. We show a difference from plan only if all selected records are comparable.</p>
       </details>
     </div>
     <h2>By workflow</h2>
@@ -178,19 +161,20 @@ function report(c, b) {
         })}
         <p>A dash means unavailable. The service check compares invoice lines with usage records for the same dates. It excludes setup, credits and adjustments.</p>
       </details>
-      <button id="billExport">Save comparison JSON</button>
-    </div>`;
+    </div></details>
+    <button id="billExport" class="link">Save comparison JSON ↓</button>`;
 }
 
 export function bill(c, root) {
   const { v, plan, strategy, settings } = c;
   root.classList.add("invoice");
-  root.innerHTML = `<div class="row">
-      <div class="kicker">${esc(v.workspace)} · ${v.simulated ? "Demo data" : v.source === "synthetic-import" ? "Local import · synthetic example" : "Local import"}</div>
-      <a href="#opportunities">Return to plan →</a>
+  root.innerHTML = `<div class="row billOrigin">
+      <div class="kicker">${esc(v.workspace)} · ${v.simulated ? "Demo data" : v.source === "synthetic-import" ? "Synthetic example" : "Local import"}</div>
+
     </div>
     <div class="row billTop">
       <h1>Check the next bill</h1>
+      <a href="#opportunities">Return to plan →</a>
       ${
         v.simulated && plan?.items.length
           ? `<label>Invoice scenario <select id="billScenario">
@@ -203,7 +187,7 @@ export function bill(c, root) {
           : ""
       }
     </div>
-    ${c.archive ? `<p><strong>Read-only · approval v${c.archive.version} · ${date(c.archive.at)}</strong><br>${c.archive.policy==="legacy-v1"?"Legacy screening allowed some newly failed cases. ":""}${c.archive.selection ? c.archive.selection.percent+"% rollout. ":""}Original simulation estimate, even if expired or rolled back. Approval does not confirm implementation.</p>` : ""}`;
+    ${c.archive ? `<p class="billOriginal"><strong>Read-only · approval v${c.archive.version} · ${date(c.archive.at)}</strong><br>${c.archive.policy==="legacy-v1"?"Legacy screening allowed some newly failed cases. ":""}${c.archive.selection ? c.archive.selection.percent+"% rollout. ":""}The saved estimate stays fixed. Only a linked rollout can support a savings estimate.</p>` : ""}`;
   if (!plan?.items.length) {
     root.insertAdjacentHTML(
       "beforeend",
@@ -220,10 +204,13 @@ export function bill(c, root) {
     <div id="billResult"></div>
     <div class="billTools">
       <details id="billUpload" ${v.simulated ? "" : "open"}>
-        <summary>Compare a local invoice file</summary>
-        <p>Choose a follow-1 JSON file for the period starting ${esc(v.end)} UTC. Match the original workspace, source and ${esc(v.currency)} currency. Use a later revision. ${v.simulated ? "Use fictional data only." : ""} Omit names, secrets and conversation text. Validation runs locally.</p>
+        <summary>Choose a next invoice</summary>
+        <p>Choose follow-1 (charges) or follow-2 (charges and outcomes) JSON for the period starting ${esc(v.end)} UTC. Match the original workspace, source and ${esc(v.currency)} currency. Use a later revision. ${v.simulated ? "Use fictional data only." : ""} Omit names, secrets and conversation text. Validation runs locally.</p>
         <label>Follow-up file <input type="file" id="billFile" accept=".json,application/json"></label>
         <div id="billPreview"></div>
+        ${c.archive && !v.simulated ? `<details id="billHelp"><summary>How do I add rollout evidence?</summary>
+          <p>Keep the invoice lines and usage records. Add the deployment reference, measured counts and fresh paired checks for each changed workflow. Replace the placeholders before importing. No quality checks yet? Leave evaluation null. Keep this receipt link private.</p>
+          <button class="link" id="billTemplate">Save private follow-2 template ↓</button></details>` : ""}
       </details>
       <button id="billReset">Reset comparison</button>
     </div>`,
@@ -234,7 +221,32 @@ export function bill(c, root) {
     preview = el("Preview"),
     error = el("Error"),
     progress = el("Progress");
-  let generation = 0;
+  if (el("Template")) el("Template").onclick = () => {
+    const selected = plan.items.map((r, i) => ({row:"replace-row-" + (i + 1), action:r.action}));
+    const template = {
+      schema:"follow-2", receipt:c.archive.digest, simulated:v.source === "synthetic-import",
+      evidence:null, lines:[],
+      implemented:selected.map(r => ({...r, reference:null})),
+      observations:selected.map(r => ({
+        ...r, started:null, active:null, baseline:null, candidate:r.action === "clean" ? "" : null,
+        eligible:null, percent:null, switched:null, skipped:null, returns:null,
+        protectedTouched:null, lostTasks:null, termsConfirmed:null,
+        remainingCovered:null, extraFee:null, evaluation:null,
+      })),
+    };
+    save("private-follow-2-template.json", JSON.stringify(template, null, 2));
+  };
+  let generation = 0, pending;
+  function discard(key = pending) {
+    if (!key) return;
+    if (key === pending) pending = null;
+    c.request("follow", {scenario:"upload", discard:key}).catch(() => {});
+  }
+  c.closeInvoice = () => discard();
+  el("Upload").ontoggle = () => {
+    if (!el("Upload").open && el("Dismiss") && !el("Dismiss").disabled)
+      el("Dismiss").click();
+  };
   const valid = (id) =>
     id === generation &&
     result.isConnected &&
@@ -244,22 +256,65 @@ export function bill(c, root) {
   function sync() {
     if (select) select.value = c.follow?.scenario || "";
   }
+  function focusDecision() {
+    const title = result.querySelector("h2");
+    if (!title) return;
+    title.focus({preventScroll:true});
+    window.scrollTo(0, 0);
+  }
+  async function reprice(next) {
+    discard();
+    const id = ++generation;
+    preview.replaceChildren();
+    error.textContent = "";
+    progress.textContent = "Checking the next period…";
+    try {
+      const raw = await c.file.text();
+      if (!valid(id)) return;
+      const updated = await c.request("follow", {scenario:"upload", raw, next});
+      if (!valid(id)) return;
+      c.next = next;
+      const math = result.querySelector("#outcomeWhy")?.open;
+      render(updated);
+      const proof = result.querySelector("#outcomeWhy");
+      if (math && proof) proof.open = true;
+      focusDecision();
+    } catch {
+      if (!valid(id)) return;
+      progress.textContent = "";
+      error.textContent = "Could not verify this goal. Your earlier result is unchanged. Check the saved decision.";
+      error.scrollIntoView({block:"nearest"});
+    }
+  }
   function render(b) {
     preview.replaceChildren();
     error.textContent = "";
     c.follow = b;
+    root.classList.toggle("hasOutcome", !!b);
+    el("Reset").hidden = !b;
+    el("Upload").querySelector("summary").textContent = b ? "Compare another invoice" : "Choose a next invoice";
     sync();
     result.innerHTML = b
       ? report(c, b)
       : `<p>${v.simulated ? "Select a scenario or upload a local invoice" : "Upload a local invoice"} to compare the ${period(v.start, v.end)} plan with the next bill.</p>`;
     progress.textContent = "";
-    if (b)
-      el("Export").onclick = () => {
+    if (!b) return;
+    bind(result, c, b, reprice);
+    const form = result.querySelector("#nextForm");
+    const cancelNext = () => {
+      if (progress.textContent === "Checking the next period…") {
+        generation++;
+        progress.textContent = "";
+      }
+    };
+    form?.addEventListener("input", cancelNext);
+    form?.addEventListener("reset", cancelNext);
+    el("Export").onclick = () => {
         if (!valid(generation) || c.follow !== b) return;
         save(
           "bill-comparison.json",
           JSON.stringify(
-            {
+            v.simulated ? {
               schema: "comparison-1",
               scale: 1_000_000,
               source: v.source,
@@ -273,6 +328,10 @@ export function bill(c, root) {
               settings,
               plan,
               comparison: b,
+            } : {
+              schema:"comparison-2", scale:1_000_000, start:v.start, end:v.end,
+              comparison:{...b, rows:b.rows.map(({id, workflow, owner, ...row}, i) =>
+                ({...row, record:i+1}))},
             },
             null,
             2,
@@ -281,7 +340,8 @@ export function bill(c, root) {
       };
   }
 
-  async function load(scenario, file) {
+  async function load(scenario, file, restore) {
+    discard();
     const id = ++generation;
     preview.replaceChildren();
     progress.textContent = file
@@ -298,58 +358,110 @@ export function bill(c, root) {
         );
         if (!valid(id)) return;
       }
+      if (restore) payload.next = restore.next;
+      else if (file && c.archive && c.upload) payload.preview = true;
       const b = await c.request("follow", payload);
-      if (!valid(id)) return;
+      if (!valid(id)) return discard(b.reviewHandle || null);
+      pending = b.reviewHandle;
+      if (restore) {
+        c.file = file;
+        c.next = restore.next;
+        render(b);
+        el("Upload").open = false;
+        for (const key of restore.disclosed || []) {
+          const node = result.querySelector("#" + key);
+          if (node) node.open = true;
+        }
+        window.scrollTo(0, restore.scroll || 0);
+        return;
+      }
       if (!file) {
         render(b);
         return;
       }
       sync();
+      el("File").value = "";
       progress.textContent = "File checked. Preview ready.";
+      const risk = b.outcome.records[b.outcome.lead];
+      const safety = risk?.quality.status === "critical"
+        ? `<p><strong>${esc(b.rows[b.outcome.lead].workflow)} · ${esc(risk.quality.summary)}</strong> ${esc(risk.reason)}</p>`
+        : "";
       preview.innerHTML = `<div class="panel"><h2>Invoice preview</h2>
+        ${safety}
         <p>${b.simulated ? "Fictional · " : ""}${period(b.start, b.end)} · ${b.matched} of ${b.total} selected workflows comparable · ${b.actual == null ? "Billed total unavailable" : c.m(b.actual) + " billed"}</p>
         <p>${invoiceIssue(c, b)}</p>
-        <p>Use this comparison in reports until you reset or change plans.</p>
+        <p>${b.rows.slice(0,3).map(r=>esc(r.workflow)).join(" · ")} · ${esc(strategyLabel(c))} · ${c.archive ? "Saved simulation v"+c.archive.version : "Hypothetical only"}</p>
         <div class="inline"><button class="primary" id="billApply">Use comparison</button>
         <button id="billDismiss">Discard</button></div></div>`;
-      if (el("Upload").open && document.activeElement === el("File"))
-        el("Apply").focus();
-      el("Apply").onclick = () => {
-        if (valid(id)) {
-          render(b);
+      if (el("Upload").open) {
+        const heading = preview.querySelector("h2");
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+      el("Apply").onclick = async () => {
+        if (!valid(id) || el("Apply")?.disabled) return;
+        el("Apply").disabled = el("Dismiss").disabled = el("File").disabled = el("Reset").disabled = true;
+        result.inert = true;
+        try {
+          const verified = b.reviewHandle
+            ? await c.request("follow", {scenario, accept:b.reviewHandle})
+            : c.archive && !v.simulated ? await c.request("follow", payload) : b;
+          if (!valid(id)) return;
+          result.inert = false;
+          el("File").disabled = el("Reset").disabled = false;
+          pending = null;
+          c.file = file;
+          c.next = null;
+          render(verified);
           el("Upload").open = false;
-          const title = result.querySelector("h2");
-          title.tabIndex = -1;
-          title.focus();
+          focusDecision();
+        } catch {
+          if (!valid(id)) return;
+          result.inert = false;
+          el("File").disabled = el("Reset").disabled = false;
+          discard();
+          preview.replaceChildren();
+          progress.textContent = "";
+          error.textContent = "Could not recheck this approval. Reopen the saved decision and latest invoice.";
+          el("File").focus();
         }
       };
       el("Dismiss").onclick = () => {
+        generation++;
+        discard();
         preview.replaceChildren();
         progress.textContent = "Preview discarded.";
         el("File").focus();
       };
     } catch {
       if (!valid(id)) return;
+      el("File").value = "";
       sync();
       progress.textContent = "";
       error.textContent = file
-        ? "File rejected. Comparison unchanged. Use valid follow-1 JSON up to 16 MB. Check the workspace, source, currency, service dates and revision, then choose the corrected file."
+        ? "File rejected. Comparison unchanged. Use valid follow-1 or follow-2 JSON up to 16 MB. Check the workspace, source, currency, service dates and revision, then choose the corrected file."
         : "Could not check this invoice. Comparison unchanged. Try another scenario or reopen the original data if your session expired.";
       if (file && el("Upload").open) error.scrollIntoView({ block: "nearest" });
     }
   }
   el("Reset").onclick = () => {
     generation++;
+    discard();
+    c.file = c.next = null;
     render(null);
     if (!select) el("Upload").open = true;
     (select || el("File")).focus();
   };
   el("File").onchange = (e) => {
     const file = e.target.files[0];
-    e.target.value = "";
     if (file) load("upload", file);
   };
   if (select) select.onchange = () => load(select.value);
   if (v.simulated && !c.follow) return load("matched");
   render(c.follow);
+  if (c.pendingBill) {
+    const file = c.pendingBill, restore = c.restoreInvoice;
+    c.pendingBill = c.restoreInvoice = null;
+    return load("upload", file, restore);
+  }
 }

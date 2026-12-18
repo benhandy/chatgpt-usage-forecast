@@ -107,10 +107,10 @@ def handle(path, request, data, simulated):
     op=request['op']
     v=book(data, data['evidence']['end'] if simulated else utc().date().isoformat(),
            op=='actors',strict=not simulated)
-    return dispatch(path,request,dict(v,simulated=simulated))
+    return dispatch(path,request,dict(v,simulated=simulated), original=data)
 
 
-def dispatch(path,request,v):
+def dispatch(path,request,v, *, original=None, reviews=None):
     op=request['op']
     if not v['simulated']:
         check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
@@ -136,10 +136,15 @@ def dispatch(path,request,v):
         if op == 'archive':
             check(request.keys() == {'op','snapshot'})
             return {'saved':saved}
+        request = dict(request)
+        if reviews is not None and request.get('scenario') == 'upload':
+            return _review(v, request, saved, original, *reviews)
+        proposed = request.pop('next', None)
         check(saved and request.keys() == {'op','snapshot','digest','scenario'} |
               ({'raw'} if request.get('scenario') == 'upload' else set()))
         check(saved['digest'] == request['digest'])
-        return compare(v,saved['plan'],request['scenario'],request.get('raw'))
+        return compare(v, saved['plan'], request['scenario'], request.get('raw'),
+                       saved=saved, original=original, proposed=proposed)
     if op in ('plan','follow','choice','overview') or (isinstance(op,str) and op.startswith('bundle-')):
         from .decision import decision
         return decision(path,v,request)
@@ -198,6 +203,50 @@ def snapshot(raw, day, actors):
     return dict(view,simulated=raw is None)
 
 
+def _review(view, request, saved, original, uploads, token):
+    """One preview per upload. Recheck today's exact archive on acceptance.
+
+    Retain only the derived comparison in memory until acceptance. An invoice
+    with thousands of lines need not travel twice, or be kept on the server.
+    """
+    from hashlib import sha256
+    from secrets import token_hex
+    from evidence.follow import compare
+    fields = {'op','snapshot','digest','scenario'}
+    check(saved and request['digest'] == saved['digest'])
+    now = utc()
+    guard = (saved['digest'], saved['unchanged'], saved['until'] <= now.timestamp(), now.date())
+    previous = uploads.invoices.get(token)
+    if 'discard' in request:
+        check(request.keys() == fields | {'discard'})
+        pending = uploads.reviews.get(token)
+        if pending and pending[0] == request['discard']:
+            del uploads.reviews[token]
+        return {'discarded': True}
+    if 'accept' in request:
+        check(request.keys() == fields | {'accept'} and token in uploads.reviews)
+        key, stamp, result, current = uploads.reviews[token]
+        check(key == request['accept'] and stamp == guard)
+    else:
+        check(fields | {'raw'} <= request.keys() <= fields | {'raw','preview','next'})
+        check(type(request.get('preview', False)) is bool)
+        result = compare(view, saved['plan'], 'upload', request['raw'], saved=saved,
+                         original=original, proposed=request.get('next'))
+        current = (result['revision'], result['recorded'], sha256(request['raw'].encode()).digest())
+    if previous:
+        check(current[0] >= previous[0] and current[1] >= previous[1])
+        if current[0] == previous[0] and not result['simulated']:
+            check(current == previous)
+    if request.get('preview'):
+        key = token_hex(24)
+        uploads.reviews[token] = key, guard, result, current
+        return dict(result, reviewHandle=key)
+    uploads.reviews.pop(token, None)
+    if 'Different or missing approval receipt' not in result['reasons']:
+        uploads.invoices[token] = current
+    return result
+
+
 def query(path, request, file=None, uploads=None):
     if request == {'op':'workflow-example'}:
         from evidence.follow import pair
@@ -223,7 +272,21 @@ def query(path, request, file=None, uploads=None):
                 uploads.forget(token)
     if request.get('op') == 'preflight':
         check(uploads is not None and request.keys() == {'op','raw'})
-        return uploads.preflight(request['raw'])
+        pre = uploads.preflight(request['raw'])
+        # Discover only a matching historical selection. Never return a receipt
+        # or any other source's private fields from an upload preview.
+        if path and Path(path).is_file():
+            from shadow.archived import load
+            view = snapshot(uploads.read(pre['upload']), utc().date().isoformat(), False)
+            try:
+                saved = load(path, view)
+            except (ValueError, OSError):
+                saved = None
+            if saved:
+                pre['saved'] = dict(version=saved['version'],
+                                    percent=saved.get('selection', {}).get('percent'),
+                                    count=len(saved['plan']['items']))
+        return pre
     if 'upload' in request:
         check(uploads is not None)
         request = dict(request)
@@ -238,7 +301,8 @@ def query(path, request, file=None, uploads=None):
         view = snapshot(uploads.read(token),utc().date().isoformat(),request.get('op')=='actors')
         if request['op'] in ('approve', 'bundle-approve', 'bundle-member-approve'):
             request['token'] = uploads.resolve_quote(token, request.get('token'))
-        result = dispatch(path,request,view)
+        original = decode(uploads.read(token)) if request['op'] == 'archived-follow' else None
+        result = dispatch(path,request,view, original=original, reviews=(uploads,token))
         if request['op'] in ('preview', 'bundle-preview', 'bundle-member-preview'):
             result = uploads.bind_quote(token, result)
         uploads.used(token, request['op'])
@@ -253,5 +317,7 @@ def query(path, request, file=None, uploads=None):
         check(all(type(n) is int for n in (seed,company,month)))
         check(seed in (*SEEDS,*HELD_OUT) and 0<=company<6 and 1<=month<=12)
         return case(seed,company,month)
-    view=snapshot(read_bytes(file),utc().date().isoformat(),request.get('op')=='actors')
-    return dispatch(path,request,view)
+    raw = read_bytes(file)
+    view=snapshot(raw,utc().date().isoformat(),request.get('op')=='actors')
+    return dispatch(path,request,view,
+                    original=decode(raw) if request['op'] == 'archived-follow' else None)

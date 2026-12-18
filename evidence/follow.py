@@ -84,7 +84,7 @@ def _measure(old, item, row, lines, implementation, blocked):
     if row is None:
         result['reasons'].append('Workflow missing')
         return result
-    if any(old[k] != row[k] for k in SCOPE) or row['attribution'] not in ('direct', 'mapped'):
+    if any(old[k] != row[k] for k in SCOPE) or row['attribution'] != old['attribution'] or row['attribution'] not in ('direct', 'mapped'):
         result['reasons'].append('Owner changed' if old['owner'] != row['owner'] else
                                  'Workflow scope or attribution changed')
         return result
@@ -117,7 +117,7 @@ def _account(row):
     return row['provider'], row['product'], row['account']
 
 
-def compare(view, plan, scenario, raw=None):
+def compare(view, plan, scenario, raw=None, *, saved=None, original=None, proposed=None):
     """The caller supplies a trusted recomputed plan. Never take browser prices."""
     if scenario == 'upload':
         check(isinstance(raw, str) and len(raw.encode('utf-8')) <= 16_000_000)
@@ -126,7 +126,11 @@ def compare(view, plan, scenario, raw=None):
         check(view['simulated'] and scenario in SIMULATIONS and raw is None,
               'Choose a later file for imported data.')
         data = example(scenario, [p['id'] for p in plan['items']])
+    from .observations import separate
+    from .outcomes import outcomes
+    data, receipt, observations = separate(data)
     later, lines, documented, duplicates = _read(data)
+    check(not observations.keys() - {item['id'] for item in plan['items']})
     if view['simulated']:
         check(data['simulated'], 'The demo accepts only a fictional follow-up.')
         now = '2025-08-10T00:00:00Z' if scenario == 'stale' else '2025-08-01T00:00:00Z'
@@ -135,6 +139,14 @@ def compare(view, plan, scenario, raw=None):
               'Use a corresponding synthetic import.')
         now = utc().strftime('%Y-%m-%dT%H:%M:%SZ')
     blocks = _gates(view, later, now)
+    if receipt and (not saved or receipt != saved['digest']):
+        blocks.append('Different or missing approval receipt')
+    # Twelve full billing months do not all have the same number of days.
+    def month(source):
+        start, end = (date.fromisoformat(source[k]) for k in ('start','end'))
+        return start.day == end.day == 1 and (end.year-start.year)*12 + end.month-start.month == 1
+    if later['coverage']['days'] != view['coverage']['days'] and not (month(view) and month(later)):
+        blocks.append('Different service window lengths')
     before = {r['id']: r for r in view['rows']}
     after = {r['id']: r for r in later['rows']}
     counts = Counter(map(_account, later['rows']))
@@ -151,7 +163,11 @@ def compare(view, plan, scenario, raw=None):
                 reasons.append('Shared account in later window')
             if (row['start'], row['end']) != (later['start'], later['end']):
                 reasons.append('Partial service window')
-        rows.append(_measure(before[key], item, row, lines[key], documented.get(key), reasons))
+        measured = _measure(before[key], item, row, lines[key], documented.get(key), reasons)
+        if receipt and item['fee'] and 'setup' not in lines[key]:
+            measured.update(setup=None, actual=None, variance=None)
+            measured['reasons'].append('Setup line missing')
+        rows.append(measured)
 
     def total(field):
         if rows and all(r[field] is not None for r in rows):
@@ -162,13 +178,18 @@ def compare(view, plan, scenario, raw=None):
     reasons = list(dict.fromkeys(reason for r in rows for reason in r['reasons']))
     if not rows:
         reasons.append('No changed workflows to compare')
-    return dict(scenario=scenario, simulated=data['simulated'], rows=rows, matched=matched,
+    bill = dict(scenario=scenario, simulated=data['simulated'] or view['source']=='synthetic-import', rows=rows, matched=matched,
                 total=len(rows), status='unresolved' if not matched else
                 'matched' if matched == len(rows) else 'partial',
                 reasons=reasons, verifiedSavings=None, duplicates=duplicates,
                 excluded=len(set(after) - selected), asOf=now[:10],
                 **{k: later[k] for k in ('start', 'end', 'recorded', 'revision', 'currency')},
                 **{k: total(k) for k in (*KINDS, 'planned', 'actual', 'variance', 'residual')})
+
+
+    bill['outcome'] = outcomes(view, plan, bill, later, lines, observations, receipt,
+                               saved, original, proposed, now)
+    return bill
 
 
 def example(scenario='matched', ids=('triage',)):

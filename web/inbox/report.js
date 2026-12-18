@@ -86,6 +86,7 @@ function invoice(c) {
     <p>${f.simulated ? "Fictional invoice" : "Imported invoice"} · ${n(f.matched)} of ${n(f.total)} comparable · ${n(f.excluded)} other records excluded</p>
     <p><strong>${m(f.planned)} expected · ${f.actual == null ? "Billed total unavailable" : m(f.actual) + " billed"} · ${variance(f.variance, m)}</strong></p>
     <p>Expected ${m(f.planned - p.fee)} for service plus ${m(p.fee)} setup. ${charges} The workspace estimate also includes ${m(unchanged)} outside these workflows.</p>
+    ${f.outcome?.records.map((r,i) => `<p><strong>Record ${i+1}</strong> · ${esc(r.note)}</p>`).join("") || ""}
     ${issue ? `<p>${issue}</p>` : ""}
   </div>`;
 }

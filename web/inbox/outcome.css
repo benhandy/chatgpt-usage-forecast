@@ -1,0 +1,231 @@
+/* The charge belongs to the workflow above it. The next target belongs to
+   the workspace and stays separate from the historical comparison. */
+.outcome {
+  color: var(--ink);
+  font-weight: 440;
+  font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.outcome p {
+  color: var(--quiet);
+  margin: 6px 0;
+  text-wrap: pretty;
+}
+.outcome strong { font-weight: 580 }
+.outcome button, .outcome summary { min-height: 44px; font-size: 15px }
+.outcome summary:hover { text-decoration: underline; text-underline-offset: 4px }
+.outcome :focus-visible { outline: 2px solid; outline-offset: 4px }
+.outcomeDates {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 16px;
+  color: var(--quiet);
+  font-size: 14px;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+}
+.outcomeSpread {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 22px 9%;
+  padding-block: clamp(32px, 5vw, 68px);
+}
+.outcomeVerdict { align-self: start }
+.outcomeScope {
+  color: var(--quiet);
+  font-size: 15px;
+  letter-spacing: -.02em;
+  font-weight: 520;
+}
+.outcomeScope bdi { color: var(--ink); font-weight: 600 }
+.outcomeVerdict :is(h2,h3) {
+  width: fit-content;
+  margin: 14px 0 20px;
+  font-size: clamp(42px, 5.2vw, 68px);
+  font-weight: 575;
+  letter-spacing: -.065em;
+  line-height: 1.03;
+  text-wrap: balance;
+  scroll-margin-top: 74px;
+}
+/* Programmatic heading focus has a margin mark. Interactive controls keep
+   their full focus ring. */
+.outcomeVerdict h2:focus-visible {
+  outline-color: transparent;
+  position: relative;
+}
+.outcomeVerdict h2:focus-visible::before {
+  content: "";
+  position: absolute;
+  inset: .1em auto .06em -10px;
+  border-left: 2px solid;
+}
+.outcomeVerdict h3 { font-size: 36px }
+.outcomeVerdict p {
+  max-width: 44ch;
+  font-size: clamp(17px, 1.45vw, 20px);
+  letter-spacing: -.03em;
+}
+.outcome p.outcomeReason { color: var(--ink) }
+.outcomeComparison {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: start;
+  border-top: 1px solid var(--ink);
+  padding-top: 14px;
+}
+.outcomeComparison .outcomeAmount {
+  color: var(--ink);
+  line-height: 1.25;
+  font-size: 20px;
+  letter-spacing: -.035em;
+  margin: 0 0 4px;
+}
+.outcomeAmount strong {
+  font-size: clamp(32px, 3.2vw, 46px);
+  font-weight: 560;
+  letter-spacing: -.055em;
+}
+.outcomeAmount strong.precise { font-size: inherit; letter-spacing: -.035em }
+.outcomeAmount strong { margin-right: .08em }
+.outcomeComparison .outcomeGap { color: var(--ink); margin: 2px 0 10px }
+.outcome .facts {
+  font-size: 15px;
+  margin: 12px 0;
+  letter-spacing: -.02em;
+}
+.outcome .facts > div {
+  border-color: var(--line);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.outcome .facts dd { margin-left: auto; font-weight: 550 }
+.outcome .facts dt { color: var(--quiet) }
+.outcomeComparison .facts { margin: 18px 0 8px; padding-block: 9px; border-block: 1px solid var(--line) }
+.outcomeComparison .facts > div { border: none; padding-block: 4px; font-size: 17px }
+.outcomeOwner { align-self: start; grid-column: 1; grid-row: 2 }
+.outcomeOwner summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 22px;
+  min-height: 48px;
+  padding: 11px 19px;
+  color: white;
+  background: var(--ink);
+  border-radius: var(--radius);
+  list-style: none;
+  font-weight: 550;
+}
+.outcomeOwner summary::-webkit-details-marker { display: none }
+.outcomeOwner summary:hover { background: #383836; text-decoration: none }
+.outcomeOwner[open] summary span { transform: rotate(180deg) }
+.outcomeOwner summary:focus-visible { outline-color: var(--ink) }
+.outcomeOwner .outcomeNote, .outcomePrint p {
+  color: var(--ink);
+  line-height: 1.5;
+  font-size: 16px;
+  white-space: pre-line;
+  margin: 18px 0;
+}
+.outcomeOwner [role=status] { font-size: 14px }
+.outcome p.outcomeWorkspace {
+  margin: 0 0 14px;
+  color: var(--quiet);
+  max-width: none;
+}
+.outcomeNext {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 9%;
+  border-top: 1px solid var(--line);
+  padding-block: 17px;
+}
+.outcomeNext h3, .outcomeMath h3 {
+  margin: 0 0 5px;
+  font-size: 18px;
+  font-weight: 560;
+  letter-spacing: -.03em;
+}
+.outcomeNext p { margin: 4px 0; color: var(--quiet) }
+.outcomeNext > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 22px;
+  max-width: 100%;
+}
+#nextGoal summary {
+  color: var(--ink);
+  font-weight: 560;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#nextGoal summary:hover { text-decoration-thickness: 2px }
+#nextForm { max-width: 440px; margin: 2px 0 8px }
+#nextForm p, #nextForm label { font-size: 15px }
+#nextForm p { margin-bottom: 14px }
+#nextForm .inline { align-items: end; gap: 12px 16px }
+#nextForm .inline label { flex: 1 1 170px; min-width: 0 }
+#nextForm :is(input:not([type=checkbox]),select) {
+  font-size: 16px;
+  min-height: 44px;
+  padding: 8px;
+  color: var(--ink);
+  font-weight: 480;
+}
+#nextForm .outcomeSlow {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 5px 0;
+  cursor: pointer;
+}
+#nextProblem:empty { display: none }
+#nextProblem { padding-left: 12px; border-left: 2px solid; color: var(--ink) }
+#nextRestore { font-weight: 480 }
+.outcomeMath { border-block: 1px solid var(--line) }
+.outcomeMath > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 22px 5%;
+  padding: 18px 0 24px;
+}
+.outcomeMath p { font-size: 15px }
+.outcome p.outcomeGroup { margin: 16px 0; max-width: none }
+.outcomeDecision + .outcomeDecision .outcomeSpread { padding-block: 28px }
+.outcomePrint { display: none }
+@media screen and (max-width: 820px) {
+  .outcomeSpread, .outcomeNext { grid-template-columns: 1fr 1fr; column-gap: 5% }
+}
+@media screen and (max-width: 700px) {
+  .outcomeSpread { display: flex; flex-direction: column; gap: 14px; padding-block: 22px }
+  .outcomeVerdict :is(h2,h3) { font-size: 38px; margin: 9px 0 12px }
+  .outcomeDates { display: grid; gap: 2px }
+  .outcomeComparison { width: 100%; padding-top: 12px; border-color: var(--line) }
+  .outcomeComparison .facts { padding-block: 6px; margin: 12px 0 4px }
+  .outcomeComparison .facts > div { font-size: 16px }
+  .outcomeNext { display: block; padding-block: 14px 8px }
+}
+@media (forced-colors: active) {
+  .outcomeOwner summary, .outcomeOwner summary:hover, #nextApply, #nextApply:hover {
+    forced-color-adjust: none; background: ButtonFace; color: ButtonText; border: 1px solid ButtonText;
+  }
+  .outcomeOwner summary:focus-visible, #nextApply:focus-visible { outline-color: Highlight }
+}
+@media print {
+  /* Browser print, including Ctrl+P with private disclosures expanded, uses
+     only the server-redacted text. The separate finance brief prints itself. */
+  body:has(.outcome):not(:has(dialog[open])) > :not(main),
+  .invoice:has(.outcome) > :not(#billResult),
+  #billResult:has(.outcome) > :not(.outcomePrint) { display: none !important }
+  .outcomePrint { display: block }
+  .outcomePrint strong { font-size: 24px }
+  .outcomePrint h3 { break-after: avoid }
+}

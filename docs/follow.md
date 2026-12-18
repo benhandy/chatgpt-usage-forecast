@@ -4,6 +4,8 @@ A forecast is an expectation. A shadow rule records a rehearsal. An invoice is a
 
 In the fictional Harbor case, routing Support triage was projected to cost $608 plus $100 setup. The next window shows $1,200 all-in. Recorded cost minus plan is **+$492 adverse variance**. There is no evidence that a provider implemented the proposed action. The variance alone cannot establish a missed saving. The lower-demand example halves the workload and cuts the service charge to $600. Under the old terms those 5,000 calls would already cost $600.
 
+For a saved simulation, [check quality and the measured rollout](outcomes.md) with follow-2. Reopening the exact original file in Workspace offers **Check next invoice** directly. The instructions below describe the original charge comparison.
+
 ## Reproduce a comparison
 
 Use the built-in fictional replay or supply a local follow-up file. Each comparison reads the current selection. Changing the strategy changes the comparison basis. Preserve the original [approval receipt](shadow.md) for a historical decision. Follow-up analysis never modifies it.

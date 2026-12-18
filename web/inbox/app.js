@@ -53,6 +53,11 @@ async function inbox(v, root, r) {
 let ctx;
 const nav = async (focus) => {
   const source = ctx;
+  ctx?.invoiceReview?.closeInvoice?.();
+  if (ctx?.invoiceReview && $("invoiceProof") && document.querySelector(".billOriginal")) {
+    ctx.invoiceReview.scroll = window.scrollY;
+    ctx.invoiceReview.disclosed = ["outcomeWhy","invoiceProof","ownerPreview"].filter(id => $(id)?.open);
+  }
   const revision = ++navigation;
   // Retire the old step before replacing the bill. Otherwise a keyboard
   // activation can race the receipt lookup and land on a detached button.
@@ -107,11 +112,13 @@ const render = async (focus) => {
       }
       const original = {
         ...ctx,
+        invoiceReview: undefined,
         settings: saved.constraints,
         plan: saved.plan,
         strategy: saved.strategy,
         follow: null,
         archive: saved,
+        pendingBill: ctx.pendingBill,
         result: {
           status:
             saved.plan.headroom < 0 && saved.strategy === "fewest"
@@ -127,6 +134,13 @@ const render = async (focus) => {
             digest: saved.digest,
           }),
       };
+      ctx.pendingBill = null;
+      const cached = ctx.invoiceReview;
+      if (cached?.archive.digest === saved.digest && !original.pendingBill && cached.file) {
+        original.pendingBill = cached.file;
+        original.restoreInvoice = cached;
+      }
+      ctx.invoiceReview = original;
       $("brief").onclick = () => finance(original);
       return bill(original, root);
     } finally {
@@ -214,8 +228,12 @@ async function init(upload = null, present = () => true, deadline, options = {})
   $("brief").disabled = false;
   $("brief").onclick = () => finance(ctx);
   if (upload || old) history.replaceState(null, "", upload ? "/workspace#analysis" : entry);
+  if (upload && options.archive) {
+    ctx.pendingBill = options.invoice;
+    history.replaceState(null, "", "/workspace#archive");
+  }
   await openLocation();
-  if (upload && !selection && ctx === next) {
+  if (upload && !options.archive && !selection && ctx === next) {
     const title = document.querySelector(".recorded h1");
     if (title) {
       title.tabIndex = -1;
