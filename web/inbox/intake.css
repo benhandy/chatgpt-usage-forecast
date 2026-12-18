@@ -142,3 +142,10 @@
 .fileObservations { padding: 0; list-style: none; font-size: 15px; font-variant-numeric: tabular-nums }
 .fileObservations li { padding-block: 8px; border-bottom: 1px solid var(--line) }
 .fileObservations li:last-child { border: 0 }
+
+/* Keep the settlement legible when the currency or precision is long. */
+.statement.itemized dl > div { flex-wrap: wrap; gap: 4px 12px }
+.statement.itemized dd { overflow-wrap: anywhere; min-width: 0 }
+.desk:has(.itemized) .filePeriod { margin-top: 14px; font-size: 15px }
+.desk:has(.itemized) h1 .unit { font-size: .76em }
+#readFiles li { overflow-wrap: anywhere }
