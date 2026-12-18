@@ -190,7 +190,59 @@ def _may_hold_money(sheet):
     return amounts and numbers
 
 
-def _parse(raw, choices, memory, item):
+def _multiplicities(data, fields, cols):
+    """Factor repeated service events only for a standalone, plain text ledger.
+
+    All cells already passed the decoder, header and page guards. Validate
+    every line ID before removing it from the equality key. Keep the first
+    ten rows verbatim for the trace. A late exception to the shape reverts
+    the *entire* input to normal row processing, without changing its order.
+    """
+    if not (1024 <= len(data) <= 100000 and len(cols) == 1 and
+            len(fields) == len(set(fields)) and 'lineid' in fields and
+            'currency' in fields and 'type' in fields):
+        return data, None
+    amount = next(iter(cols))
+    if fields[amount] not in ('cost','amount','billedcost','lineamount','netamount'):
+        return data, None
+    if set(fields) - {fields[amount], 'lineid', 'type','currency','servicedate','date',
+                      'project','provider','vendor','quantity','model','account','workspace','workflow'}:
+        return data, None
+    identifier, kind, ccy = map(fields.index, ('lineid','type','currency'))
+    first_code = None
+    identities, groups, weights, kept = set(), {}, {}, []
+    for i, entry in enumerate(data):
+        if i % 1024 == 0:
+            tables.checkpoint()
+        row, cells = entry
+        if len(cells) != len(fields):
+            return data, None
+        key = cells[identifier].strip()
+        if (not key or key in identities or _SUMMARY_HINT.search(key.lower()) or
+                cells[kind].lower() not in ('service','charge','usage','subscription') or
+                not _PLAIN_AMOUNT.fullmatch(cells[amount])):
+            return data, None
+        if i == 0:
+            first_code = cells[ccy]
+        if cells[ccy] != first_code:
+            return data, None
+        identities.add(key)
+        signature = tuple(cells[:identifier] + cells[identifier+1:])
+        if i < 10 or signature not in groups:
+            if len(groups) >= 1024:
+                return data, None
+            kept.append(entry)
+            groups[signature] = row
+            weights[row] = 1
+        else:
+            weights[groups[signature]] += 1
+    return kept, weights
+
+
+_PLAIN_AMOUNT = re.compile(r'-?(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,2})?')
+
+
+def _parse(raw, choices, memory, item, *, standalone=False):
     sheets = tables.read(raw)
     tables.checkpoint()
     candidates = []
@@ -235,7 +287,13 @@ def _parse(raw, choices, memory, item):
     if order:
         require(len(order)==1, 'Check for competing date conventions across the workbook.')
         choices = dict(choices,dates='dmy' if next(iter(order)).endswith('day first') else 'mdy')
-    lines = _records(sheet[offset+1:], fields, role, profile)
+    detail = sheet[offset+1:]
+    weights = None
+    if (standalone and role == 'invoice' and not profile and not choices and
+            not prepared and len(sheets) == 1 and not raw.startswith(b'PK') and
+            not raw.lstrip().startswith((b'{', b'[', b'\xff\xfe', b'\xfe\xff'))):
+        detail, weights = _multiplicities(detail, fields, cols)
+    lines = _records(detail, fields, role, profile)
     if role not in ('invoice','reported'):
         item['notes'].append('Separate evidence · adds no charges.')
         if role == 'quality':
@@ -337,7 +395,7 @@ def _parse(raw, choices, memory, item):
     reused = match in LAYOUT and match in fields and 'amount' not in choices
     if reused:
         choices = dict(choices, amount=str(fields.index(match)))
-    ledger = c.summarize(lines, fields, cols, profile, choices)
+    ledger = c.summarize(lines, fields, cols, profile, choices, weights=weights)
     if reused and any(diff for g in ledger['groups'].values() for _,_,_,diff in g['checks']):
         # A previous mapping is a convenience, never permission to ignore a new discrepancy.
         c.summarize(lines,fields,cols,profile,{k:v for k,v in choices.items() if k != 'amount'})
@@ -510,8 +568,8 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
         seen[digest] = i
         try:
             tables.checkpoint()
-            role, parsed = _parse(raw, choices.get(str(i),{}), memory, item)
-            count += len(parsed['rows'] if isinstance(parsed,dict) else parsed)
+            role, parsed = _parse(raw, choices.get(str(i),{}), memory, item, standalone=len(files)==1)
+            count += parsed['count'] if isinstance(parsed,dict) else len(parsed)
             require(count <= 100_000, 'Use at most 100,000 records across all attachments.')
             sources[role].append(parsed)
         except Question as e:

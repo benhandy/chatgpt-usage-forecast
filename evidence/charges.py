@@ -469,7 +469,7 @@ def settle(group, code, notes):
     group['expected_due'] = group['total'] + group['carry']
 
 
-def summarize(lines, fields, cols, profile, choice):
+def summarize(lines, fields, cols, profile, choice, *, weights=None):
     currency = profile['currency'] if profile else first(fields, CURRENCY)
     identifier = profile['id'] if profile else first(fields, ID)
     ix = profile['date'] if profile else first(fields, DATE)
@@ -542,19 +542,22 @@ def summarize(lines, fields, cols, profile, choice):
             bucket = (code, keys, tuple(d.get(x) for x in keys))
             require(bucket not in closed, f'Row {row} follows a subtotal for the same group.')
             running[bucket] = running.get(bucket, 0) + n
-        g['total'] += n
-        g['parts'][k] = g['parts'].get(k, 0) + n
+        occurrences = weights[row] if weights else 1
+        extended = n * occurrences
+        g['total'] += extended
+        g['parts'][k] = g['parts'].get(k, 0) + extended
         if k == 'service':
-            g['services'] += 1
+            g['services'] += occurrences
             if not g['leader'] or n > g['leader'][0]:
                 g['leader'] = (n, row)
         if not (d.get('workflow') and d.get('project') and d.get('account') and d.get('provider')):
-            g['unscoped'] += n
+            g['unscoped'] += extended
         if len(g['trace']) < 10:
             g['trace'].append(f'Row {row} · {k} {fmt(n,code)}')
         rows.append(dict(d, currency=code, amount=display(n), lineid=line or ''))
-    require(0 < len(rows) <= 100000 and len(groups) <= 12, 'Use 1 to 100,000 charge rows and up to 12 currencies.')
-    notes.append(f'{len(rows):,} lines counted once · {len(repeats)} duplicate IDs excluded' +
+    count = sum(weights.values()) if weights else len(rows)
+    require(0 < count <= 100000 and len(groups) <= 12, 'Use 1 to 100,000 charge rows and up to 12 currencies.')
+    notes.append(f'{count:,} lines counted once · {len(repeats)} duplicate IDs excluded' +
                  (' at rows ' + ', '.join(map(str,repeats[:10])) if repeats else ''))
     if profile:
         notes.append(profile['basis'])
@@ -563,7 +566,7 @@ def summarize(lines, fields, cols, profile, choice):
             settle(g, code, notes)
         require(len(g['checks']) <= 100, 'Separate the invoice into fewer summary groups.')
         notes.extend(g['trace'])
-        if len(rows) > 10:
+        if count > 10:
             notes.append('First ten included lines shown per currency. Category totals cover all included lines.')
         if g['unscoped']:
             notes.append(f'{fmt(g["unscoped"],code)} lacks complete provider, account, project or workflow fields.')
@@ -579,5 +582,5 @@ def summarize(lines, fields, cols, profile, choice):
             'Use one invoice identifier column to separate statements and revisions.')
     invoices = {d.get('invoiceid') or d.get('invoicenumber') for _,d in lines} - {None, ''}
     require(profile or len(invoices)<=1, 'Use one invoice identifier per table. Separate revised statements.')
-    return dict(rows=rows, groups=groups, invoices=invoices, grain=grain, low=low, high=high, dates=period(low, high), dated=dated,
+    return dict(rows=rows, count=count, groups=groups, invoices=invoices, grain=grain, low=low, high=high, dates=period(low, high), dated=dated,
                 scope=scoped, notes=notes, field=fields[i], column=i, basis=profile and profile['name'])
