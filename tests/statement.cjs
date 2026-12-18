@@ -173,7 +173,7 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     await shown(plan);
     // Uploaded contracts must distinguish recorded costs, the selected action
     // and a switch that only adds setup inside a paid allowance.
-    const sample = JSON.parse(execFileSync("python3", ["-m", "evidence.follow", "baseline"]));
+    const sample = JSON.parse(execFileSync("python3", ["-m", "evidence.follow", "baseline", "--strict"]));
     const upload = async () => {
       await p.click("#import");
       await p.setInputFiles("#baseFile", {
@@ -189,7 +189,7 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     assert.match(await p.innerText("h1"), /\$7,940 Recorded bill/);
     assert.match(await p.innerText("#includedCost"), /Research synthesis.*\$3,200/);
     const first = p.locator(".proposalLine").first();
-    assert.match(await first.innerText(), /Owner ops-support.*99\/100.*fallback delays/);
+    assert.match(await first.innerText(), /Owner ops-support.*600\/600.*fallback delays/);
     assert.match(await p.innerText("[data-proof=extract]"), /ops-finance.*verify duplicate IDs/);
     await first.press("Enter");
     assert.match(await p.innerText("dialog"), /Selected plan[\s\S]*\$492[\s\S]*75%[\s\S]*\$344/);
