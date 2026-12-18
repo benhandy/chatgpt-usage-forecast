@@ -623,6 +623,23 @@ DIMENSIONS = ('provider','vendor','account','accountid','billingaccountid','work
 
 def control_scopes(lines, fields):
     available = set(DIMENSIONS).intersection(fields)
+    # An account repeated on every row of one identified invoice is
+    # context, not a partition. A project-labelled control stays local.
+    invoice = first(fields, ('invoiceid','invoicenumber'))
+    if (available and invoice is not None and lines and
+            any(d['type'] in SUMMARY for _,d in lines)):
+        same = {fields[invoice]} | (available & {
+            'account','accountid','billingaccountid','entity','entityid','organizationid',
+            'region','workspace','workspaceid','provider','vendor','team','department','costcenter'})
+        initial = lines[0][1]
+        for i, (_, d) in enumerate(lines):
+            if i % 2048 == 0:
+                checkpoint()
+            same = {f for f in same if d.get(f) and d.get(f) == initial.get(f)}
+            if fields[invoice] not in same:
+                break
+        else:
+            available -= same
     result = {}
     shapes = set()
     for row,d in lines:
@@ -753,7 +770,13 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None, independent
         if not (d.get('workflow') and d.get('project') and d.get('account') and d.get('provider')):
             g['unscoped'] += extended
         if len(g['trace']) < 10:
-            g['trace'].append(f'Row {row} · {k} {fmt(n,code)}')
+            role = 'subscription' if k == 'fixed' and any(
+                key(d.get(f,'')) == 'subscription' for f in KIND if f != 'type') else k
+            location = f'Row {row}'
+            if isinstance(row, str) and ' on sheet ' in row:
+                ordinal_row, sheet_index = row.split(' on sheet ')
+                location = f'Sheet {sheet_index} · row {ordinal_row}'
+            g['trace'].append(f'{location} · {role} {fmt(n,code)}')
         rows.append(dict(d, currency=code, amount=display(n), lineid=line or ''))
     count = sum(weights.values()) if weights else len(rows)
     require(0 < count <= 100000 and len(groups) <= 12, 'Use 1 to 100,000 charge rows and up to 12 currencies.')
