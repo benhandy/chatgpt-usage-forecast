@@ -302,3 +302,62 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
 .lead #refEditor { max-width: 44ch }
 .lead #refEditor form { font-size: 16px }
 .ledger .columns > span:not(:first-child) { text-wrap: balance }
+
+/* Keep a review on the same sheet as ordinary evidence. */
+.simple main:has(#agentReview, #agentStart) { margin-top: clamp(44px, 10svh, 125px) }
+.desk:has(#agentReview, #agentStart) { row-gap: clamp(36px, 7svh, 78px) }
+.desk:has(#agentReview, #agentStart, #agentBusy) h1:focus { outline: 0 }
+.desk:has(#agentReview) h1 { margin: 18px 0 24px }
+.desk:has(#agentReview) .unit { font-size: .54em; line-height: 1.12 }
+.desk:has(#agentReview) .agentWords { font-size: .87em; line-height: 1.05; letter-spacing: -.065em }
+.desk:has(#agentReview) .lead > small { margin: -6px 0 8px }
+#agentReview .legend { margin: 18px 0 }
+:is(#agentReview, #agentProof) dl { margin: 0; font-variant-numeric: tabular-nums }
+:is(#agentReview, #agentProof) dl > div {
+  display: flex; flex-wrap: wrap; gap: 3px 16px; align-items: baseline; border-top: 1px solid var(--line);
+  padding-block: 9px; font-size: 17px; line-height: 1.45; letter-spacing: -.025em;
+}
+:is(#agentReview, #agentProof) dd { margin: 0 0 0 auto; text-align: right; color: var(--ink); font-weight: 540 }
+#agentReview .agentAction { border-top: 1px solid; font-size: 18px; line-height: 1.45; padding-top: 16px; margin: 0 0 12px; text-wrap: pretty }
+#agentReview .legend + .agentAction { border-color: var(--line) }
+#agentReview .tools { margin: 16px 0 0 }
+#readAgent, #agentSetup summary { display: flex; gap: 10px; align-items: center; font-size: 16px; font-weight: 550; width: fit-content; min-height: 46px }
+#agentSetup summary::-webkit-details-marker { display: none }
+#readAgent::after, #agentSetup summary::after { content: "+"; font-size: 20px; font-weight: 450 }
+#readAgent[aria-expanded=true]::after, #agentSetup[open] summary::after { content: "−" }
+#agentProof { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 6px }
+#agentProof h2 { margin: 0 0 12px; font-size: 17px }
+#agentProof p, #agentProof dl > div { max-width: none; font-size: 15px; line-height: 1.5; margin: 0 0 12px }
+#agentProof dl > div { margin: 0; padding-block: 7px }
+#agentProof dt::first-letter { text-transform: uppercase }
+#agentStart, #agentBusy { padding-top: 20px }
+#agentStart .tools { margin: 18px 0 12px }
+#agentStart > small { max-width: 42ch }
+#agentSetup { margin-top: 22px; padding: 6px 0 0; border-top: 1px solid var(--line) }
+#agentSetup p { font-size: 15px; color: #53534f }
+#agentSetup > div { display: flex; gap: 14px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); font-size: 14px }
+#agentSetup code { user-select: all }
+#agentSetup button { font-size: 14px; text-decoration: underline; text-underline-offset: 4px }
+.agentPair { margin-bottom: 20px; border-bottom: 1px solid var(--line) }
+.agentPair button { margin: 15px 0 20px }
+.examplePicker { max-width: 100% }
+.examplePicker select { width: 100%; margin-top: 7px; min-height: 46px; font-size: 16px; font-weight: 475 }
+.shelf .examplePicker { display: flex; align-items: center; gap: 3px 16px; flex-wrap: wrap }
+.shelf .examplePicker select { width: auto; font-size: 14px; margin: 0 }
+@media(max-width:850px) {
+  .simple main:has(#agentReview, #agentStart, #choose) { margin-top: 24px }
+  .desk:has(#agentReview, #agentStart, #choose) { row-gap: 22px }
+  .desk:has(#agentReview) h1 { margin: 12px 0 16px }
+  .desk:has(#agentReview) .unit { font-size: .62em }
+  .desk:has(#agentReview) .lead > small { margin: 0 }
+  .desk:has(#choose) button.pick { padding: 15px 0 }
+  #agentReview dl > div { padding-block: 6px; font-size: 16px }
+  #agentReview .legend { margin: 14px 0 }
+  #agentReview .agentAction { font-size: 16px; padding-top: 12px }
+}
+@media print {
+  #agentStart, #agentBusy, #readAgent, #agentReview small { display: none !important }
+  #agentProof[hidden] { display: block !important }
+  #agentProof p, #agentReview dl > div, #agentProof dl > div { break-inside: avoid; font-size: 11pt; padding-block: 3px }
+  .desk:has(#agentReview) .unit, .desk:has(#agentReview) .amount { font-size: 21pt }
+}

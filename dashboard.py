@@ -49,7 +49,7 @@ for layer in ("interior", "glass"):
 LAB["/charges.csv"] = ("inbox/charges.csv", "text/csv")
 for route in ("/workspace", "/inbox", "/demo"):
     LAB[route] = ("inbox/index.html", "text/html")
-for module in ("app", "common", "views", "policy", "risk", "plan", "compare", "bill", "report", "importer", "guide", "rollout", "workspace", "earlier", "drivers", "link", "trial", "work", "outcome", "intake", "ordinary"):
+for module in ("app", "connected", "common", "views", "policy", "risk", "plan", "compare", "bill", "report", "importer", "guide", "rollout", "workspace", "earlier", "drivers", "link", "trial", "work", "outcome", "intake", "ordinary"):
     LAB[f"/inbox/{module}.js"] = (f"inbox/{module}.js", "text/javascript")
 for style in ("main", "risk", "plan", "invoice", "workspace", "trial", "work", "outcome", "intake"):
     LAB[f"/inbox/{style}.css"] = (f"inbox/{style}.css", "text/css")
@@ -192,6 +192,8 @@ class Handler(BaseHTTPRequestHandler):
         body = (WEB/name).read_bytes()
         if name == "inbox/index.html" and getattr(self.server.args, "opportunities", None):
             body = body.replace(b"<body>", b"<body data-configured>")
+        if name == "inbox/index.html" and getattr(getattr(self.server, "portal", None), "operator", None):
+            body = body.replace(b"<body>", b"<body data-pairing>")
         self.reply(body, mime=mime)
 
     def _disconnected(self):
@@ -214,6 +216,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({}, 403)
         try:
             size = int(self.headers.get("Content-Length", "-1"))
+            if self.path == "/connected":
+                if not server.args.demo or not 0 < size <= 1024 or len(self.headers.get_all('Content-Length')) != 1:
+                    return self.reply({}, 403)
+                try:
+                    from connected.portal import Portal
+                    message = strict_json(self.rfile.read(size).decode("utf-8"))
+                    if not hasattr(server, 'portal'):
+                        server.portal = Portal()
+                    return self.reply(server.portal.respond(message))
+                except Exception:
+                    return self.reply({"error": "Review unavailable. Check the source or request a new code."}, 400)
             opportunity = self.path in ("/opportunities", "/example-data", "/intake")
             limit = 24_000_000 if opportunity and server.args.demo else 2_000_000
             if not 0 < size <= limit:
@@ -331,7 +344,10 @@ def main():
     parser.add_argument("--every", type=int, metavar="MINUTES", help="repeat in this foreground process")
     parser.add_argument("--dry-run", action="store_true", help="preview sync schedule without reading data")
     parser.add_argument('--opportunities', type=Path, help='private normalized file for /inbox only with --demo')
+    parser.add_argument('--reviews', type=Path, help='private operator policy for one-use Workspace pairings')
     args = parser.parse_args()
+    if args.reviews and (not args.demo or args.sync or args.every or args.opportunities):
+        parser.error('Use --reviews with a standalone --demo workspace.')
     if args.opportunities and (not args.demo or args.sync or args.every):
         parser.error('Use --opportunities with --demo only, without scheduled refresh.')
     args.retry = True
@@ -352,6 +368,12 @@ def main():
             return scheduled(args)
         with Dashboard(("127.0.0.1", args.port), Handler) as server:
             server.args = args
+            if args.reviews:
+                from connected.portal import Portal
+                try:
+                    server.portal = Portal(args.reviews)
+                except Exception:
+                    parser.error('Check the private review policy and permissions.')
             server.db_path = state_path(args)
             server.host = f"127.0.0.1:{server.server_port}"
             # The legacy forecast initializes on its first read. Home needs no ledger.

@@ -17,6 +17,7 @@ function ask(item, name, primary) {
   const detail = text => text ? `<small>${text.split(" · ").map(esc).map(part =>
     `<span>${part}</span>`).join(" · ")}</small>` : "";
   const guidance = {
+    association: "Use a reference supplied by the issuer. Your answer only compares these figures for review.",
     sheet: "Check which sheet lists the individual charges or records for this period.",
     amount: "Match a line against the invoice. Check the currency, units and whether discounts are included.",
     scale: "Check the export’s unit label or match a single line against its price on the invoice.",
@@ -122,7 +123,7 @@ function statement(v) {
 }
 
 function actionLabel(v, active) {
-  if (v.residual) return "Open for review →";
+  if (v.residual || v.due_authority) return "Open for review →";
   if (active) return "Update analysis →";
   if (v.bridge) return "Open analysis →";
   return v.driver && !v.operation ? "See what drove the bill →" : "Use these files →";
@@ -205,14 +206,13 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const opened = active === state;
     const stage = opened ? "Analysis" : active ? "Preview changes" : "Preview";
     const previous = !v.ready && (active || prior?.state);
-    const status = previous ? (active ? "Previous analysis" : "Previous preview") +
-      (previous.v.outcome ? " · Whole workspace" : "") : stage;
+    const status = previous ? "Changes on hold" : stage;
     const index = v.items.findIndex(item => item.question);
     const primary = index >= 0 && !previous;
     const name = index < 0 ? "" : label(sources[index].file, index);
     const question = index < 0 ? "" : ask(v.items[index], name, primary);
     const add = v.operation?.next?.startsWith("Add ") && !v.outcome ? v.operation.next : "Add files";
-    const read = previous ? proof(previous.v, previous.sources, previous.log) : proof(v, sources, log);
+    const read = proof(v, sources, log);
     const list = `<div class="fileSources">
       <ol>${v.items.map((item, i) => attachment(item, i, sources)).join("")}</ol>
       <input type="file" accept="${formats}" hidden id="addFiles" multiple>
@@ -247,7 +247,12 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       document.querySelector(".desk .caption").id = "questionSource";
       title.setAttribute("aria-describedby", "questionSource questionReason");
     } else {
-      const lead = previous ? previous.v : v;
+      // Never place an accepted number or its proof beside a rejected replacement.
+      const lead = previous ? {
+        title: index < 0 ? "Check the new file." : "One detail to check.",
+        detail: active ? "Your earlier analysis is unchanged. Cancel changes to return to it." :
+          "The previous preview is unchanged. Undo changes to return to it.",
+      } : v;
       page(heading(lead), body, status, false, {
         lead: `${lead.detail ? `<p>${esc(lead.detail)}</p>` : ""}${read}`,
         foot,

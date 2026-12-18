@@ -50,7 +50,7 @@ for ((i=0; i<100; i++)); do
   sleep 0.1
 done
 grep -F "Open http://127.0.0.1:$DEMO_PORT/home" "$work/demo.log"
-for suite in arrival workspace period drivers vitrine browser decisions stress inbox portfolio import_feedback clarity rollout statement workflow recommendation outcomes onboarding statement_ui reconciliation; do
+for suite in arrival workspace period drivers vitrine browser decisions stress inbox portfolio import_feedback clarity rollout statement workflow recommendation outcomes onboarding statement_ui reconciliation connected; do
   echo "Running tests/$suite.cjs"
   mkdir -p "$shots/$suite"
   SHOTS="$shots/$suite" node "tests/$suite.cjs"

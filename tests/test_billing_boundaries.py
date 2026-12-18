@@ -85,3 +85,58 @@ class BillingBoundaries(TestCase):
                 text = f'{heading},Amount,Currency\nService,30,USD\n{label},20,USD\nTotal,50,USD'
                 self.assertFalse(review([text.encode()])[0]['ready'],label)
         self.assertFalse(review([b'Type,Label,Amount,Currency\nCharge,cents,4500,USD\nTotal,cents,4500,USD'])[0]['ready'])
+
+class KeyedTables(TestCase):
+    def test_one_document_scope_even_without_a_printed_control(self):
+        for heading, left, right in [
+            ('Provider', 'Issuer A', 'Issuer B'), ('Vendor', 'A', 'B'),
+            ('Account ID', '002', '2'), ('Issue version', 'A', 'B'),
+            ('Billing month', '2025-12', '2026-01'),
+            ('Invoice month', '2025-12', '2026-01'),
+        ]:
+            for keys in ('Invoice ID', 'Invoice ID,Invoice number', 'Document UID'):
+                with self.subTest(keys=keys, heading=heading):
+                    ids = '090,010' if ',' in keys else '090'
+                    def inspect(last):
+                        return review([(f'{keys},{heading},Type,Amount,Currency\n'
+                                       f'{ids},{left},Service,1,USD\n'
+                                       f'{ids},{last},Service,2,USD').encode()])[0]
+                    self.assertEqual(inspect(left).get('total'), '3')
+                    bad = inspect(right)
+                    self.assertFalse(bad['ready'])
+                    self.assertNotIn('total', bad)
+
+    def test_unkeyed_usage_can_span_providers(self):
+        view = review([b'Provider,Type,Amount,Currency\nA,Service,1,USD\nB,Service,2,USD'])[0]
+        self.assertEqual(view['total'], '3')
+
+    def test_posting_classification_drives_the_contribution_trail(self):
+        for field in ('Entry class','Posting type','Charge class','Txn type'):
+            with self.subTest(field=field):
+                view = review([(field+',Amount,Currency\nUsage,11,USD\nTax,1,USD\nCredit,-5,USD').encode()])[0]
+                self.assertEqual(view['total'], '7')
+                notes = view['items'][0]['notes']
+                self.assertIn('Row 3 · tax $1', notes)
+                self.assertIn('Row 4 · credit −$5', notes)
+
+    def test_fee_is_a_posting_only_when_explicitly_typed(self):
+        evidence = b'Type,Amount,Currency\nUsage,10,USD\nFee,1,USD'
+        self.assertEqual(review([evidence])[0]['total'], '11')
+        ambiguous = b'Type,Amount,Currency,Fee\nUsage,10,USD,1'
+        self.assertFalse(review([ambiguous])[0]['ready'])
+
+    def test_provider_allocation_requires_distinct_projects_and_one_issuer(self):
+        rows = (b'Invoice ID,Line ID,Issuer,Project,Provider,Type,Amount,Currency\n'
+                b'01,L1,Market,A,Cloud,Service,4,USD\n01,L2,Market,B,Storage,Service,2,USD')
+        self.assertEqual(review([rows])[0]['total'], '6')
+        for replacement in (b'Other,B', b'Market,A'):
+            self.assertFalse(review([rows.replace(b'Market,B',replacement)])[0]['ready'])
+
+    def test_punctuation_does_not_identify_two_distinct_bills(self):
+        first = b'Invoice number,Type,Amount,Currency\nAB-001,Usage,1,USD'
+        second = first.replace(b'AB-001', b'AB001')
+        result = review([first, second])[0]
+        self.assertEqual(result['title'], 'Files reviewed separately.')
+        self.assertIn('may overlap', result['detail'])
+        self.assertNotIn('total', result)
+        self.assertEqual(len(result['facts']), 2)

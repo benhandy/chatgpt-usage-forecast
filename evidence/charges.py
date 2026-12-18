@@ -109,7 +109,7 @@ def kind(s, cloud):
              'closingbalance','remainingbalance','outstandingbalance'):
         return 'amount due'
     if k in ('total','invoicetotal','statementtotal','grandtotal','newcharges','currentcharges',
-             'currentchargestotal','currentperiodcharges','nettotal','totalnewcharges','totalcurrentcharges','totalamount','totalbilled','totalcharges'):
+             'totalforthisperiod','totalforcurrentperiod','currentchargestotal','currentperiodcharges','nettotal','totalnewcharges','totalcurrentcharges','totalamount','totalbilled','totalcharges'):
         return 'total'
     if k.startswith('subtotal') or k.endswith('subtotal'):
         return 'subtotal'
@@ -124,12 +124,12 @@ def kind(s, cloud):
             and not any(word in k for word in
                         ('budget','priorcharge','previousperiod','priorperiod','priorinvoice','listprice',
                          'usagecredit','unitprice','unitrate','ratecard','alreadynetted','alreadyapplied',
-                         'draft','provisional','unapproved','planned','cancelled','superseded','prepayment',
+                         'pending','unconfirmed','signunknown','draft','provisional','unapproved','planned','cancelled','superseded','prepayment',
                          'amountpayable','prepaidpurchase','topup','nettedcredit','includedcredit',
                          'includescredit','includingtax','includingcredit','amountremaining')),
             'Separate rates, plans and previously included amounts from signed charges.')
     for category, names in (
-        ('credit', ('credit', 'refund', 'rebate')), ('discount', ('discount',)),
+        ('credit', ('credit', 'refund', 'rebate', 'servicecredit')), ('discount', ('discount',)),
         ('tax', ('tax', 'vat', 'gst', 'salestax')), ('adjustment', ('adjustment', 'correction')),
         ('setup', ('setup', 'onetime', 'installation')), ('fixed', ('fixed', 'subscription', 'seat', 'license')),
     ):
@@ -681,7 +681,11 @@ def settle(group, code, notes):
         if label != 'amount due':
             notes.append(f'Row {row} · {label} {fmt(n,code)} · outside current charges')
     row, due = controls['amount due']
-    group['checks'].append((row,'amount due',due,group['total'] + previous + payment - due))
+    if len(controls) == 1 and group['total'] != due:
+        group['unallocated'] = group['total'] - due
+        notes.append(f'Row {row} · printed due {fmt(due,code)} excluded · account activity missing')
+    else:
+        group['checks'].append((row,'amount due',due,group['total'] + previous + payment - due))
     group['carry'] = previous + payment
     group['expected_due'] = group['total'] + group['carry']
 
@@ -710,6 +714,9 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None, independent
         require(len(set(fields).intersection(ID)) <= 1,
                 'Use one line identifier to check for repeated charges.')
         if set(fields).intersection(INVOICE):
+            for field in set(fields).intersection(INVOICE):
+                require(all(d.get(field) or d['type'] in SUMMARY for _,d in lines),
+                        'A charge has no invoice key. Identify its invoice before adding it.')
             require('chargeperiod' not in fields,
                     'Use one explicit service month or service date instead of an additional charge period.')
             if any(d['type'] in SUMMARY for _,d in lines):
@@ -826,8 +833,12 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None, independent
     scoped = {tuple(d.get(f) for f in DIMENSIONS) for d in rows if d['type'] in ('service','fixed')}
     if not any(any(s[:9]) for s in scoped):
         scoped.clear()
-    require(profile or len(set(INVOICE).intersection(fields)) <= 1,
-            'Use one invoice identifier column to separate statements and revisions.')
+    identifiers = set(INVOICE).intersection(fields)
+    if not profile and len(identifiers) > 1:
+        require(identifiers == {'invoiceid','invoicenumber'} and
+                all(d.get('invoiceid') and d.get('invoicenumber') for _,d in lines) and
+                len({(d['invoiceid'], d['invoicenumber']) for _,d in lines}) == 1,
+                'Use a single complete invoice ID and number pair across this table.')
     invoices = {d.get('invoiceid') or d.get('invoicenumber') or d.get('invoice') for _,d in lines} - {None, ''}
     require(profile or len(invoices)<=1, 'Use one invoice identifier per table. Separate revised statements.')
     return dict(rows=rows, count=count, groups=groups, invoices=invoices, grain=grain, low=low, high=high, dates=period(low, high), dated=dated,

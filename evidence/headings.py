@@ -13,22 +13,36 @@ from . import charges as c, export_profiles, operational, tables
 # Closed spelling variants only. In particular, a qualifier on a monetary
 # field is never removed to force a match on "amount" or "cost".
 _NAMES = {
-    'lineid': ('line reference', 'linereference', 'entry id', 'entryid', 'ligne',
+    'lineid': ('line key', 'invoice line key', 'line ref', 'line ref.', 'line reference', 'id de ligne', 'id riga', 'id da linha', 'positions id', 'linereference', 'entry id', 'entryid', 'ligne',
                'ligne id', 'posición', 'línea', 'position', 'line identifier', 'id ligne', 'id de línea', 'zeilen id'),
-    'invoiceid': ('statement id', 'statementid', 'facture', 'factura', 'beleg', 'invoice identifier', 'billing document id', 'id de facture', 'id de factura'),
-    'invoicenumber': ('invoice no', 'numéro de facture', 'número de factura', 'rechnungsnummer'),
-    'servicedate': ('date of service', 'service day', 'date de service', 'fecha de servicio', 'leistungsdatum'),
-    'postingdate': ('date posted', 'date de comptabilisation', 'fecha de contabilización', 'buchungsdatum'),
-    'servicemonth': ('month of service', 'mois de service', 'mes de servicio', 'leistungsmonat'),
+    'invoice': ('facture', 'factura', 'rechnung', 'fattura', 'fatura'),
+    'invoiceid': ('invoice identifier', 'internal invoice id', 'invoice internal id',
+                  'id facture', 'id de facture', 'id de factura', 'id da fatura', 'id fattura', 'rechnungs id'),
+    'invoicenumber': ('invoice no', 'invoice no.', 'invoiceno', 'invoice nbr', 'invoice #', 'printed invoice number',
+                      'n° de facture', 'nº de facture', 'nº de factura', 'numéro de facture', 'número de factura', 'rechnungsnummer',
+                      'numero fattura', 'número da fatura'),
+    'issuer': ('rechnungssteller', 'anbieter', 'invoice issuer', 'issued by', 'billed by', 'issuing entity', 'émetteur', 'emisor', 'aussteller', 'emittente', 'emitente'),
     'entity': ('legal entity', 'legalentity', 'entité juridique', 'entidad legal'),
+    'billedentity': ('bill to entity', 'entité facturée', 'entidad facturada'),
+    'revision': ('rev', 'invoice revision', 'révision', 'revisión', 'revisione', 'revisão'),
+    'account': ('acct', 'compte', 'cuenta', 'konto', 'conta', 'conto'),
+    'accountid': ('account identifier', 'id du compte', 'id de cuenta', 'konto id', 'id da conta'),
+    'accountnumber': ('account #', 'account no', 'account no.', 'numéro de compte', 'número de cuenta', 'kontonummer'),
+    'billingmonth': ('bill month', 'mese di fatturazione', 'mês de faturação', 'mês de faturamento', 'periodo de facturación', 'abrechnungszeitraum', 'month billed', 'invoicing month', 'month of billing', 'mois de facturation', 'mes de facturación', 'abrechnungsmonat'),
+    'servicedate': ('date of service', 'service day', 'date de service', 'fecha de servicio', 'leistungsdatum',
+                    'data do serviço', 'data del servizio'),
+    'postingdate': ('date posted', 'date de comptabilisation', 'fecha de contabilización', 'buchungsdatum'),
+    'servicemonth': ('month of service', 'mois de service', 'mes de servicio', 'leistungsmonat',
+                     'mês do serviço', 'mese del servizio'),
     'project': ('project code', 'projectcode', 'project name', 'projectname', 'projet', 'proyecto', 'projekt'),
-    'linetype': ('entry type', 'entrytype', 'transactiontype', 'item type', 'itemtype', 'typ', 'transaction type', 'record type', 'row type', 'line category', 'line item type',
-                 'type de ligne', 'tipo de línea', 'tipo', 'zeilentyp', 'buchungsart'),
-    'description': ('descripción', 'libellé', 'beschreibung'),
+    'linetype': ('entry class', 'entryclass', 'posting type', 'postingtype', 'txn type', 'txntype',
+                 'charge class', 'chargeclass', 'entry type', 'entrytype', 'transactiontype', 'item type', 'itemtype', 'typ', 'transaction type', 'record kind', 'record type', 'row type', 'line category', 'line item type',
+                 'type de ligne', 'tipo de línea', 'tipo de linha', 'tipo di riga', 'tipo', 'zeilentyp', 'buchungsart', 'art'),
+    'description': ('details', 'item description', 'service description', 'descripción', 'libellé', 'beschreibung'),
     'status': ('invoice status', 'invoicestatus', 'statement status', 'billing status', 'état', 'estado', 'statut'),
     'currency': ('curr', 'iso currency', 'iso currency code', 'currency iso code',
-                 'devise', 'moneda', 'divisa', 'währung'),
-    'amount': ('amt', 'importe', 'monto', 'montant', 'betrag'),
+                 'devise', 'moneda', 'divisa', 'währung', 'moeda', 'valuta'),
+    'amount': ('signed amount', 'signedamount', 'posted amount', 'monetary amount', 'amt', 'importe', 'monto', 'montant', 'betrag', 'importo', 'montante', 'valor'),
     'lineamount': ('line value', 'item amount', 'line item amount', 'montant de la ligne'),
     'billedamount': ('amount billed', 'billed total', 'total billed', 'billed charges',
                      'montant facturé', 'importe facturado', 'rechnungsbetrag'),
@@ -41,34 +55,55 @@ _NAMES = {
     'amountdue': ('balance due', 'outstanding balance', 'montant dû', 'importe adeudado'),
 }
 _ALIASES = {name: role for role, names in _NAMES.items() for name in names}
+_SCALES = {
+    'cents': ('cents', 'in cents', 'centimes', 'en centimes', 'céntimos', 'en céntimos',
+              'centavos', 'em centavos', 'centesimi', 'in centesimi', 'in cent'),
+    'minorunits': ('minor units', 'in minor units', 'unités mineures', 'unidades menores'),
+}
+
+
+def _add_scales():
+    for name in ('amount', 'line amount', 'net amount', 'cost', 'billed cost', *_NAMES['amount']):
+        role = _ALIASES.get(name, c.key(name))
+        for scale, terms in _SCALES.items():
+            for term in terms:
+                if c.key(f'{name} {term}') != role + scale:
+                    _ALIASES[f'{name} {term}'] = _ALIASES[f'{name} ({term})'] = role + scale
+
+
+_add_scales()
 _LABELS = {
-    'service': ('leistung', 'servicio', 'prestation', 'cargo'),
-    'tax': ('tva', 'taxe', 'impuesto', 'iva', 'steuer', 'mwst'),
-    'credit': ('avoir', 'crédit', 'abono', 'crédito', 'gutschrift'),
-    'discount': ('remise', 'descuento', 'rabatt'),
-    'total': ('total de la facture', 'total factura', 'total de factura', 'gesamt', 'gesamtsumme', 'gesamtbetrag'),
-    'subtotal': ('sous total', 'zwischensumme'),
-    'previous balance': ('solde précédent', 'saldo anterior'),
-    'payment': ('paiement', 'pago', 'zahlung'),
-    'amount due': ('montant dû', 'importe adeudado', 'total a pagar', 'zahlbetrag'),
+    'service': ('leistung', 'servicio', 'prestation', 'cargo', 'serviço', 'servizio'),
+    'tax': ('tva', 'taxe', 'impuesto', 'iva', 'steuer', 'mwst', 'imposto', 'imposta'),
+    'credit': ('avoir', 'crédit', 'abono', 'crédito', 'gutschrift', 'nota di credito', 'nota de crédito'),
+    'discount': ('remise', 'descuento', 'rabatt', 'sconto', 'desconto'),
+    'total': ('total de la facture', 'total factura', 'total de factura', 'gesamt', 'gesamtsumme',
+              'gesamtbetrag', 'totale fattura', 'total da fatura', 'total de la factura'),
+    'subtotal': ('sous total', 'zwischensumme', 'subtotale'),
+    'previous balance': ('solde précédent', 'saldo anterior', 'saldo precedente', 'vorheriger saldo'),
+    'payment': ('paiement', 'pago', 'zahlung', 'pagamento'),
+    'amount due': ('montant dû', 'importe adeudado', 'total a pagar', 'zahlbetrag', 'importo dovuto'),
 }
 _LABEL = {name: role for role, names in _LABELS.items() for name in names}
 _GROUPS = {'reference', 'details', 'identifiers', 'values', 'amounts', 'usage', 'dimensions',
-           'measures', 'metadata', 'billing details', 'line details'}
+           'entries', 'references', 'invoice summary', 'measures', 'metadata', 'billing details', 'line details'}
 _CONTEXT = set(c.ID + c.KIND + c.DATE + c.CURRENCY)
-_PAIRS = _CONTEXT | set(c.END) | {'invoiceid', 'invoicenumber', 'projectid', 'accountid',
-                                  'entityid', 'unitprice', 'unitrate', 'amountunit', 'costunit'}
+_PAIRS = (_CONTEXT | set(c.END + c.INVOICE + c.DIMENSIONS) | c.INVOICE_ACCOUNT | c.ENTITY_KEYS |
+          {'unitprice', 'unitrate', 'amountunit', 'costunit', 'issuer', 'issuerid', 'memo',
+           'note', 'notes', 'originalinvoiceid', 'originalinvoicenumber', 'documenttype'})
 _SECTION = re.compile(r'(project|department|team|provider|entity)[: ]+([\w][\w .-]{0,62})', re.I | re.ASCII)
 _PAGE = re.compile(r'page ([0-9]{1,5})(?: (?:of|/) ([0-9]{1,5}))?', re.I | re.ASCII)
 _UNITS = re.compile(r'\b(?:(?:usd?)?cents?|minor units?|thousands?|millions?|micros?|milliunits?|'
+                    r'centimes?|centavos?|centesimi|céntimos?|unités mineures|unidades menores|'
+                    r'milliers|migliaia|miles de|milhares|tausend|millones|milioni|milhões|millionen|'
                     r'estimates?|estimated|projected|projection|forecast|budget|provisional|pro forma|draft|void|'
                     r'list prices?|planned|cancelled|canceled|usage credits?|paid|payment|balance|subtotal|total|amount|gross|net|rate)\b', re.I)
 _NUMBER = re.compile(r'[+\-(]?[\d., \u00a0\u2009\u202f]+[-)]?')
 _BLOCKED = {'annulé', 'annulée', 'anulado', 'anulada', 'storniert', 'pendiente', 'en attente',
             'ausstehend', 'estimé', 'estimado', 'geschätzt', 'brouillon', 'borrador', 'entwurf'}
 _UNSUPPORTED = 'Check the headings and units above this table. Export one consistent billing section.'
-_UNKNOWN_AMOUNT = re.compile(r'^(?:amt|cost|amount|charge|montant|importe|betrag)\b|'
-                             r'\b(?:amount|cost|price|montant|importe|betrag)$')
+_UNKNOWN_AMOUNT = re.compile(r'^(?:amt|cost|amount|charge|montant|importe|betrag|montante|monto|importo)\b|'
+                             r'\b(?:amount|cost|price|montant|importe|betrag|montante|monto|importo)$')
 _OTHER_FIELDS = {'costcenter', 'costcentre', 'costcenterid', 'costcentreid', 'unitcost', 'unitprice',
                  'chargetype', 'chargekind', 'chargeid', 'chargedate', 'chargeperiod', 'chargedescription',
                  'amountunit', 'amountunits', 'costunit', 'costunits', 'unitrate', 'amountscale', 'costscale'}
@@ -78,21 +113,31 @@ def _words(value):
     return ' '.join(value.lower().replace('_', ' ').replace('-', ' ').split())
 
 
-def _rename(headers):
+def _rename(headers, multi=False):
     fields = {c.key(h) for h in headers}
-    aliases = dict(_ALIASES)
-    if not fields.intersection(('account', 'accountid', 'billingaccountid')):
+    aliases = {}
+    # Row ID can only stand for the charge key when the invoice has
+    # no independent line identifier or operational period binding.
+    if not fields.intersection(c.ID + c.END) and fields.intersection({'rowid'}):
+        aliases.update({'rowid':'lineid','row id':'lineid'})
+    if not multi and not fields.intersection(('account', 'accountid', 'billingaccountid')):
         aliases['account name'] = aliases['accountname'] = 'account'
-    if 'invoiceid' in fields or 'invoicenumber' in fields:
-        aliases.pop('statement id', None)
-        aliases.pop('statementid', None)
+    if not multi and not fields.intersection(c.INVOICE):
+        # Legacy standalone ledgers group by their own document field. These
+        # labels cannot establish the namespace of a different table.
+        aliases.update(dict.fromkeys(('statement id', 'statementid', 'billing document id', 'beleg'), 'invoiceid'))
     if not fields.intersection(c.KIND):
         aliases.update(dict.fromkeys(('line label', 'label', 'line description'), 'description'))
-    return [aliases.get(_words(h), h) for h in headers]
+    return [aliases.get(name) or _ALIASES.get(name, original)
+            for name, original in zip(map(_words, headers), headers)]
 
 
 def metadata_name(label):
-    return _rename([label])[0]
+    return _rename([label], multi=True)[0]
+
+
+def category_name(label):
+    return _LABEL.get(_words(label), label)
 
 
 def date_order(headers):
@@ -114,29 +159,49 @@ def _billing(fields, amounts):
         _CONTEXT.intersection(fields) or any(unit for _, unit in amounts.values()))
 
 
-def _combine(top, lower):
-    """Join vertical fragments only. A blank never copies its neighbor's basis."""
-    if any(re.search(r'\d|[$€£¥¢%]', x) for x in (*top, *lower)):
+def _combine(rows, multi):
+    """Only combine vertical fragments. Never propagate a unit horizontally."""
+    if any(re.search(r'\d|[$€£¥¢%]', x) for row in rows for x in row):
         return None
-    combined = []
-    joined = False
-    for a, b in zip_longest(top, lower, fillvalue=''):
-        a, b = a.strip(), b.strip()
-        if not a or _words(a) in _GROUPS:
-            combined.append(b)
-        elif not b and (c.key(a) in _PAIRS or c.key(a) in c.COST or _words(a) in _ALIASES):
-            combined.append(a)
-        elif not b:
-            return None
-        else:
-            name = a + ' ' + b
-            key = c.key(name)
-            if key not in _PAIRS and not c.amounts([key]) and _words(name) not in _ALIASES:
+    combined, joined = [], set()
+    for column in zip_longest(*rows, fillvalue=''):
+        parts = [(i, value.strip()) for i, value in enumerate(column) if value.strip()
+                 and (i == len(rows)-1 or _words(value) not in _GROUPS)]
+        name = ' '.join(value for _, value in parts)
+        if parts and parts[0][0] != len(rows)-1:
+            key = c.key(metadata_name(name))
+            if key not in _PAIRS and not c.amounts([key]):
                 return None
-            joined = True
-            combined.append(name)
-    if joined or all(not x.strip() or _words(x) in _GROUPS for x in top):
-        return _rename(combined)
+            if len(parts) > 1:
+                joined.update(i for i, _ in parts)
+        combined.append(name)
+    if all(i in joined or all(not x.strip() or _words(x) in _GROUPS for x in row)
+           for i, row in enumerate(rows[:-1])) and (not joined or len(rows)-1 in joined):
+        return _rename(combined, multi)
+
+
+_TAB_TITLE = re.compile(r'(account balance|payment processing|payment services|payment gateway)'
+                        r'(?: [1-9]| 1[0-6])?', re.I | re.ASCII)
+
+
+def _tab_caption(sheet, last, keys):
+    """Permit an exact XLSX tab caption only above a complete, typed table."""
+    if not getattr(sheet, 'title_echo', False) or not last:
+        return False
+    title = _TAB_TITLE.fullmatch(sheet[0][1][0])
+    kind = c.first(keys, c.KIND)
+    if (not title or kind is None or not set(keys).intersection(c.INVOICE)
+            or not set(keys).intersection(c.CURRENCY)):
+        return False
+    if title[1].lower() != 'account balance':
+        return c.first(keys, c.ID) is not None
+    # A balance title is only descriptive over a closed set of controls.
+    if not 1 <= len(sheet)-last-1 <= 6:
+        return False
+    kinds = [c.kind(category_name(cells[kind]), None)
+             for _, cells in sheet[last+1:] if kind < len(cells)]
+    return (len(kinds) == len(sheet)-last-1 and kinds.count('total') == 1
+            and set(kinds) <= c.SUMMARY - {'subtotal'})
 
 
 def _prefix(sheet, amounts):
@@ -155,11 +220,15 @@ def _prefix(sheet, amounts):
 def _check_columns(headers, fields, amounts):
     """Do not resolve a competition by dropping an unfamiliar monetary basis."""
     for i, (heading, field) in enumerate(zip(headers, fields)):
-        if i in amounts or field in _OTHER_FIELDS:
+        if i in amounts or field in _OTHER_FIELDS or field in {
+                'feeincludedinamount','feesincludedinamount','taxincludedinamount',
+                'invoicetotal','totalinvoiced'}:
             continue
-        if _UNKNOWN_AMOUNT.search(_words(heading)) or field in {
+        if (_UNKNOWN_AMOUNT.search(_words(heading)) or re.search(
+                r'\b(?:fees?|tax|surcharge|adjustments?|discounts?|rebates?)\b', _words(heading))
+                or field in {
                 'credit','creditsapplied','discount','tax','vat','fee','fees','rebate','adjustment',
-                'payment','balance','previousbalance','amountdue','netdue','taxamount'}:
+                'payment','balance','previousbalance','amountdue','netdue','taxamount'}):
             raise tables.Invalid(f'Check the meaning and units of column {c.letter(i)} before adding charges.')
 
 
@@ -197,10 +266,10 @@ def _body(data, first, originals, fields, notes, named):
         marker = _PAGE.fullmatch(single)
         start = pos + int(bool(marker))
         end = start + len(originals)
-        if (len(originals) == 2 and start < len(data) and data[start][1] == originals[-1]):
+        if (len(originals) > 1 and start < len(data) and data[start][1] == originals[-1]):
             end = start + 1
         elif not (end <= len(data) and data[start][1] == originals[0] and
-                  (len(originals) == 1 or data[start+1][1] == originals[1])):
+                  all(data[start+i][1] == h for i, h in enumerate(originals[1:], 1))):
             end = None
         if end is not None:
             c.require(output and end < len(data), f'Check the repeated header at row {row}.')
@@ -258,7 +327,29 @@ def _body(data, first, originals, fields, notes, named):
     return output
 
 
-def prepare(sheet):
+def _repeated_total(fields, amounts, data, notes):
+    """Turn a repeated, exact control into one check, preserving the printed cell."""
+    controls = [i for i, name in enumerate(fields) if name in ('invoicetotal','totalinvoiced')]
+    if not controls:
+        return data
+    invalid = 'Check the repeated invoice total. Use one invoice, currency and printed amount.'
+    invoice, currency, kind = (c.first(fields, names) for names in (c.INVOICE, c.CURRENCY, c.KIND))
+    c.require(data and len(controls) == len(amounts) == 1 and None not in (invoice, currency, kind)
+              and next(iter(amounts.values())) in (('amount', ''), ('lineamount', ''), ('billedamount', ''))
+              and not set(fields) & {'unit','amountunit','moneyunit','currencyunit','units'}, invalid)
+    col = controls[0]
+    first = data[0][1]
+    for row, cells in data:
+        c.require(len(cells) == len(fields) and all(cells[i] and cells[i] == first[i]
+                  for i in (invoice, currency, col)) and c.kind(cells[kind], None) not in c.SUMMARY, invalid)
+    control = [''] * len(fields)
+    control[invoice], control[currency] = first[invoice], first[currency]
+    control[kind], control[next(iter(amounts))] = 'Invoice total', first[col]
+    notes.append(f'Invoice total in {c.letter(col)}{data[0][0]} checked once across {len(data)} lines.')
+    return data + [(data[0][0], control)]
+
+
+def prepare(sheet, *, multi=False):
     """Return a billing sheet and public notes, keeping the original coordinates."""
     for pos, (row, cells) in enumerate(sheet[:25]):
         fields = [c.key(h) for h in cells]
@@ -267,26 +358,34 @@ def prepare(sheet):
         if op in ('deployment', 'routing', 'quality'):
             return sheet, []
         simple, order = date_order(cells)
-        headers = cells if named else _rename(simple)
+        headers = cells if named else _rename(simple, multi)
         last = pos
-        if not named and pos + 2 < len(sheet) and sheet[pos+1][0] == row + 1:
-            pair = _combine(cells, sheet[pos+1][1])
-            if pair:
+        if not named:
+            for depth in (3, 2):
+                if pos + depth >= len(sheet) or sheet[pos+depth-1][0] != row + depth - 1:
+                    continue
+                pair = _combine([s for _, s in sheet[pos:pos+depth]], multi)
+                if not pair:
+                    continue
                 keys = [c.key(h) for h in pair]
                 if _billing(keys, c.amounts(keys)):
-                    headers, last = pair, pos + 1
+                    headers, last = pair, pos + depth - 1
+                    break
         keys = [c.key(h) for h in headers]
         amounts = c.amounts(keys)
         if not named and not _billing(keys, amounts):
             if op:
                 return sheet, []
             continue
-        _prefix(sheet[:pos], amounts)
         notes = []
+        caption = pos > 0 and _tab_caption(sheet, last, keys)
+        _prefix(sheet[int(caption):pos], amounts)
+        if caption:
+            notes.append('Row 1 repeats the worksheet title.')
         if order and not named:
             notes.append('Header date convention · ' + ('day first' if order=='dmy' else 'month first'))
         if last != pos:
-            notes.append(f'Read headings together on rows {row} and {sheet[last][0]}.')
+            notes.append(f'Read headings together on rows {row} through {sheet[last][0]}.')
         elif headers != cells:
             changed = [c.letter(i) for i, (a, b) in enumerate(zip(headers, cells)) if a != b]
             notes.append('Recognized alternative headings in ' + ', '.join(changed) + '.')
@@ -295,6 +394,10 @@ def prepare(sheet):
             _check_columns(headers, keys, amounts)
         originals = [h for _, h in sheet[pos:last+1]]
         data = _body(sheet, last+1, originals, keys, notes, named)
+        if not named:
+            data = _repeated_total(keys, amounts, data, notes)
+            if set(keys) & {'feeincludedinamount','feesincludedinamount','taxincludedinamount'}:
+                notes.append('The heading says this component is already included. It adds no separate charge.')
         if notes:
             return sheet[:pos] + [(sheet[last][0], headers)] + data, notes
         return sheet, []

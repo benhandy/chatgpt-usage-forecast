@@ -74,10 +74,23 @@ def workspace_days(start, cutoff, fetch=get_page):
     base = f"https://api.chatgpt.com/v1/analytics/workspaces/{workspace}/usage"
     first, end = midnight(start), midnight(cutoff)
     query = {"group": "workspace", "start_time": first, "end_time": end}
+
+    def read_page(cursor):
+        if cursor is not None:
+            query["page"] = cursor
+        req = Request(base + "?" + urlencode(query), headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
+        return fetch(req)
+
+    yield from daily_rows(start, cutoff, read_page)
+
+
+def daily_rows(start, cutoff, read_page):
+    """Check UTC buckets from an injected page reader, without credentials or IO."""
+    first, end = midnight(start), midnight(cutoff)
+    cursor = None
     seen = set()
     while True:
-        req = Request(base + "?" + urlencode(query), headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
-        page = fetch(req)
+        page = read_page(cursor)
         if not isinstance(page, dict) or not isinstance(page.get("data"), list) or type(page.get("has_more")) is not bool:
             raise ValueError("Unexpected Daily Usage page format. Check the current Admin API reference.")
         for row in page["data"]:
@@ -98,4 +111,4 @@ def workspace_days(start, cutoff, fetch=get_page):
         if not isinstance(token, str) or not token or token in seen:
             raise ValueError("Incomplete pagination. Refresh the full window and try again.")
         seen.add(token)
-        query["page"] = token
+        cursor = token

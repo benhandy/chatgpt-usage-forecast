@@ -7,6 +7,7 @@ import { bindEarlier, columnFields, earlierTools } from "./earlier.js";
 import { intake } from "./intake.js";
 import { ordinary } from "./ordinary.js";
 import { check, preview } from "./importer.js";
+import { agentReview } from "./connected.js";
 
 const problem = "Could not check the input. Check file access and the local server, then retry.";
 const lifetime = 3600_000;
@@ -163,7 +164,7 @@ const decimal = 'inputmode="decimal"';
 const budget = (value) => input("budget", "Budget (optional)", decimal, value);
 
 export function createDesk({ init, hasBill, restore, release }) {
-  let current, batch, draft, previewToken, expiry, timer, returnView;
+  let current, batch, draft, previewToken, expiry, sessionDeadline, timer, returnView;
   const active = () => current || batch || hasBill();
   const resume = () => {
     if (expiry && Date.now() >= expiry) return expire();
@@ -186,9 +187,10 @@ export function createDesk({ init, hasBill, restore, release }) {
     previewToken = null;
   }
   function reset() {
+    agent.leave();
     discard();
     clearTimeout(timer);
-    batch = current = draft = expiry = returnView = null;
+    batch = current = draft = expiry = sessionDeadline = returnView = null;
     release();
   }
   function clear(message) {
@@ -204,13 +206,16 @@ export function createDesk({ init, hasBill, restore, release }) {
     $("confirmClear").onclick = clear;
     $("keep").focus();
   }
-  function startTimer(deadline = Date.now() + lifetime) {
+  // A short-lived review caps this view without shortening a later source's
+  // session or extending the original Workspace deadline.
+  function startTimer(deadline = Date.now() + lifetime, reviewDeadline = Infinity) {
     clearTimeout(timer);
-    expiry = deadline;
-    timer = setTimeout(expire, deadline - Date.now());
+    sessionDeadline = deadline;
+    expiry = Math.min(deadline, reviewDeadline);
+    timer = setTimeout(expire, expiry - Date.now());
   }
   function expire() {
-    clear("Session ended. Reopen your file or enter your figures again.");
+    clear("Session ended. Reopen your source to continue.");
   }
   window.addEventListener("sourceexpired", expire);
   document.addEventListener("visibilitychange", () => {
@@ -231,6 +236,7 @@ export function createDesk({ init, hasBill, restore, release }) {
   });
 
   function surface(bill) {
+    agent.leave();
     close();
     discard();
     $("simpleHeader").hidden = bill;
@@ -249,7 +255,7 @@ export function createDesk({ init, hasBill, restore, release }) {
   function openBill(upload, deadline) {
     batch = current = draft = returnView = null;
     clearTimeout(timer);
-    expiry = null;
+    expiry = sessionDeadline = null;
     if (upload) startTimer(deadline);
     surface(true);
     document.title = "yawn.spend · Spending analysis";
@@ -292,6 +298,24 @@ export function createDesk({ init, hasBill, restore, release }) {
     ? '<a id="sample" target="_blank" rel="noopener" href="/demo">Try the fictional example ↗</a><small>Opens in a new tab. Your analysis stays here.</small>'
     : '<a id="sample" href="/demo">Try the fictional example →</a>';
 
+  const agent = agentReview({
+    page, active, change: setup, clear: confirmClear, deadline: () => sessionDeadline,
+    valid: () => expiry && Date.now() < expiry,
+    exit() {
+      if (active()) return resume();
+      setup();
+      $("useAgent").focus();
+    },
+    commit(open, deadline) {
+      release();
+      current = draft = returnView = null;
+      batch = open;
+      startTimer(sessionDeadline, deadline);
+      history.replaceState(null, "", "/workspace#analysis");
+      open();
+    },
+  });
+
   function setup(message = "", invoice = null) {
     if (typeof message !== "string") message = "";
     draft = null;
@@ -301,6 +325,7 @@ export function createDesk({ init, hasBill, restore, release }) {
        <div id="progress" role="status"></div>${hint}
        <button id="choose" class="pick" tabindex="0"><span><span id="pickLabel">Choose files</span><small>Drop here · Excel, CSV, TSV, JSON or JSON Lines</small></span><span aria-hidden="true">↑</span></button>
        <button id="manual" class="pick" tabindex="0"><span>Enter a total<small>Check a budget or split costs by provider</small></span><span aria-hidden="true">→</span></button>
+       <button id="useAgent" class="pick"><span>Use an agent<small>Check approved sources without uploading again</small></span><span aria-hidden="true">→</span></button>
        <div class="formats"><a href="/charges.csv" download>CSV template ↓</a>
        <details><summary>Supported files</summary>
         <p>Up to 12 files, 16 MB combined. Try a bill on its own or add supporting files together.</p>
@@ -319,6 +344,7 @@ export function createDesk({ init, hasBill, restore, release }) {
     if (active()) $("choose").focus({ preventScroll: true });
     $("choose").onclick = () => file.click();
     $("manual").onclick = () => manual();
+    $("useAgent").onclick = () => agent.start();
     const drop = file.closest(".desk");
     drop.ondragover = event => event.preventDefault();
     drop.ondrop = event => {
@@ -349,6 +375,7 @@ export function createDesk({ init, hasBill, restore, release }) {
               release();
               current = draft = returnView = null;
               batch = open;
+              startTimer(sessionDeadline);
               history.replaceState(null, "", "/workspace#analysis");
             },
           });
@@ -567,6 +594,7 @@ export function createDesk({ init, hasBill, restore, release }) {
       draft = null;
       returnView = null;
       batch = null;
+      startTimer(sessionDeadline);
       current = v;
       history.replaceState(null, "", "/workspace#analysis");
       result();
