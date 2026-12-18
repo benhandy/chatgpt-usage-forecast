@@ -42,6 +42,7 @@ class Uploads:
         self.pending = OrderedDict()
         self.opening = OrderedDict()
         self.active = OrderedDict()
+        self.quotes = {}
         self.pools = (self.pending, self.opening, self.active)
 
     def expire(self):
@@ -51,13 +52,15 @@ class Uploads:
             for key, (stamp, _) in list(pool.items()):
                 if stamp <= cutoff:
                     del pool[key]
+                    self.quotes.pop(key, None)
                     snapshot.cache_clear()
 
     def _store(self, pool, token, entry):
         pool[token] = entry
         if len(pool) > self.CAPACITY:
             from .service import snapshot
-            pool.popitem(last=False)
+            evicted, _ = pool.popitem(last=False)
+            self.quotes.pop(evicted, None)
             snapshot.cache_clear()
 
     def read(self, token):
@@ -114,9 +117,24 @@ class Uploads:
                     stale=any('Stale or future evidence' in r['reasons'] for r in v['rows']),
                     **{k:v[k] for k in ('amount','currency','coverage','totals','start','end','recorded','revision')})
 
+    def bind_quote(self, token, result):
+        """Expose only an upload-scoped handle. Keep the registry token in memory."""
+        handles = self.quotes.setdefault(token, OrderedDict())
+        key = secrets.token_hex(24)
+        handles[key] = result['token']
+        if len(handles) > 64:
+            handles.popitem(last=False)
+        return dict(result, token=key)
+
+    def resolve_quote(self, token, key):
+        handles = self.quotes.get(token, {})
+        check(isinstance(key, str) and key in handles, 'Reopen the simulation in this session.')
+        return handles[key]
+
     def forget(self, token):
         from .service import snapshot
         check(isinstance(token, str))
+        self.quotes.pop(token, None)
         for pool in self.pools:
             pool.pop(token, None)
         snapshot.cache_clear()

@@ -126,7 +126,7 @@ const sample = {
     await p.keyboard.press("Escape");
     assert.equal(await p.innerText("main"), original);
     await p.click("#import");
-    await choose(JSON.stringify(sample), /Open validated source/);
+    await choose(JSON.stringify(sample), /View spending analysis/);
     for (const phrase of [
       "Not supplied",
       "No statement",
@@ -146,7 +146,7 @@ const sample = {
     await p.click("#useFile");
     await p.getByText(/preview may have expired/).waitFor();
     assert.equal(await p.innerText("main"), original);
-    await choose(JSON.stringify(sample), /Open validated source/);
+    await choose(JSON.stringify(sample), /View spending analysis/);
     await p.click("#useFile");
     await p
       .locator("main")

@@ -99,6 +99,20 @@ export function useSource(token, selection) {
   choice = selection;
   fileToken = token;
 }
+// Track upload previews for the lifetime of the visible review dialog. A
+// member preview and its parent can coexist until the dialog is dismissed.
+export function watchQuote(q, visible = true) {
+  const upload = fileToken;
+  if (!upload) return () => {};
+  const dialog = document.querySelector("dialog");
+  function discard() {
+    dialog.removeEventListener("close", discard);
+    api({op:"discard-quote", upload, token:q.token}).catch(() => {});
+  }
+  if (visible) dialog.addEventListener("close", discard, {once:true});
+  else discard();
+  return discard;
+}
 export function ref(v, r) {
   return v.simulated
     ? encodeURIComponent(r.id)
@@ -112,12 +126,13 @@ export async function api(payload) {
     !["risk", "study", "preflight", "forget", "link", "workflow-example"].includes(payload.op)
   )
     payload = { upload: fileToken, ...payload };
-  if (choice && !["list","link","preflight","trial","forget","risk","study"].includes(payload.op))
+  if (choice && !["list","link","preflight","trial","advice","discard-quote","forget","risk","study"].includes(payload.op))
     payload = { selection: choice, ...payload };
   // An explicit example must not resolve to a configured operator file.
   const sample = example && !payload.upload;
   const response = await fetch(sample ? "/example-data" : "/opportunities", {
     method: "POST",
+    keepalive: payload.op === "forget",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });

@@ -2,6 +2,7 @@ import { bindLine, difference, line, rollout } from "./rollout.js";
 import { $, esc, modal, close, save, tab } from "/decisions/ui.js";
 import {
   currency,
+  watchQuote,
   api,
   action,
   rows,
@@ -27,6 +28,9 @@ export const defaults = (v) => ({
   ceiling: null,
   exclude: [],
 });
+export const goalFor = v => ({goal: v.budget == null ? "savings" : "budget",
+  explicit: v.budget != null, slow: false});
+
 export function workspace(v) {
   const index = new Map(v.rows.map((r) => [r.id, r]));
   const ctx = {
@@ -34,6 +38,8 @@ export function workspace(v) {
     index,
     m: currency(v.currency),
     settings: defaults(v),
+    pref: v.selection?.basis?.preference ?? goalFor(v),
+    advice: new Map(),
     strategy: "fewest",
     follow: null,
     study: null,
@@ -48,19 +54,44 @@ export function workspace(v) {
       ...(op === "plan" ? {} : { strategy: ctx.strategy }),
       ...fields,
     });
+  const advice = (constraints, preference, id = null) => api({
+    op: "advice", snapshot: [v.fingerprint, v.current], upload: ctx.upload,
+    constraints, preference, id,
+  });
+  ctx.getAdvice = async row => {
+    const pref = ctx.pref, settings = ctx.settings;
+    const result = await advice(settings, pref, row.id);
+    if (pref !== ctx.pref || settings !== ctx.settings) throw Error();
+    const decision = result.decisions[0];
+    ctx.advice.set(row.id, decision);
+    return decision;
+  };
+  // A change to one-record ranking must not discard an open portfolio review.
+  const decisions = result => new Map(result.decisions.map(a => [a.id, a]));
+  ctx.changeGoal = async (pref, valid) => {
+    const seq = ++ctx.sequence;
+    const answers = await advice(ctx.settings, pref);
+    if (!valid() || seq !== ctx.sequence) return false;
+    Object.assign(ctx, {pref, advice: decisions(answers), limited: answers.limited});
+    return true;
+  };
   ctx.load = async (
     settings = ctx.settings,
     strategy = ctx.strategy,
     valid = () => true,
+    pref = ctx.pref,
   ) => {
     const seq = (ctx.sequence = (ctx.sequence || 0) + 1);
-    const result = await ctx.request("overview", {
-      constraints: settings,
-      strategy,
-    });
+    const [result, answers] = await Promise.all([
+      ctx.request("overview", {constraints: settings, strategy}),
+      !v.simulated && !v.selection && advice(settings, pref),
+    ]);
     if (seq !== ctx.sequence || !valid()) return false;
     const key = result.plans[strategy] ? strategy : "fewest";
     Object.assign(ctx, {
+      pref,
+      advice: answers ? decisions(answers) : new Map(),
+      limited: !!answers.limited,
       settings,
       strategy: key,
       result,
@@ -97,7 +128,7 @@ function edit(c, refresh) {
  <h3>Protect entire workflows</h3><p class="muted">Checked records stay unchanged. Existing protected calls always bypass routing.</p>
  <div class="protectList">${
    v.rows
-     .filter((r) => r.pick)
+     .filter((r) => r.pick || (r.assumptions && r.plans.length > 1))
      .map(
        (r) =>
          `<label><input type="checkbox" name="lock" value="${esc(r.id)}" ${s.exclude.includes(r.id) ? "checked" : ""}> ${label(r)} · ${esc(r.id)}</label>`,
@@ -116,9 +147,11 @@ function edit(c, refresh) {
           settings,
           reset ? "fewest" : c.strategy,
           () => btn.isConnected && !!document.querySelector("dialog[open]"),
+          reset ? goalFor(v) : {...c.pref, explicit: true, goal: "budget"},
         )) &&
         btn.isConnected
       ) {
+        c.preview = null;
         close();
         refresh("editGoal");
       }
@@ -160,6 +193,7 @@ function reviewItem(r, a, m) {
 async function reviewAction(button, run) {
   const controls = $("body").querySelectorAll("button");
   const current = () => button.isConnected && button.closest("dialog[open]");
+  if (!current()) return;
   for (const b of controls) b.disabled = true;
   try {
     await run(current);
@@ -193,7 +227,8 @@ function reviewMember(c, r, q, back) {
  <p>${alternative}</p>`,
   );
   $("close").focus({ preventScroll: true });
-  $("backToPlan").onclick = back;
+  const discard = watchQuote(q);
+  $("backToPlan").onclick = () => { discard(); back(); };
   $("memberApprove").onclick = (e) =>
     reviewAction(e.currentTarget, async (current) => {
       await c.request("bundle-member-approve", { id: r.id, token: q.token });
@@ -201,12 +236,29 @@ function reviewMember(c, r, q, back) {
     });
 }
 
+export function decisionText(v, m) {
+  const a = v.recommendation;
+  if (!a || !v.selection) return "";
+  const p = a.choice, s = v.selection;
+  const match = s.action === p.action && s.percent === p.percent;
+  const goal = a.status === "partial" ? "This record alone cannot meet the target" :
+    a.goal === "budget" ? "Goal · Meet the target with the fewest affected calls" : "Goal · Lower the first bill";
+  const selected = match ? "Recommended simulation" : "Manual preview";
+  const alternative = match ? "" : p.percent ? ` The recommendation was ${action[p.action].toLowerCase()} at ${p.percent}%.` : " The recommendation was to keep the current setup.";
+  const slow = a.slow ? " Allow for slower adoption." : "";
+  const target = a.target == null ? "" : ` Target ${m(a.target)}.`;
+  return `${selected} · ${action[s.action]} at ${s.percent}%. ${goal}.${target}${slow}${alternative}`;
+}
+
 function preview(c, q, commit, focus) {
   const { index, m, plan: p } = c;
   modal(
     "Review the planned changes",
-    `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
- <p>Estimated workspace bill as planned <strong>${m(p.bill)}</strong>.${rollout(c) ? " The 75% rollout is a risk test only." : ""}</p>
+    `<div class="kicker">Local simulation · ${c.v.selection ? "Single change" : strategyLabel(c)}</div>
+ ${c.v.recommendation ? `<p>${decisionText(c.v,m)}</p>` : ""}
+ <p>Estimated workspace bill as planned <strong>${m(p.bill)}</strong>.${c.v.recommendation?.slow ?
+    ` At three quarters of the rollout, the estimate is ${m(rollout(c).bill)}. Only the planned percentage goes to review.` :
+    rollout(c) ? " The 75% rollout is a risk test only." : ""}</p>
  <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}.</p>
  <p>All ${n(p.protected)} protected calls in these workflows bypass changes. Approving saves a simulation here. No provider settings, real requests or charges will change.</p>
  ${p.items
@@ -217,7 +269,7 @@ function preview(c, q, commit, focus) {
        : "");
    })
    .join("")}
- <p>Check for mistaken duplicate removal, missed outcomes and fallback latency before any rollout.</p>
+ <p>${p.skipped ? "Verify duplicate IDs before removal. " : ""}${p.routed ? "Retest outcomes and timing including calls sent back to the original model." : "Preserve each distinct successful outcome."}</p>
  <p class="muted">Quote expires ${date(q.expires)}. Rules expire ${date(q.ruleUntil)}. All changes succeed or fail together. Pause or roll back from the receipt.</p>
  <div class="inline"><button id="planApprove" class="primary">Approve simulation</button><button id="discard">Cancel</button></div>`,
   );
@@ -226,7 +278,7 @@ function preview(c, q, commit, focus) {
     if (id === focus) btn.focus();
     btn.onclick = () => reviewAction(btn, async (current) => {
       const quote = await c.request("bundle-member-preview", { id });
-      if (!current()) return;
+      if (!current()) return watchQuote(quote, false);
       const selected = p.items.find((a) => a.id === id);
       if (quote.item.action !== selected.action || quote.item.net !== selected.net)
         throw Error();
@@ -245,7 +297,7 @@ function state(c, el, s, refresh) {
     `<a href="#opportunities?row=${c.ref(index.get(id))}">${label(index.get(id))}</a>`;
   el.innerHTML = `${
     receipt
-      ? `<p><strong>Simulation ${s.status === "active" ? "approved" : esc(s.status)}</strong> · v${receipt.version} · ${esc(receipt.spec.strategy === "fewest" && receipt.spec.plan.headroom < 0 ? "Closest achievable" : names[receipt.spec.strategy])}</p>
+      ? `<p><strong>Simulation ${s.status === "active" ? "approved" : esc(s.status)}</strong> · v${receipt.version} · ${c.v.selection ? "Single change · " + c.v.selection.percent + "%" : esc(receipt.spec.strategy === "fewest" && receipt.spec.plan.headroom < 0 ? "Closest achievable" : names[receipt.spec.strategy])}</p>
  <small>${n(receipt.rules.length)} simulated rules · expires ${date(receipt.ruleUntil)}. Saved on this machine. No live traffic changed. No savings have been verified.</small>`
       : ""
   }
@@ -254,7 +306,7 @@ function state(c, el, s, refresh) {
  <div class="inline">${current && !s.selected ? '<button id="restorePlan">Return to approved plan</button>' : ""}
  ${selected && s.status === "active" ? '<button id="planPause">Pause simulation</button>' : ""}
  ${selected && s.canRollback ? '<button id="planRollback">Roll back simulation</button>' : ""}
- ${!current && !s.conflicts.length && p?.items.length ? `<button id="planPreview" class="primary">Review full plan <span aria-hidden="true">→</span></button>` : ""}
+ ${!current && !s.conflicts.length && p?.items.length ? `<button id="planPreview" class="primary">${c.v.selection ? "Review this change" : "Review full plan"} <span aria-hidden="true">→</span></button>` : ""}
  ${receipt ? '<button id="exportPlan">Export receipt</button>' : ""}
  ${s.history.length ? '<button id="planLog" class="link">Plan history</button>' : ""}</div>`;
   const update = async (op, fields) => {
@@ -275,8 +327,9 @@ function state(c, el, s, refresh) {
       btn.disabled = true;
       try {
         const q = await c.request("bundle-preview");
-        if (el.isConnected && !document.querySelector("dialog[open]"))
-          preview(c, q, () => update("approve", { token: q.token }));
+        const visible = el.isConnected && !document.querySelector("dialog[open]");
+        watchQuote(q, visible);
+        if (visible) preview(c, q, () => update("approve", { token: q.token }));
       } finally {
         btn.disabled = false;
       }
@@ -385,7 +438,7 @@ function explanation(c, test) {
  ${summary}
  ${slow < 0 || test && Object.values(test.reductions).some(x => BigInt(x) < 0n)
    ? "<p>A negative reduction means a higher bill.</p>" : ""}
- <p><strong>${strategyLabel(c)}</strong> · ${why(c, c.strategy)} ${v.amount > target ? m(v.amount - target) + " net reduction needed to reach the target." : ""}</p>
+ <p>${v.recommendation ? decisionText(v, m) : `<strong>${strategyLabel(c)}</strong> · ${why(c, c.strategy)}`} ${v.amount > target ? m(v.amount - target) + " net reduction needed to reach the target." : ""}</p>
  <h3>What could change the estimate?</h3>
  <p>Each test changes one assumption under the original contracts. None predicts the likelihood of an outcome.${test ? " For slower rollout, we take 75% of each workflow’s planned adoption and round down to a whole percentage point." : ""}</p>
  ${tab(
@@ -402,6 +455,8 @@ function explanation(c, test) {
 }
 export function planNotice(c) {
   const { plan: p, settings: s, v, result: r } = c;
+  if (v.selection)
+    return p.headroom < 0 ? "This preview leaves " + c.m(-p.headroom) + " over the target." : "";
   if (r.status === "infeasible")
     return "No eligible plan reaches the target. Check the target, setup limit and protected workflows.";
   if (p.headroom < 0)
@@ -444,12 +499,12 @@ function story(c) {
   const target = s.budget - s.reserve;
   const empty = !p.items.length;
   const issue = planNotice(c);
-  const allowance = r.included && c.upload && !empty;
+  const allowance = r.included && c.upload && !empty && !v.selection;
   return `<div class="decision">
     ${issue ? `<p class="warning">${issue}</p>` : ""}
     ${allowance ? `<p><button id="includedCost" class="link">${label(c.index.get(r.included.id))} · ${m(r.included.amount)} →</button>
       Both models fit the allowance. Switching would add ${m(r.included.fee)} in setup.</p>` : ""}
-    ${c.upload && !empty ? "<p>Contract simulation · Ranked by planned reduction after setup. No savings verified.</p>" : ""}
+    ${c.upload && !empty && !v.selection ? "<p>Contract simulation · Ranked by planned reduction after setup. No savings verified.</p>" : ""}
     <section class="estimate" aria-label="Estimated outcome">
       ${empty ? "" : `<div class="picked">${changeRows(c, test)}</div>`}
       ${empty && c.upload ? unchanged(c) : test ? line(p, test, target, m) : `<h2>${m(p.bill)} <span>estimated bill</span></h2>
@@ -458,11 +513,11 @@ function story(c) {
       ${test && p.worstScenario !== "Slower adoption" ? `<p><strong>Largest tested risk</strong> · ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}</p>` : ""}
       <div class="takeAction">
         <div id="bundle" tabindex="-1" aria-live="polite">Checking local rules…</div>
-        ${!c.upload || r.plans.largest.items.length ? '<button class="link" id="stress">Compare plans →</button>' : ""}
+        ${!v.selection && (!c.upload || r.plans.largest.items.length) ? '<button class="link" id="stress">Compare plans →</button>' : ""}
         ${!empty ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}
       </div>
       <div class="auditLinks">
-        ${r.included && !allowance ? `<button id="includedCost" class="link">Why keep ${label(c.index.get(r.included.id))} at ${m(r.included.amount)}?</button>` : ""}
+        ${r.included && !allowance && !v.selection ? `<button id="includedCost" class="link">Why keep ${label(c.index.get(r.included.id))} at ${m(r.included.amount)}?</button>` : ""}
         ${explanation(c, test)}
       </div>
     </section>
@@ -510,15 +565,18 @@ export function recordedEvidence(v) {
   return { notes, issues, coverage };
 }
 
-function recordedBill({ m, v, upload }) {
+function recordedBill({ m, v, upload, settings, pref }) {
   const { notes, issues } = recordedEvidence(v);
+  const revised = !v.simulated && pref.explicit && settings.budget !== v.budget;
   const gap = v.amount - v.budget;
   const caption = v.budget == null ? "No budget supplied"
     : issues.length ? "Budget comparison withheld"
     : !gap ? "Exactly on budget"
     : `${m(Math.abs(gap))} ${gap > 0 ? "over" : "under"} budget`;
   const kind = issues.length ? "Recorded charges" : "Recorded bill";
-  const budget = caption + (v.budget != null ? " (" + m(v.budget) + ")" : "");
+  const budget = revised && !issues.length ?
+    (v.budget == null ? "No original budget" : "Original budget " + m(v.budget)) :
+    caption + (v.budget != null ? " (" + m(v.budget) + ")" : "");
   return `<div class="recorded">
     ${upload ? `<h1>${m(v.amount)} <span>${kind}</span></h1><b>${budget}</b>`
       : `<span><b>${kind}</b> <span>${budget}</span></span><strong>${m(v.amount)}</strong>`}
@@ -545,37 +603,45 @@ function evidenceIssue(v, status) {
 
 export async function overview(c, root, refresh) {
   const { m, v, settings: s, plan: p, result: r, index } = c;
+  const ledger = !v.simulated && !v.selection;
   const limits = [
     p && v.budget == null && s.budget === v.amount ? "Recorded spend is the starting target" : "",
-    s.budget !== (v.budget ?? v.amount) ? "Planning budget " + m(s.budget) : "",
+    !ledger && s.budget !== (v.budget ?? v.amount) ? "Planning budget " + m(s.budget) : "",
     s.reserve ? m(s.reserve) + " reserved" : "",
     s.ceiling != null ? "Setup capped at " + m(s.ceiling) : "",
     s.exclude.length ? n(s.exclude.length) + " protected workflows" : "",
-    c.strategy !== "fewest" || r.status === "infeasible" ? strategyLabel(c) : "",
+    !v.selection && (c.strategy !== "fewest" || r.status === "infeasible") ? strategyLabel(c) : "",
   ].filter(Boolean);
-  const ledger = !v.simulated && !v.selection;
   root.className = "statement";
   root.innerHTML = `<div class="mast">
     <div class="kicker">${when(v)} · ${c.upload ? esc(v.currency) : "Closed period"}</div>
     ${c.upload ? "" : `<h1>${opening(c)}</h1>${p?.items.length ? "<p>Simulation only. No savings verified.</p>" : ""}`}
     ${recordedBill(c)}
+    ${ledger ? `<div class="planningLine"><button id="editGoal" class="link">${c.pref.explicit ? "Planning budget " + m(s.budget) : "Set a planning budget"} <span aria-hidden="true">↗</span></button>${s.reserve ? " · "+m(s.reserve)+" reserved" : ""}</div>` : ""}
     ${!ledger && limits.length ? `<p>${limits.join(" · ")}</p>` : ""}
     ${s.reserve > s.budget ? '<p class="warning">Reserve exceeds the budget. Reduce the reserve or increase the budget in Plan settings.</p>' : ""}
     </div>
-    ${ledger ? `<section id="work" aria-label="Workflow costs"></section><h2 class="planTitle">Budget plan</h2>
-      <p>Separate from the workflow estimate above. This plan ${p?.items.length ? "combines only the eligible actions listed here." : "doesn’t include any changes."}</p>` : ""}
+    ${ledger ? `<section id="work" aria-label="Workflow costs"></section><h2 class="planTitle" tabindex="-1">Budget plan at supplied limits</h2>
+      <p>This comparison stays separate from your rollout above. It ${p?.items.length ? "combines only the eligible actions listed here." : "doesn’t include any changes."}</p>` : ""}
     ${ledger && limits.length ? `<p>${limits.join(" · ")}</p>`:""}
-    ${v.selection ? `<h2>Single change · ${v.selection.percent}%</h2><button id="backReview" class="link">Return to all workflows</button>` : ""}
+    ${v.selection ? `<h2>Single change · ${v.selection.percent}%</h2><p>${decisionText(v,m)}</p><button id="backReview" class="link">Return to all workflows</button>` : ""}
     ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2>${evidenceIssue(v, r.status)}<p><a href="#archive">Compare a past approval →</a></p><div id="bundle" tabindex="-1" aria-live="polite">Checking saved decisions…</div></article>`}
     <div class="mastActions">
-      <button id="editGoal" class="link">Plan settings</button>
+      ${ledger ? "" : '<button id="editGoal" class="link">Plan settings</button>'}
       ${v.simulated && v.rows.length ? '<button id="startGuide" class="link">Start walkthrough</button>' : ""}
     </div>
  <div class="row closing"><details><summary>${n(v.rows.length)} ${v.rows.length === 1 ? "record" : "records"} · ${v.totals.statement_delta === "0" ? "Statement matched" : "Check statement"}</summary>
  <p>${v.coverage.represented} of ${v.coverage.days} days covered · ${v.currency} ${v.totals.unallocated} unallocated. ${v.totals.statement_delta === "0" ? "The recorded charges add up to the statement. This does not verify savings." : "Check the statement total in Data before relying on the estimate."}</p>
  <p>${esc(v.source)} · ${v.start} to ${v.end} (end excluded, UTC) · recorded ${v.recorded}</p></details>
  ${v.rows.length ? `<a href="#opportunities?row=${c.ref(v.rows[0])}">All workflow decisions →</a>` : ""}</div>`;
-  $("editGoal").onclick = () => edit(c, refresh);
+  c.editBudget = () => edit(c, refresh);
+  $("editGoal").onclick = c.editBudget;
+  if (v.recommendation) {
+    $("editGoal").textContent = "Return to edit budget";
+    $("editGoal").onclick = () => c.reopen(() => root.isConnected, true).catch(() => {
+      if (root.isConnected) $("editGoal").textContent = "Reopen the source to edit the budget";
+    });
+  }
   if (v.selection) $("backReview").onclick = e => {
     const button = e.currentTarget;
     button.disabled = true;
@@ -584,7 +650,7 @@ export async function overview(c, root, refresh) {
   if (ledger) c.work(c, $("work"));
   if (p) {
     bindLine(root.querySelector(".rollout"), c);
-    if (r.included) {
+    if (r.included && !v.selection) {
       const hint = r.included;
       const row = index.get(hint.id);
       $("includedCost").onclick = () => {

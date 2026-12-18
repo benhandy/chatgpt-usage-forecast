@@ -363,7 +363,7 @@ for word in ('$1,920','$1,268','$652','$7,288','Remove duplicates','realized'):
     await file("baseFile", '{"private":"never-print"}');
     await see("File rejected");
     await file("baseFile", fixture("baseline"));
-    await see("Open validated source");
+    await see("View spending analysis");
     await shot("preflight");
     await click("useFile");
     await see("Local import");

@@ -1,4 +1,4 @@
-import { ref } from "./common.js";
+import { ref, watchQuote } from "./common.js";
 import { $, esc, modal, close, tab, save } from "/decisions/ui.js";
 import {
   api,
@@ -60,14 +60,17 @@ function proposal(r, m) {
  ${bars(r.amount, p.after + p.fee, m)}
  ${rows({ "Net benefit": m(p.net), "Protected calls": n(r.protected), "Fallback calls": n(p.fallbacks), "All-in per success": r.outcomes ? m((p.after + p.fee) / r.outcomes) : "Unavailable" })}`;
 }
-function checks(r, selected, q) {
+function checks(r, selected, q, strict) {
   const picked = selected?.items.find((item) => item.id === r.id);
   const duplicate = picked?.skipped
     ? `<p><strong>Check ${n(picked.skipped)} duplicates</strong> against business IDs with ${esc(r.owner || "the owner")}. Confirm every distinct outcome is preserved.</p>`
     : "";
   if (!q) return duplicate;
   const model = `${quality(r)}
- <p>${esc(q.dataset)} · ${esc(q.evaluator)} · ${r.tested}. At least 40 pairs, ${q.floor}% pass rate, ≤2 points lost, p95 ≤${q.ceiling} ms and no critical failures.</p>`;
+ <p>${esc(q.dataset)} · ${esc(q.evaluator)} · ${r.tested}. ${strict ?
+   "Strict review requires a fresh, independent, representative sample with at least 299 baseline passes and no new failures." :
+   "Legacy screen requires at least 40 pairs and allows up to two percentage points lost."}
+   Require ${q.floor}% passing, p95 ≤${q.ceiling} ms including retries and no critical failures.</p>`;
   return duplicate + (picked?.routed
     ? model
     : `<details><summary>Model checks · outside the selected plan</summary>${model}</details>`);
@@ -81,7 +84,7 @@ export function evidence(v, r, selected, test) {
     "Workflow evidence",
     `<div class="kicker">${when(v)}</div><h3>${label(r)} · ${esc(r.attribution)}</h3>
  ${r.pick ? context(r, selected, m, test) : proposal(r, m)}
- ${checks(r, selected, q)}
+ ${checks(r, selected, q, v.policy === "strict-v1")}
  ${location.hash.startsWith("#usage") ? `<a href="#opportunities?row=${ref(v, r)}">Inspect decision →</a>` : ""}
  <p>${esc([r.provider, r.product, r.model || "Unknown model", r.team || "No team", r.owner || "No owner"].join(" · "))}</p>
  ${rows({ "Service cost": m(r.amount), "Billed units": n(r.units) + " " + (r.unit || ""), "Cached / uncached": n(r.cached) + " / " + n(r.uncached), "Requests / distinct successes": n(r.requests) + " / " + n(r.outcomes), "Cost per success": r.outcomes ? m(r.amount / r.outcomes) : "Unavailable", "Failures / retries": n(r.failures) + " / " + n(r.retries), "Duplicates / route overlap": n(r.duplicates) + " / " + n(r.overlap), "Eligible / protected": n(r.eligible) + " / " + n(r.protected), "Latency (ms)": n(r.latency_ms) })}
@@ -198,7 +201,8 @@ export async function detail(v, r, el, selected) {
       $("detail") !== el ||
       document.querySelector("dialog[open]")
     )
-      return;
+      return watchQuote(q, false);
+    watchQuote(q);
     modal(
       "Preview impact",
       `<div class="kicker">Standalone simulation · ${esc(r.owner)}</div>
@@ -213,7 +217,9 @@ export async function detail(v, r, el, selected) {
  <p>Approval expires ${date(q.expires)}. The simulated rule expires ${date(q.ruleUntil)}. Pause or roll back here. No live requests, charges or provider settings will change.</p>
  <div class="inline"><button class="primary" id="approve">Approve simulation</button><button id="cancel">Cancel</button></div>`,
     );
-    $("approve").onclick = () => update("approve", { token: q.token });
+    $("approve").onclick = e => {
+      if (e.currentTarget.closest("dialog[open]")) update("approve", { token: q.token });
+    };
     $("cancel").onclick = close;
   };
 }

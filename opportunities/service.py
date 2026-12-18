@@ -114,6 +114,9 @@ def dispatch(path,request,v):
     op=request['op']
     if not v['simulated']:
         check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
+    if op == 'advice':
+        from .recommendation import answers
+        return answers(v, request)
     if op == 'trial':
         from .trial import curve
         return curve(v,request)
@@ -122,6 +125,9 @@ def dispatch(path,request,v):
         request = dict(request)
         project = archive if op in ('archive', 'archived-follow') else select
         v = project(v,request.pop('selection'))
+        if 'recommendation' in v and 'constraints' in request:
+            check(request['constraints'] == v['selection']['basis']['constraints'],
+                  'Return to the workflow to change the limits.')
     if op in ('archive', 'archived-follow'):
         from shadow.archived import load
         from evidence.follow import compare
@@ -224,8 +230,17 @@ def query(path, request, file=None, uploads=None):
         token = request.pop('upload')
         if request == {'op':'forget'}:
             return uploads.forget(token)
+        if request.get('op') == 'discard-quote':
+            check(request.keys() == {'op', 'token'} and isinstance(request['token'], str))
+            uploads.read(token)
+            uploads.quotes.get(token, {}).pop(request['token'], None)
+            return {'discarded': True}
         view = snapshot(uploads.read(token),utc().date().isoformat(),request.get('op')=='actors')
+        if request['op'] in ('approve', 'bundle-approve', 'bundle-member-approve'):
+            request['token'] = uploads.resolve_quote(token, request.get('token'))
         result = dispatch(path,request,view)
+        if request['op'] in ('preview', 'bundle-preview', 'bundle-member-preview'):
+            result = uploads.bind_quote(token, result)
         uploads.used(token, request['op'])
         return result
     if request.get('op')=='study':

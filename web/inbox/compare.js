@@ -8,10 +8,11 @@ export const names = {
   largest: "Largest reduction",
   downside: "Smallest worst-case gap",
 };
-export const strategyLabel = (c, k = c.strategy) =>
-  c.result.status === "infeasible" && k === "fewest"
-    ? "Closest achievable"
-    : names[k];
+export function strategyLabel(c, k = c.strategy) {
+  const intervention = c.archive?.selection ?? c.v?.selection;
+  if (intervention) return "Single change · " + intervention.percent + "%";
+  return c.result.status === "infeasible" && k === "fewest" ? "Closest achievable" : names[k];
+}
 export const balance = (x, m) =>
   x === 0 ? "Exactly on target" : m(Math.abs(x)) + (x < 0 ? " over target" : " under target");
 export const why = (c, k = c.strategy) =>

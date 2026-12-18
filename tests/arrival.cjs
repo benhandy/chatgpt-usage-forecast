@@ -456,7 +456,10 @@ async function fallback(browser) {
     for (const id of ["csv", "json"]) {
       const [download] = await Promise.all([p.waitForEvent("download"), click(id)]);
       const report = fs.readFileSync(await download.path(), "utf8");
-      assert.match(report, /Pine intake/);
+      assert.doesNotMatch(report, /Pine intake|PineLabs|Lime/);
+      assert.match(report, /Record 1/);
+      assert.match(report, /492000000/);
+      assert.match(report, /1200000000/);
       assert.doesNotMatch(report, sample);
       assert(!report.includes(token));
       assert.doesNotMatch(report, /private-marker|QuietOak|DuneCo/);
