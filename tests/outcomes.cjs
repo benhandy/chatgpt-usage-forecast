@@ -166,6 +166,12 @@ print(json.dumps({key: invoice(key, sys.argv[1]) for key in sys.argv[2:]}))
     ]) {
       if (!(await p.isVisible("#billFile"))) await p.click("#billUpload summary");
       await upload("#billFile", bills[name]);
+      if (name === "critical-dispute") {
+        await p.waitForSelector("#billPreview h2:focus");
+        assert.match(await p.innerText("#billPreview"), /critical failure[\s\S]*disputed/i);
+        await p.keyboard.press("Tab");
+        assert.ok(await p.isVisible("#billApply:focus"));
+      }
       const result = await accept();
       assert.match(result, verdict);
       assert.match(result, evidence);

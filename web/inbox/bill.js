@@ -382,7 +382,12 @@ export function bill(c, root) {
       sync();
       el("File").value = "";
       progress.textContent = "File checked. Preview ready.";
+      const risk = b.outcome.records[b.outcome.lead];
+      const safety = risk?.quality.status === "critical"
+        ? `<p><strong>${esc(b.rows[b.outcome.lead].workflow)} · ${esc(risk.quality.summary)}</strong> ${esc(risk.reason)}</p>`
+        : "";
       preview.innerHTML = `<div class="panel"><h2>Invoice preview</h2>
+        ${safety}
         <p>${b.simulated ? "Fictional · " : ""}${period(b.start, b.end)} · ${b.matched} of ${b.total} selected workflows comparable · ${b.actual == null ? "Billed total unavailable" : c.m(b.actual) + " billed"}</p>
         <p>${invoiceIssue(c, b)}</p>
         <p>${b.rows.slice(0,3).map(r=>esc(r.workflow)).join(" · ")} · ${esc(strategyLabel(c))} · ${c.archive ? "Saved simulation v"+c.archive.version : "Hypothetical only"}</p>
