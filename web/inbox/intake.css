@@ -5,6 +5,12 @@
 .spread:has(#fileDeck) h1 { margin: 14px 0 20px }
 .desk:has(#fileDeck) :is(h1,h2):focus-visible { outline: none }
 .desk .fileHeadline { display: block; font-size: .87em; max-width: 12ch; line-height: 1.03 }
+.desk h1#fileQuestion { font-size: clamp(34px,4.6vw,64px); letter-spacing: -.06em; line-height: 1.06 }
+.fileSections { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.fileSections > div { padding: 16px 0; border-bottom: 1px solid var(--line) }
+.fileSections dt { font-size: 15px; font-weight: 550 }
+.fileSections dd { font-size: clamp(24px,2.3vw,34px); margin: 4px 0 0; line-height: 1.2; letter-spacing: -.04em }
+.fileSections small { margin-top: 4px }
 .desk .filePeriod { display: block; font-size: 16px; font-weight: 550; letter-spacing: -.025em; margin-top: 22px; line-height: 1.5 }
 #readFiles, #questionHelp { margin: 0; padding: 0; max-width: 55ch }
 :is(#readFiles, #questionHelp) summary {
@@ -13,7 +19,7 @@
 }
 :is(#readFiles, #questionHelp) summary::-webkit-details-marker { display: none }
 :is(#readFiles, #questionHelp) summary::after { content: "+"; font-size: 20px; font-weight: 450 }
-:is(#readFiles, #questionHelp)[open] summary::after { content: "−" }
+:is(#readFiles, #questionHelp, #readFiles details)[open] > summary::after { content: "−" }
 :is(#readFiles, #questionHelp) summary:hover { text-decoration: underline; text-underline-offset: 4px }
 #questionHelp { border-top: 1px solid var(--line); max-width: none }
 #questionHelp p { max-width: 45ch; font-size: 15px; margin: 0 0 16px }
@@ -32,8 +38,8 @@
 }
 .statement dd { margin: 0 0 0 auto; font-variant-numeric: tabular-nums; text-align: right }
 .statement .precise dd { font-size: 15px; letter-spacing: -.02em }
-.statement dl > div:last-child:not(:first-child) { border-color: currentColor }
-.statement dl > div:last-child:not(:first-child) > * { color: var(--ink); font-weight: 590 }
+.statement:not(.disputed) dl > div:last-child:not(:first-child) { border-color: currentColor }
+.statement:not(.disputed) dl > div:last-child:not(:first-child) > * { color: var(--ink); font-weight: 590 }
 .statement + #fileAlert:empty + .fileSources { border-top: 1px solid var(--line) }
 
 #fileDeck .tools { flex-direction: row; align-items: center; margin: 16px 0 0 }
@@ -43,9 +49,12 @@
 #fileDeck .askFile { padding-bottom: 0 }
 #fileDeck .askFile > small { margin: 0 0 8px }
 #fileDeck .askFile .pick { font-size: 20px; letter-spacing: -.036em; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 0 }
-#fileDeck .askFile .pick small { font-size: 15px; font-variant-numeric: tabular-nums }
-#fileDeck .askFile .pick small span { display: inline-block }
-#fileDeck .askFile .pick small span:first-child { font-weight: 570; color: var(--ink) }
+#fileDeck .askFile .pick small { font-size: 15px; font-variant-numeric: tabular-nums; text-wrap: pretty }
+#fileDeck .askFile .pick small span:nth-last-child(2) { color: var(--ink); font-weight: 550 }
+#fileDeck .askFile .pick > span { min-width: 0; overflow-wrap: anywhere }
+#fileDeck .askFile:not(:has(h2)) { padding-top: 0 }
+#fileDeck .askFile:not(:has(h2)) .pick:first-child { border-top: 0 }
+#fileDeck > #readFiles { border-bottom: 1px solid var(--line) }
 #fileDeck .askFile .pick:hover { text-decoration: underline; text-underline-offset: 4px }
 #fileDeck .fileContext p { margin-bottom: 0 }
 #fileDeck .critical, #fileAlert:not(:empty), .fileError { border-left: 2px solid; padding-left: 14px; color: var(--ink) }
@@ -59,7 +68,9 @@
 .fileRow strong { font-size: 19px; font-weight: 550; letter-spacing: -.035em }
 .fileSources small { margin-top: 0 }
 .fileSources button { font-size: 14px; font-weight: 500 }
-.fileChoice { margin-top: 8px; border-top: 1px solid var(--line); font-weight: 535 }
+.fileChoice { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 535 }
+.fileChoice > div { flex: 1; overflow-wrap: anywhere }
+.fileChoice .quiet { text-decoration: underline; text-underline-offset: 4px }
 .fileLayout .quiet { text-decoration: underline; text-underline-offset: 4px }
 .fileLayout small:last-child { flex-basis: 100%; font-size: 13px }
 .fileAdd { justify-content: start; gap: 0 10px; margin-top: 6px }
@@ -70,6 +81,9 @@
   font-size: 16px; padding: 12px 16px max(12px, env(safe-area-inset-bottom));
 }
 .readingFiles button { min-height: 44px }
+.readingFiles:not(.visible) { display: none }
+.desk:has(+ .readingFiles.visible) #cancelBatch { visibility: hidden }
+#retryBatch { margin-right: 24px }
 
 /* Reuse the approval comparison without the original application header. */
 .simple main:has(#fileDeck):has(.outcome) { width: min(100%, 1180px); margin-top: 24px }

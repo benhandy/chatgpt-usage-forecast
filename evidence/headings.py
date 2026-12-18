@@ -63,7 +63,7 @@ _PAGE = re.compile(r'page ([0-9]{1,5})(?: (?:of|/) ([0-9]{1,5}))?', re.I | re.AS
 _UNITS = re.compile(r'\b(?:(?:usd?)?cents?|minor units?|thousands?|millions?|micros?|milliunits?|'
                     r'estimates?|estimated|projected|projection|forecast|budget|provisional|pro forma|draft|void|'
                     r'list prices?|planned|cancelled|canceled|usage credits?|paid|payment|balance|subtotal|total|amount|gross|net|rate)\b', re.I)
-_NUMBER = re.compile(r'[+\-(]?[\d., \u00a0\u202f]+[-)]?')
+_NUMBER = re.compile(r'[+\-(]?[\d., \u00a0\u2009\u202f]+[-)]?')
 _BLOCKED = {'annulé', 'annulée', 'anulado', 'anulada', 'storniert', 'pendiente', 'en attente',
             'ausstehend', 'estimé', 'estimado', 'geschätzt', 'brouillon', 'borrador', 'entwurf'}
 _UNSUPPORTED = 'Check the headings and units above this table. Export one consistent billing section.'
@@ -89,6 +89,10 @@ def _rename(headers):
     if not fields.intersection(c.KIND):
         aliases.update(dict.fromkeys(('line label', 'label', 'line description'), 'description'))
     return [aliases.get(_words(h), h) for h in headers]
+
+
+def metadata_name(label):
+    return _rename([label])[0]
 
 
 def date_order(headers):
@@ -180,6 +184,7 @@ def _body(data, first, originals, fields, notes, named):
             expected = int(m[2]) if m[2] else None
     section = None
     matched = True
+    words = {}
     pos, checkpoint = first, 0
     while pos < len(data):
         if pos >= checkpoint:
@@ -223,8 +228,12 @@ def _body(data, first, originals, fields, notes, named):
                 if i < len(cells) and _NUMBER.fullmatch(cells[i].strip()):
                     raise tables.Invalid(f'Identify the numbers in column {c.letter(i)} before adding charges.')
             state = cells[status] if status is not None and status < len(cells) else ''
-            word = _words(label)
-            c.require(word not in _BLOCKED and _words(state) not in _BLOCKED,
+            word = words.get(label)
+            if word is None:
+                word = _words(label)
+                if len(words) < 128 and len(label) <= 64:
+                    words[label] = word
+            c.require(word not in _BLOCKED and (not state or _words(state) not in _BLOCKED),
                       f'Row {row} may be provisional or canceled. Export final charges only.')
             if word in _LABEL:
                 cells = cells.copy()

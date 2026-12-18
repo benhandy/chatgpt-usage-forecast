@@ -32,6 +32,22 @@ class Invalid(ValueError):
     """Only fixed remediation messages may cross the preview boundary."""
 
 
+_aborted = ContextVar('import_disconnected', default=None)
+
+
+class Disconnected(Exception):
+    """The local client left. Do not reply or finish processing its upload."""
+
+
+@contextmanager
+def watching(aborted):
+    token = _aborted.set(aborted)
+    try:
+        yield
+    finally:
+        _aborted.reset(token)
+
+
 _limits = ContextVar('table_budget', default=None)
 
 
@@ -47,6 +63,9 @@ def limited(seconds=20):
 
 
 def checkpoint():
+    aborted = _aborted.get()
+    if aborted is not None and aborted():
+        raise Disconnected
     state = _limits.get()
     if state and monotonic() > state[0]:
         raise TimeoutError('Split large files into smaller tables.')
@@ -61,7 +80,7 @@ def _validate(value):
     _check(len(value) <= MAX_LENGTH, 'Shorten long cells or remove unrelated text columns.')
     _check(not CONTROL.search(value), 'Remove hidden control characters and export as UTF-8.')
     if value.lstrip().startswith(('=', '@', '+', '-')):
-        signed = r'[+-](?:[A-Z]{3} ?)?[0-9., %$€£¥\u00a0\u202f]+(?:[A-Z]{3}|[Ee][+-]?[0-9]+)?'
+        signed = r'[+-](?:[A-Z]{3} ?)?[0-9., %$€£¥\u00a0\u2009\u202f]+(?:[A-Z]{3}|[Ee][+-]?[0-9]+)?'
         _check(value.strip() == '-' or re.fullmatch(signed, value.strip()), VALUES)
 
 
@@ -69,6 +88,7 @@ class _Budget:
     """Count implied empty columns and repeated references to shared strings too."""
     def __init__(self):
         self.rows = self.cells = self.chars = 0
+        self._text = {}
 
     def add(self, output, number, cells):
         self.rows += 1
@@ -84,7 +104,17 @@ class _Budget:
             _check(min(limits[1:]) >= 0, SIZE)
         _check(self.rows <= MAX_ROWS and self.cells <= MAX_CELLS and
                len(cells) <= MAX_COLUMNS and self.chars <= 32_000_000, SIZE)
-        for value in cells:
+        # Count all occurrences against the expansion budget, even when
+        # the text was validated before. Never coalesce Numeric and str.
+        pool = self._text
+        for i, value in enumerate(cells):
+            if type(value) is str and len(value) <= 64:
+                previous = pool.get(value)
+                if previous is not None:
+                    cells[i] = previous
+                    continue
+                if len(pool) < 2048:
+                    pool[value] = value
             _validate(value)
         if any(value.strip() for value in cells):
             output.append((number, cells))
@@ -159,7 +189,9 @@ def _records(text):
     # Bound container allocations *before* json.loads, including adversarial
     # scalar arrays and deeply nested input. The decoder checks actual syntax.
     stack, quoted, fields, objects = [], False, 0, 0
-    for token in re.finditer(r'"|\\.|[][{},]', text):
+    for n, token in enumerate(re.finditer(r'"|\\.|[][{},]', text)):
+        if not n % 4096:
+            checkpoint()
         char = token[0]
         if char == '"':
             quoted = not quoted
@@ -177,8 +209,11 @@ def _records(text):
             _check(stack[-1] <= MAX_ROWS, SIZE)
 
     def decode(raw):
-        return json.loads(raw, object_pairs_hook=_object, parse_float=Numeric,
+        checkpoint()
+        result = json.loads(raw, object_pairs_hook=_object, parse_float=Numeric,
                           parse_int=str, parse_constant=lambda _: _check(False, FLAT))
+        checkpoint()
+        return result
 
     try:
         records = decode(text)
@@ -210,7 +245,15 @@ def _json(text):
                 cells[columns[key]] = str(value).lower() if isinstance(value, bool) else value
         _check(any(value.strip() for value in cells), FLAT)
         budget.add(output, number, cells)
-    for _, row in output:
+    # Late keys widen earlier records. Count their implied blank cells
+    # against the shared request limit before materializing padding.
+    limits = _limits.get()
+    if limits:
+        limits[1] -= len(output) * len(columns) - budget.cells
+        _check(limits[1] >= 0, SIZE)
+    for n, (_, row) in enumerate(output):
+        if not n % 2048:
+            checkpoint()
         row.extend([''] * (len(columns) - len(row)))
     if output:
         header = []

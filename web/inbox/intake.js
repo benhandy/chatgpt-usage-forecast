@@ -6,30 +6,32 @@ import { review, remember, remembered, forget, forgetAll, renderOutcome, wireOut
 const formats = ".csv,.tsv,.xlsx,.json,.jsonl,.ndjson";
 const quiet = (id, text) => button(id, text, "quiet");
 const lines = list => (list || []).map(line => `<li>${esc(line)}</li>`).join("");
-const source = file => ({ file, answers: [] });
+const source = file => ({ file, answers: [], id: Symbol() });
 function label(file, index) {
   const format = file.name.match(/\.(csv|tsv|xlsx|json|jsonl|ndjson|pdf|xls|xlsm|png|jpg|jpeg)$/i)?.[1];
   return `File ${index + 1}${format ? " · " + format.toUpperCase() : ""}`;
 }
 
-function ask(item, name) {
+function ask(item, name, primary) {
   const q = item.question;
+  const detail = text => text ? `<small>${text.split(" · ").map(esc).map(part =>
+    `<span>${part}</span>`).join(" · ")}</small>` : "";
   const guidance = {
     sheet: "Check which sheet lists the individual charges or records for this period.",
     amount: "Match a line against the invoice. Check the currency, units and whether discounts are included.",
     scale: "Check the export’s unit label or match a single line against its price on the invoice.",
     dates: "Check how the export writes a date you know, such as the first day of the period.",
     numbers: "Compare a line with a known price to see which mark separates the decimal places.",
+    summaryNumbers: "Compare the printed total with a known amount on the original statement. Check how that sheet writes decimals.",
     credit: "Check whether a positive credit reduces the invoice total or reverses an earlier credit.",
   }[q.key] || "Check the original file before choosing.";
   return `<section class="askFile" aria-labelledby="fileQuestion">
-    <small id="questionSource">${name}</small>
+    ${primary ? "" : `<small id="questionSource">${name}</small>
     <h2 id="fileQuestion" tabindex="-1" aria-describedby="questionSource questionReason">${esc(q.text)}</h2>
-    <p id="questionReason">${esc(q.why)}</p>
+    <p id="questionReason">${esc(q.why)}</p>`}
     ${q.options.map((option, index) =>
       `<button id="answer${index}" class="pick"><span>${esc(option.label)}
-        ${option.detail ? `<small>${option.detail.split(" · ").map(esc).map(part =>
-          `<span>${part}</span>`).join(" · ")}</small>` : ""}</span>
+        ${detail(option.detail)}</span>
         <span aria-hidden="true">→</span></button>`).join("")}
     <details id="questionHelp"><summary>I’m not sure</summary>
       <p>${guidance} You can leave this question open while you check.</p>
@@ -38,10 +40,19 @@ function ask(item, name) {
 }
 
 function proof(v, sources, log) {
+  // Track the local source, not its position. A removed file can never
+  // donate a choice to its replacement. Retain no previous File handles.
+  const current = [], past = [];
+  for (const {id, name, entry} of log) {
+    const i = sources.findIndex(row => row.id === id);
+    if (i < 0) past.push(name + " · " + entry);
+    else current.push(label(sources[i].file, i) + " · " + entry);
+  }
   return `<details id="readFiles"><summary>How we read this</summary>
     ${v.items.map((item, i) => `<h2>${label(sources[i].file, i)} · ${esc(item.role)}</h2>
       <ul>${lines(item.notes)}</ul>`).join("")}
-    ${log.length ? `<h2>Corrections</h2><ol>${lines(log)}</ol>` : ""}
+    ${current.length ? `<h2>Corrections</h2><ol>${lines(current)}</ol>` : ""}
+    ${past.length ? `<details><summary>Earlier files · excluded</summary><ol>${lines(past)}</ol></details>` : ""}
     ${v.facts.length || v.operation?.facts?.length ?
       `<h2>Scope</h2><ul>${lines(v.facts)}${lines(v.operation?.facts)}</ul>` : ""}
     <div class="resetLayouts">${quiet("forgetLayouts", "Forget all saved layouts")}</div>
@@ -56,7 +67,9 @@ function attachment(item, i, sources) {
     ${item.error ? `<p class="fileError" tabindex="-1">${esc(item.error)}</p>` : ""}
     <div class="fileRow"><div><strong>${esc(item.role)}</strong><small>${name}</small></div>
       <div>${action("replace", "Replace")}${sources.length > 1 ? action("remove", "Remove") : ""}</div></div>
-    ${choice ? `<div class="fileChoice"><span>${esc(choice.label)}</span>${action("undo", "Undo")}</div>` : ""}
+    ${choice ? `<div class="fileChoice"><div><small>You chose</small>
+      ${record.answers.map(a => esc(a.label)).join("<br>")}</div>
+      <button id="undo${i}" class="quiet" aria-label="Undo ${esc(choice.label)} · ${name}">Undo</button></div>` : ""}
     ${layoutTools(item, i, choice)}
   </li>`;
 }
@@ -75,32 +88,42 @@ function layoutTools(item, i, choice) {
 
 function heading(v) {
   if (!v.caption || !v.caption.includes(" · ")) return `<span class="fileHeadline">${esc(v.title)}</span>${v.caption ? `<span class="filePeriod">${esc(v.caption)}</span>` : ""}`;
-  const size = v.title.length > 18 ? " long" : v.title.length > 9 ? " wide" : "";
   const [basis, ...scope] = v.caption.split(" · ");
-  return `<span class="amount${size}">${esc(v.title)}</span> <span class="unit">${esc(basis)}</span>
+  const gap = v.discrepancies?.at(-1);
+  const title = gap?.difference || v.title;
+  const size = title.length > 18 ? " long" : title.length > 9 ? " wide" : "";
+  const unit = gap?.difference ? `${gap.relation} the printed ${gap.label.split(" · printed ").at(-1)}` : basis;
+  return `<span class="amount${size}">${esc(title)}</span> <span class="unit">${esc(unit)}</span>
     ${scope.length ? `<span class="filePeriod">${esc(scope.join(" · "))}</span>` : ""}`;
 }
 
 // Amounts and signs come from the server, including fractional currency units.
 // A disputed statement shows only the controls to check, never a settled due.
 function statement(v) {
+  if (v.sections?.length) return `<dl class="fileSections">${v.sections.map(s =>
+    `<div><dt>${esc(s.label)}</dt><dd>${esc(s.amount)}<small>${esc(s.detail)}</small></dd></div>`).join("")}</dl>`;
   const rows = v.residual ? v.discrepancies : v.bridge;
   if (!rows?.length) return "";
   // The headline explains the last failed check. Keep the complete audit
   // trail in How we read this even when many group totals disagree.
-  const shown = v.residual ? rows.slice(-1) : rows;
-  return `<section class="statement" aria-labelledby="statementTitle">
+  const last = rows.at(-1);
+  const shown = v.residual ? [last] : rows;
+  if (v.residual && last.calculated) {
+    shown.push({label:"Calculated " + last.label.split(" · printed ").at(-1), amount:last.calculated});
+  }
+  return `<section class="statement${v.residual ? " disputed" : ""}" aria-labelledby="statementTitle">
     <h2 id="statementTitle">${v.residual ? "Check the difference" : "Statement breakdown"}</h2>
     <dl>${shown.map(({label, amount}) => `<div>
       <dt>${esc(label)}</dt><dd>${esc(amount)}</dd></div>`).join("")}
     </dl>
-    ${shown.length < rows.length ? `<small>See all ${rows.length} differences in How we read this.</small>` : ""}
+    ${v.residual ? `<small>${esc(v.title)} ${esc(v.caption.split(" · ")[0])}</small>` : ""}
+    ${v.residual && rows.length > 1 ? `<small>See all ${rows.length} differences in How we read this.</small>` : ""}
   </section>`;
 }
 
 function actionLabel(v, active) {
-  if (active) return "Apply changes →";
   if (v.residual) return "Open for review →";
+  if (active) return "Update analysis →";
   if (v.bridge) return "Open analysis →";
   return v.driver && !v.operation ? "See what drove the bill →" : "Use these files →";
 }
@@ -125,7 +148,7 @@ function context(v, opened = false) {
 
 // Forward browser events only to the living view. No global callback can
 // retain a closed import, and there are no source identifiers in history.
-window.addEventListener("popstate", () => $("fileDeck")?.dispatchEvent(new Event("leaveBatch")));
+window.addEventListener("popstate", () => ($("fileDeck") || $("progress"))?.dispatchEvent(new Event("leaveBatch")));
 
 export function intake(files, {page, exit, change, commit, valid, clear, replacing}) {
   let active, draft, pending, position, prior;
@@ -160,8 +183,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     else exit();
   }
 
-  function bindDeck() {
-    const deck = $("fileDeck");
+  function bindDeck(deck = $("fileDeck")) {
     deck.addEventListener("leaveBatch", () => {
       if (pending) $("stopBatch").click();
       else if (draft !== active || !active) cancel();
@@ -177,7 +199,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     };
   }
 
-  function draw(state) {
+  function draw(state, correction) {
     draft = state;
     const {v, sources, log} = state;
     const opened = active === state;
@@ -186,7 +208,9 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const status = previous ? (active ? "Previous analysis" : "Previous preview") +
       (previous.v.outcome ? " · Whole workspace" : "") : stage;
     const index = v.items.findIndex(item => item.question);
-    const question = index < 0 ? "" : ask(v.items[index], label(sources[index].file, index));
+    const primary = index >= 0 && !previous;
+    const name = index < 0 ? "" : label(sources[index].file, index);
+    const question = index < 0 ? "" : ask(v.items[index], name, primary);
     const add = v.operation?.next?.startsWith("Add ") && !v.outcome ? v.operation.next : "Add files";
     const read = previous ? proof(previous.v, previous.sources, previous.log) : proof(v, sources, log);
     const list = `<div class="fileSources">
@@ -199,13 +223,12 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const accept = ready ? button("openBatch", actionLabel(v, active), "primary") : "";
     const controls = opened ? quiet("change", "Change source") + quiet("clear", "Clear session")
       : accept + quiet("cancelBatch", active ? "Cancel changes" : "Cancel");
-    const foot = `<p class="privacy">${active && !opened ? "Your current analysis stays open until you apply changes."
-      : replacing && !opened ? "Opening replaces the current analysis in this tab."
+    const foot = `<p class="privacy">${replacing && !opened && !active ? "Opening replaces the current analysis in this tab."
       : "This session ends on reload or after an hour."}</p>
       ${opened ? `<div class="tools">${controls}</div>` : ""}`;
     const rollback = prior && !active ? quiet("restoreBatch", "Undo changes") : "";
-    const toolbar = opened ? "" : `<div class="tools fileConfirm">${rollback}${controls}</div>`;
-    const body = `<div id="fileDeck">${question}${statement(v)}${opened ? driver(v) : ""}${v.outcome ? "" : context(v,opened)}
+    const toolbar = opened ? "" : `${active && ready ? "<small>Opening replaces the analysis in this tab.</small>" : ""}<div class="tools fileConfirm">${rollback}${controls}</div>`;
+    const body = `<div id="fileDeck">${question}${primary ? read : ""}${statement(v)}${opened ? driver(v) : ""}${v.outcome ? "" : context(v,opened)}
       ${previous ? `<small>${esc(v.detail)}</small>` : ""}
       <div id="fileAlert" role="alert" tabindex="-1"></div>
       ${v.outcome || !ready ? "" : toolbar}${list}${v.outcome || ready ? "" : toolbar}
@@ -214,6 +237,15 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     if (v.outcome) {
       page(stage, `${toolbar}${context(v)}<div id="billResult">${renderOutcome(v)}</div>
         <div class="fileEvidence"><div>${read}</div>${body}</div><div class="shelf">${foot}</div>`, "", false);
+    } else if (primary) {
+      const q = v.items[index].question;
+      page(esc(q.text), body, `${stage} · ${name}`, false, {
+        lead: `<p id="questionReason">${esc(q.why)}</p>`, foot,
+      });
+      const title = document.querySelector(".desk h1");
+      title.id = "fileQuestion";
+      document.querySelector(".desk .caption").id = "questionSource";
+      title.setAttribute("aria-describedby", "questionSource questionReason");
     } else {
       const lead = previous ? previous.v : v;
       page(heading(lead), body, status, false, {
@@ -238,9 +270,14 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     if (v.outcome) wireOutcome($("billResult"), v, next => check({...state, next}, "goal"));
     const target = $("fileQuestion") || document.querySelector(".fileError, .desk:has(.outcome) > h1, .outcomeVerdict h2") || document.querySelector(".desk h1");
     target.tabIndex = -1;
+    if (correction) {
+      if (correction.open.includes("readFiles")) $("readFiles").open = true;
+      window.scrollTo(0, correction.top);
+    }
     target.focus({preventScroll:true});
-    if (target.getBoundingClientRect().bottom > innerHeight)
-      target.scrollIntoView({block:"center"});
+    const bounds = target.getBoundingClientRect();
+    if (bounds.top < 0 || bounds.bottom > innerHeight)
+      target.scrollIntoView({block:"nearest"});
   }
 
   function bindSources(state, index) {
@@ -251,14 +288,15 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const modify = (i, replacement, entry, action) => {
       const next = sources.slice();
       next.splice(i, 1, ...replacement);
-      check({...state, sources:next, log:entry ? [...log, `File ${i + 1} · ${entry}`] : log}, action);
+      const record = {id:sources[i].id, name:label(sources[i].file, i), entry};
+      check({...state, sources:next, log:[...log, record]}, action);
     };
     if (index >= 0) {
       const q = v.items[index].question, row = sources[index];
       q.options.forEach((option, i) => {
         $("answer" + i).onclick = () => {
           const answer = {...option, key:q.key};
-          modify(index, [{...row, answers:[...row.answers, answer]}], q.text + " " + option.label);
+          modify(index, [{...row, answers:[...row.answers, answer]}], q.text + " " + option.label, "answer");
         };
       });
     }
@@ -309,7 +347,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
         const replacement = $("replaceFile");
         replacement.onchange = () => {
           const file = replacement.files[0];
-          if (file && replacement.isConnected) modify(i, [source(file)], "Replaced");
+          if (file && replacement.isConnected) modify(i, [source(file)], "Replaced", "replace");
           replacement.value = "";
         };
         replacement.click();
@@ -324,7 +362,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
 
   async function check(candidate, action = "preview") {
     const goal = action === "goal";
-    const deck = $("fileDeck");
+    const deck = $("fileDeck") || $("progress");
     if (!deck || pending || !valid()) return;
     const before = locationInView(), { sources } = candidate;
     if (!goal && active && active === draft) {
@@ -334,26 +372,38 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const request = pending = new AbortController();
     const busy = document.createElement("div");
     busy.className = "readingFiles";
-    busy.innerHTML = `<span role="status">Checking locally…</span>${quiet("stopBatch", "Cancel")}`;
+    busy.innerHTML = `<span role="status"></span>${quiet("stopBatch", "Cancel")}`;
     const desk = deck.closest(".desk");
-    $("fileAlert").replaceChildren();
+    $("fileAlert")?.replaceChildren();
     desk.inert = true;
     desk.after(busy);
+    const current = () => pending === request && !request.signal.aborted && deck.isConnected && valid();
+    const stop = $("stopBatch");
+    const escape = event => {
+      if (event.key === "Escape" && current()) stop.click();
+    };
+    window.addEventListener("keydown", escape);
+    // Keep quick checks on the current page. Only long checks need a
+    // visible control. Escape and browser Back work throughout the request.
+    const delay = setTimeout(() => {
+      if (!current()) return;
+      busy.classList.add("visible");
+      busy.firstElementChild.textContent = "Checking files locally…";
+      stop.focus({preventScroll:true});
+    }, 180);
     const done = () => {
+      clearTimeout(delay);
+      window.removeEventListener("keydown", escape);
       busy.remove();
       desk.inert = false;
-      pending = null;
+      if (pending === request) pending = null;
     };
-    const stop = $("stopBatch");
-    stop.focus({preventScroll:true});
+    request.signal.addEventListener("abort", done, {once:true});
     stop.onclick = () => {
       request.abort();
-      done();
       if (draft) restore(before);
       else exit();
     };
-    stop.onkeydown = event => { if (event.key === "Escape") stop.click(); };
-    const current = () => pending === request && !request.signal.aborted && deck.isConnected && valid();
     let v;
     try {
       const choices = {};
@@ -368,21 +418,21 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
           throw Error("Check the goal and the original evidence, then retry.");
       }
     } catch (error) {
-      if (!current()) return;
+      if (!current()) return done();
       done();
+      if (!draft) {
+        page("Check your files.", `<div id="fileDeck"><div id="fileAlert" tabindex="-1" role="alert"></div>
+          ${quiet("retryBatch", "Retry")}${quiet("cancelBatch", "Return to Workspace")}</div>`, "Preview", false);
+        bindDeck();
+        $("cancelBatch").onclick = cancel;
+        $("retryBatch").onclick = () => check(candidate);
+      }
       const alert = $("fileAlert");
       alert.textContent = error.message || "Could not check the files. Retry with the local server running.";
-      if (!draft) {
-        alert.insertAdjacentHTML("afterend", quiet("retryBatch", "Retry"));
-        $("retryBatch").onclick = () => {
-          $("retryBatch").remove();
-          check(candidate);
-        };
-      }
       alert.focus();
       return;
     }
-    if (!current()) return;
+    if (!current()) return done();
     done();
     if (action !== "undo" && !active && draft?.v.ready && !v.ready) prior = {state:draft, position:before};
     if (v.ready) prior = null;
@@ -415,20 +465,17 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     }
     // Changing the next goal applies only to the analysis that owned the form.
     if (goal && active && active === draft) active = state;
-    draw(state);
+    draw(state, action === "undo" || action === "answer" ? before : null);
     if (goal) {
       if (before.open.includes("outcomeWhy") && $("outcomeWhy")) $("outcomeWhy").open = true;
       const heading = document.querySelector(".outcomeVerdict h2");
       heading?.focus();
       heading?.scrollIntoView({block:"nearest"});
-    } else if (v.ready && before.open.includes("readFiles")) $("readFiles").open = true;
+    } else if (action !== "replace" && v.ready && before.open.includes("readFiles")) $("readFiles").open = true;
   }
 
   history.pushState(null, "");
-  page("Checking your files", `<div id="fileDeck"><div id="fileAlert" tabindex="-1" role="alert"></div>
-    ${quiet("cancelBatch", "Return to Workspace")}</div>`, "Preview");
-  bindDeck();
-  $("cancelBatch").onclick = cancel;
+  bindDeck($("progress"));
   check({sources:Array.from(files, source), next:null, log:[]});
   return resume;
 }
