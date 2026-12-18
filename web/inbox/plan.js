@@ -641,7 +641,7 @@ export async function overview(c, root, refresh) {
   if (ledger) c.work(c, $("work"));
   if (p) {
     bindLine(root.querySelector(".rollout"), c);
-    if (r.included) {
+    if (r.included && !v.selection) {
       const hint = r.included;
       const row = index.get(hint.id);
       $("includedCost").onclick = () => {
