@@ -1,5 +1,7 @@
 # Bring an ordinary bill
 
+[Check an itemized invoice](itemized.md) with quantity, rate, opening balance, payments and disputed credits.
+
 Open [Workspace](http://127.0.0.1:8765/workspace) on a local demo server. **Choose files** or drop them on the workspace. No account, prior plan or API key is needed for a bill. Use de-identified exports. Whole files, including extra fields, go to your local process.
 
 1. Try the fictional [itemized statement](../examples/imports/statement.csv). Two service charges add to $7,940. A $100 credit and $40 tax give $7,880. The subtotal and total check the addition. Follow the biggest line back to the source row with **See what drove the bill**.

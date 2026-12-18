@@ -88,6 +88,11 @@ function layoutTools(item, i, choice) {
 }
 
 function heading(v) {
+  if ("contested" in v) {
+    const state = v.contested ? "Dispute open" : "Arithmetic checked";
+    return `<span class="amount wide">${esc(v.title)}</span>
+      <span class="unit">statement balance</span><span class="filePeriod">${state} · No payment authorized</span>`;
+  }
   if (!v.caption || !v.caption.includes(" · ")) return `<span class="fileHeadline">${esc(v.title)}</span>${v.caption ? `<span class="filePeriod">${esc(v.caption)}</span>` : ""}`;
   const [basis, ...scope] = v.caption.split(" · ");
   const gap = v.discrepancies?.at(-1);
@@ -112,8 +117,8 @@ function statement(v) {
   if (v.residual && last.calculated) {
     shown.push({label:"Calculated " + last.label.split(" · printed ").at(-1), amount:last.calculated});
   }
-  return `<section class="statement${v.residual ? " disputed" : ""}" aria-labelledby="statementTitle">
-    <h2 id="statementTitle">${v.residual ? "Check the difference" : "Statement breakdown"}</h2>
+  return `<section class="statement${"contested" in v ? " itemized" : ""}${v.residual ? " disputed" : ""}" aria-labelledby="statementTitle">
+    <h2 id="statementTitle">${v.residual ? "Check the difference" : "contested" in v ? "How the balance adds up" : "Statement breakdown"}</h2>
     <dl>${shown.map(({label, amount}) => `<div>
       <dt>${esc(label)}</dt><dd>${esc(amount)}</dd></div>`).join("")}
     </dl>

@@ -158,6 +158,17 @@ async function checkLayout(p, state) {
     assert.equal(await p.innerText("h1 .amount"), "$15");
     console.log("PASS · repeated CSV header, USD cents, localized headings and flat JSON");
 
+    await p.goto(host + "/workspace");
+    await p.setInputFiles("#file", {name:"statement.json", mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify({invoice:{invoice_number:"0002",currency:"CAD",
+        items:[{description:"private-marker",quantity:2,unit_price:"2.50",amount:"5.00"}],
+        summary:{subtotal:"5.00",opening_balance:"10.00",payments:"2.00",amount_due:"13.00"}}}))});
+    assert.equal(await p.innerText("h1 .amount"), "CAD 13.00");
+    await enter("#readFiles summary");
+    assert.match(await p.innerText("#readFiles"), /items\[0\].amount/);
+    assert.doesNotMatch(await p.innerText("main"), /private-marker/);
+    console.log("PASS · nested invoice enters the ordinary review");
+
     // Two tabs may show the same saved rule. A stale Forget cannot opt back in.
     await open("Line ID,List cost,Billed cost,Currency\n1,70,50,USD");
     await enter("#answer1");

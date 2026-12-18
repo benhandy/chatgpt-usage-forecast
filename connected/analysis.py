@@ -51,6 +51,21 @@ def bill(package, rule):
                     action='Check the invoice number, account and revision with the issuer.',
                     facts=['A matching amount cannot resolve conflicting identifiers.',
                            'No payment, spending limit or invoice mapping was changed.'])
+    # Failed checks and questions have no verified coverage. Their source
+    # messages can include amounts, identifiers or competing readings.
+    if view.get('conflict'):
+        headline = {
+            'product': 'Line price mismatch', 'subtotal': 'Subtotal mismatch',
+            'payable': 'Balance mismatch', 'invoice': 'Invoice number mismatch',
+            'internal': 'Invoice ID mismatch', 'account': 'Account mismatch',
+        }.get(view['conflict'], 'Statement mismatch')
+        return dict(missing, status='disputed', headline=headline,
+                    detail='The statement contains conflicting evidence.',
+                    action='Check the original in Workspace and request a correction from the issuer.')
+    if view['items'][0].get('question', {}).get('key') == 'numbers':
+        return dict(missing, headline='Check the number format',
+                    detail='The amounts depend on how the numbers are read.',
+                    action='Open the original in Workspace and confirm the decimal mark against a known price.')
     if not (view['ready'] or 'partial' in view) or 'total' not in line:
         return missing
     if line.get('from_date') and line.get('to_date'):
@@ -89,6 +104,13 @@ def bill(package, rule):
             metrics['due'] = dict(value=view['due'],unit=unit,authority='checked payable')
             rows = [dict(label=r['label'], value=r['amount']) for r in view['bridge']]
             detail = view['detail']
+        if 'contested' in view:
+            facts.append('Arithmetic checks do not authorize payment.')
+        if view.get('contested'):
+            status = 'disputed'
+            action = 'Resolve the included dispute with the issuer before relying on the balance.'
+            for entry in metrics.values():
+                entry['authority'] = 'arithmetic checked, includes disputed item'
         if 'crosswalk' in rule:
             facts.append('The invoice link depends on an operator-supplied reference. Equal amounts alone cannot prove identity.')
     elif gap is not None:

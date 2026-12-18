@@ -185,7 +185,7 @@ def _object(pairs):
     return record
 
 
-def _records(text):
+def _records(text, *, depth=3):
     # Bound container allocations *before* json.loads, including adversarial
     # scalar arrays and deeply nested input. The decoder checks actual syntax.
     stack, quoted, fields, objects = [], False, 0, 0
@@ -198,7 +198,7 @@ def _records(text):
         elif not quoted and char in ('[', '{'):
             objects += 1
             stack.append(1)
-            _check(len(stack) <= 3 and objects <= MAX_ROWS + 2, FLAT)
+            _check(len(stack) <= depth and objects <= MAX_ROWS + 2, FLAT)
         elif not quoted and char in (']', '}'):
             _check(stack, FLAT)
             stack.pop()
