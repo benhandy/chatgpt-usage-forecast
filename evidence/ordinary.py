@@ -294,7 +294,15 @@ def _workspace(sheet, scope):
 
 
 def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, workspace_scope=None):
-    sheets = tables.read(raw)
+    from . import regions, settlement, structured_bill
+    doc = structured_bill.extract(raw)
+    if doc is None:
+        sheets = tables.read(raw)
+        doc = regions.extract(sheets)
+    if doc is not None:
+        require(standalone, 'Review each itemized statement separately. No balances were combined.')
+        require(crosswalk is None, 'Review this statement without a separate invoice mapping.')
+        return 'statement', dict(count=len(doc.lines), view=settlement.review(doc, choices, item, workspace_scope))
     tables.checkpoint()
     candidates = []
     prepared = {}
@@ -873,6 +881,11 @@ def review(files, choices=None, memory=None, *, original=None, saved=None, cross
             result['ready'] = False
         except Invalid as e:
             item.setdefault('error', str(e))
+            from .settlement import Mismatch
+            if isinstance(e, Mismatch):
+                result.update(conflict=e.kind, title='Check the ' + {
+                    'product':'line price','payable':'balance','invoice':'invoice number',
+                    'account':'account number'}.get(e.kind, 'statement') + '.')
             if isinstance(e, statements.ConflictingTotals):
                 result['conflict'] = 'printed_totals'
             if isinstance(e, invoice_identity.Conflict):
@@ -880,6 +893,9 @@ def review(files, choices=None, memory=None, *, original=None, saved=None, cross
             if 'partial' in item:
                 result['partial'] = item.pop('partial')
             result['ready'] = False
+    if sources['statement']:
+        result.update(sources['statement'][0]['view'])
+        return result, None
     bills = sources['invoice']
     costs = sources['reported']
     if not result['ready']:
