@@ -99,7 +99,7 @@ class Controls(TestCase):
             self.assertEqual(result.get('conflict'),'printed_totals',result)
 
 
-class PrintedDueTest(unittest.TestCase):
+class PrintedDueTest(TestCase):
     def test_printed_balance_is_not_checked_payable(self):
         lines = [['Invoice ID','Description','Currency','Amount'],['001','Service','EUR','7.25']]
         checks = [['Invoice ID','Currency','Current charges','Amount due'],['001','EUR','7.25','7.26']]
