@@ -223,12 +223,11 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const accept = ready ? button("openBatch", actionLabel(v, active), "primary") : "";
     const controls = opened ? quiet("change", "Change source") + quiet("clear", "Clear session")
       : accept + quiet("cancelBatch", active ? "Cancel changes" : "Cancel");
-    const foot = `<p class="privacy">${active && !opened ? "Opening this preview replaces your analysis in this tab."
-      : replacing && !opened ? "Opening replaces the current analysis in this tab."
+    const foot = `<p class="privacy">${replacing && !opened && !active ? "Opening replaces the current analysis in this tab."
       : "This session ends on reload or after an hour."}</p>
       ${opened ? `<div class="tools">${controls}</div>` : ""}`;
     const rollback = prior && !active ? quiet("restoreBatch", "Undo changes") : "";
-    const toolbar = opened ? "" : `<div class="tools fileConfirm">${rollback}${controls}</div>`;
+    const toolbar = opened ? "" : `${active && ready ? "<small>Opening replaces the analysis in this tab.</small>" : ""}<div class="tools fileConfirm">${rollback}${controls}</div>`;
     const body = `<div id="fileDeck">${question}${primary ? read : ""}${statement(v)}${opened ? driver(v) : ""}${v.outcome ? "" : context(v,opened)}
       ${previous ? `<small>${esc(v.detail)}</small>` : ""}
       <div id="fileAlert" role="alert" tabindex="-1"></div>

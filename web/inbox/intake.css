@@ -19,7 +19,7 @@
 }
 :is(#readFiles, #questionHelp) summary::-webkit-details-marker { display: none }
 :is(#readFiles, #questionHelp) summary::after { content: "+"; font-size: 20px; font-weight: 450 }
-:is(#readFiles, #questionHelp)[open] summary::after { content: "−" }
+:is(#readFiles, #questionHelp, #readFiles details)[open] > summary::after { content: "−" }
 :is(#readFiles, #questionHelp) summary:hover { text-decoration: underline; text-underline-offset: 4px }
 #questionHelp { border-top: 1px solid var(--line); max-width: none }
 #questionHelp p { max-width: 45ch; font-size: 15px; margin: 0 0 16px }
