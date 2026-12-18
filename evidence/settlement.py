@@ -10,6 +10,8 @@ from .tables import Numeric, checkpoint
 
 CONTROLS = ('subtotal', 'prior', 'paid', 'payable')
 LABELS = ('New charges', 'Opening balance', 'Payments subtracted', 'Printed due')
+ADJUSTMENTS = {'billed':'Invoice total', 'tax':'Tax', 'promotion':'Promotional credit',
+               'shipping':'Shipping', 'discount':'Discount subtracted'}
 FORMAT = 'Check the number format, units and precision throughout this invoice.'
 
 
@@ -46,7 +48,7 @@ def _scope(doc, workspace):
             continue
         if role in fields:
             previous, source = fields[role]
-            if previous != value or role in (*CONTROLS,'billed','tax','promotion'):
+            if previous != value or role in (*CONTROLS, *ADJUSTMENTS):
                 label = role.replace('_', ' ')
                 raise Mismatch(role, f'Check the {label} at {source} and {loc}. Ask the issuer for one consistent statement.')
         fields[role] = value, loc
@@ -113,7 +115,7 @@ def _read(doc, fields, style):
     for line, raw, loc in doc.dispute_ids:
         require(line in by_id, f'{loc}. Check the disputed line reference.')
         disputes.add((by_id[line], _number(raw, style)))
-    adjustments = {k:_number(fields[k][0], style) for k in ('billed','tax','promotion') if k in fields}
+    adjustments = {k:_number(fields[k][0], style) for k in ADJUSTMENTS if k in fields}
     return adjustments.get('billed',subtotal), prior, paid, due, rows, disputes, subtotal, adjustments
 
 
@@ -153,14 +155,17 @@ def _check(doc, fields, values):
     if adjustments:
         require('billed' in adjustments and adjustments.get('promotion',0) <= 0,
                 'Include the invoice total and show promotional credits as negative amounts.')
-        calculated = printed_lines + adjustments.get('tax',0) + adjustments.get('promotion',0)
+        require(adjustments.get('shipping', 0) >= 0 and adjustments.get('discount', 0) >= 0,
+                'Check the signs of shipping and discount amounts with the issuer.')
+        calculated = (printed_lines + adjustments.get('tax', 0) + adjustments.get('promotion', 0)
+                      + adjustments.get('shipping', 0) - adjustments.get('discount', 0))
         if calculated != subtotal:
             direction = 'higher' if subtotal > calculated else 'lower'
             raise Mismatch('billed', f"{fields['billed'][1]}. The invoice total is "
                            f'{show(abs(subtotal-calculated))} {direction} than {show(calculated)} '
-                           'after tax and credits. Check with the issuer.')
+                           'after adjustments. Check with the issuer.')
         for key, value in adjustments.items():
-            label = {'billed':'Invoice total','tax':'Tax','promotion':'Promotional credit'}[key]
+            label = ADJUSTMENTS[key]
             notes.append(f'{fields[key][1]} · {label} {show(value)}')
     for role, actual, printed in [('subtotal', sum(r[2] for r in rows), printed_lines),
                                   ('payable', subtotal + prior - paid, due)]:
