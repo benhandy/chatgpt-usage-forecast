@@ -8,12 +8,12 @@ from .ingest import SCALE, display, money
 from .tables import Invalid, checkpoint
 
 COST = {
-    'amount', 'cost', 'charge', 'charges', 'pricepaid', 'billed', 'billedamount', 'billedcost',
+    'amount', 'cost', 'charge', 'charges', 'billed', 'billedamount', 'billedcost',
     'invoiceamount', 'invoicedamount', 'lineamount', 'linecost', 'linetotal', 'subtotalamount',
-    'total', 'totalamount', 'totalcost', 'amountpaid', 'extendedcost', 'extendedamount',
+    'total', 'totalamount', 'totalcost', 'extendedcost', 'extendedamount',
     'net', 'netamount', 'netcost', 'gross', 'grossamount', 'grosscost', 'actualcost',
     'listcost', 'listamount', 'listprice', 'discountedcost', 'spend', 'value', 'chargeamount',
-    'pretaxcost', 'costinbillingcurrency', 'amountdue', 'unblendedcost',
+    'pretaxcost', 'costinbillingcurrency', 'reportedcost', 'unblendedcost',
 }
 DATE = ('servicedate', 'usagedate', 'serviceperiodstart', 'periodstart', 'startdate',
         'servicestart', 'billingperiodstart', 'start', 'day', 'date', 'timestamp',
@@ -63,7 +63,13 @@ def amounts(fields):
         if field.endswith(suffixes) and field[:-5] in COST:
             field = field[:-5]+field[-3:]
         part = re.fullmatch(r'([a-z]+?)(cents?|minorunits?|minor|[a-z]{3})?', field)
-        if field in COST:
+        numbered = re.fullmatch(r'(cost|amount|column|field)([a-z]|[1-6])', field)
+        price = re.fullmatch(r'(?:charge|amount|cost|billedamount|netamount)?(usdorusdcents|usdorcents|usdollarsorcents|usdcents|uscents)', field)
+        if numbered:
+            found[i] = (' '.join(numbered.groups()),'')
+        elif price:
+            found[i] = ('amount','usd?' if 'or' in price[1] else 'cents-usd')
+        elif field in COST:
             found[i] = (field, '')
         elif part and part[1] in COST and (part[2] in ('cent', 'cents', 'minorunits', 'minorunit', 'minor')
                                            or part[2].upper() in SUPPORTED):
@@ -243,7 +249,8 @@ def read_numbers(lines, field, unit, currency, style, positive_credit):
     for offset, (row, data) in enumerate(lines):
         if offset % 2048 == 0:
             checkpoint()
-        code = data.get(currency, '').upper() or unit.upper()
+        code = data.get(currency, '').upper() or ('USD' if unit == 'cents-usd' else unit.upper())
+        require(unit != 'cents-usd' or code == 'USD', f'Row {row} conflicts with USD cents.')
         require(code in SUPPORTED and (unit.upper() not in SUPPORTED or code == unit.upper()),
                 f'Row {row} needs a supported currency code consistent with the amount column.')
         n = number(data[field], style, unit, code, row)
@@ -263,6 +270,20 @@ def candidates(lines, fields, cols, currency, choice):
     require(0 < len(cols) <= 6, 'Choose a table with up to six monetary columns.')
     options = []
     for i, (field, unit) in cols.items():
+        if unit == 'usd?':
+            require(len(cols)==1, 'Choose one amount before confirming its unit.')
+            if choice.get('scale') in ('major','cents'):
+                unit = 'USD' if choice['scale']=='major' else 'cents-usd'
+                cols[i] = (field,unit)
+            else:
+                alternatives, totals = [], []
+                for mode,label,scale in (('major','USD · dollars','USD'),('cents','USD cents','cents-usd')):
+                    values = read_numbers(lines,fields[i],scale,currency,'dot',choice.get('credit'))
+                    total = sum(n for (_,d),(_,n) in zip(lines,values) if d['type'] not in SUMMARY)
+                    totals.append(total)
+                    alternatives.append(dict(value=mode,label=label,detail=fmt(total,'USD')+' in charge lines'))
+                raise Question('scale', f'Which unit does column {letter(i)} use?', alternatives,
+                               'The two readings differ by ' + fmt(abs(totals[0]-totals[1]),'USD') + '.')
         samples, error = [], None
         for style in ('dot', 'comma'):
             if choice.get('numbers', style) != style:
@@ -290,6 +311,8 @@ def candidates(lines, fields, cols, currency, choice):
             if not ambiguous and any(x['value'] == str(i) for x in choices):
                 continue
             name = cols[i][0].replace('cost', ' cost').replace('amount', ' amount').strip().capitalize()
+            if ' ' in cols[i][0]:
+                name = cols[i][0].split()[0].capitalize() + ' ' + cols[i][0].split()[1].upper()
             item = dict(value=style if ambiguous else str(i), label=(
                 ('1,234.56' if style == 'dot' else '1.234,56') if ambiguous else f'{letter(i)} · {name}'))
             if len({c for c, n in values}) == 1 and (ambiguous or len(options) == len(cols)):
@@ -391,6 +414,13 @@ def summarize(lines, fields, cols, profile, choice):
     # Exclude replays before calculating *any* amount, including the alternatives
     # on a mapping question. Contradictory versions invalidate every alternative.
     lines, repeats = distinct(lines, fields, identifier)
+    if len(cols)==1:
+        field = next(iter(cols.values()))[0]
+        if field.startswith(('column ', 'field ')) and 'amount' not in choice:
+            ix_only = next(iter(cols))
+            raise Question('amount', 'Does this column contain signed line amounts?',
+                           [dict(value=str(ix_only),label='Use column '+letter(ix_only)+' as the line amount')],
+                           'Check the original file. Quantities and rates cannot establish a charge.')
     low, high, date_note, dated, grain = dates(lines, fields, ix, end, choice)
     i, style, values = candidates(lines, fields, cols, fields[currency] if currency is not None else '', choice)
     unit = cols[i][1]

@@ -172,6 +172,8 @@ def _parse(raw, choices, memory, item):
         monetary.append(next(iter(units)))
     require(len(monetary) <= 1, 'Use a single amount unit column.')
     if monetary:
+        require(not any(suffix in ('usd?', 'cents-usd') for _,suffix in cols.values()),
+                'Keep a single consistent unit label for this table.')
         require(not profile or monetary[0].startswith('major'),
                 'This cloud layout expects cost in major units. Check the scale.')
         unit = monetary[0]
@@ -187,6 +189,8 @@ def _parse(raw, choices, memory, item):
     if any(key in fields for key in ('linetype','type','kind','chargetype')):
         require(sum(key in fields for key in ('linetype','type','kind','chargetype')) == 1,
                 'Use one line type column for checks, charges and credits.')
+    require(profile or not set(fields) & {'amountpaid','pricepaid','paidamount','amountdue','balancedue','paymentamount'},
+            'Separate the amounts paid or due from the charges for this period.')
     require(profile or not set(fields) & {'lineitemunblendedcost','costinbillingcurrency','costinpricingcurrency'},
             'Use the full cloud cost header including the billing currency and reporting basis.')
     require(profile or len(set(fields) & set(c.CURRENCY)) <= 1, 'Identify one billing currency column.')
@@ -194,6 +198,11 @@ def _parse(raw, choices, memory, item):
             or (role == 'invoice' and all(label not in ('listcost','gross','listprice','pretaxcost')
                                            for label,unit in cols.values())),
             'Separate estimated costs from payments and balances.')
+    if (len(cols)==2 and {label for label,_ in cols.values()}=={'netamount','listprice'}
+            and not set(fields) & {'discount','tax','rebate','adjustment','fee','credit'}
+            and all(d['type'] in ('service','fixed') for _,d in lines)):
+        cols = {i:spec for i,spec in cols.items() if spec[0]=='netamount'}
+        item['notes'].append('The net amount is the line cost. List price is a reference only.')
     layout = None if unit_fields else _layout(fields, cols, lines, index, header, role)
     match = memory.get(layout) if layout and len(candidates) == len(sheets) else None
     reused = match in LAYOUT and match in fields and 'amount' not in choices
@@ -203,7 +212,7 @@ def _parse(raw, choices, memory, item):
     if reused and any(diff for g in ledger['groups'].values() for _,_,_,diff in g['checks']):
         # A previous mapping is a convenience, never permission to ignore a new discrepancy.
         c.summarize(lines,fields,cols,profile,{k:v for k,v in choices.items() if k != 'amount'})
-    if ledger['field'].startswith(('gross','list','pretax','unblended')) or 'rate' == ledger['field']:
+    if ledger['field'].startswith(('gross','list','pretax','unblended','reported')) or 'rate' == ledger['field']:
         role = 'reported'
         item['role'] = LABEL[role]
     item['notes'].extend(ledger['notes'])
@@ -263,6 +272,11 @@ def _describe(result, ledger, reported):
     result.update(title=fmt(n,code), total=display(n), currency=code, reconciled=settled,
                   caption=('billed' if settled else 'reported cost' if reported else 'in imported lines')
                           + ' · ' + ledger['dates'] + ' · ' + code)
+    if gap:
+        result['discrepancies'] = [
+            dict(label=ledger.get('control_locations',{}).get(idx,f'Row {row}') + f' · printed {k}',
+                 amount=fmt(printed,code))
+            for idx,(row,k,printed,diff) in enumerate(g['checks']) if diff]
     if 'account' in g:
         require(not reported, 'A cost report cannot verify an account balance.')
         _balance(result, g, code, ledger, gap, settled)

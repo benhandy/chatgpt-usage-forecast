@@ -87,6 +87,8 @@ def attach(ledger, entry, lines, notes):
     if controls:
         g['account'] = controls
         c.settle(g,code,notes)
+    ledger['control_locations'] = {i: f'Sheet {index} · row {row}'
+                                   for i,(row,*_) in enumerate(g['checks'][start:],start)}
     for row,k,n,diff in g['checks'][start:]:
         notes.append(f'Row {row} · {k} {c.fmt(n,code)} excluded · ' +
                      (f'difference {c.fmt(diff,code)}' if diff else 'exact match'))

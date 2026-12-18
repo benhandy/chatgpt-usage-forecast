@@ -86,3 +86,20 @@ class StatementTests(TestCase):
         self.assertFalse(check(detail,summary+[summary[-1]])['ready'])
         altered = summary[:-1]+[(6,['S','2026-09','Amount due','126.01','USD'])]
         self.assertEqual(check(altered,detail)['residual'],'-0.01')
+
+    def test_units_and_opaque_values_require_a_decision(self):
+        text='Line ID,Type,Charge (USD or USD cents)\n1,Service,1245'
+        q=read(text)['items'][0]['question']
+        self.assertEqual(q['key'],'scale')
+        self.assertEqual([read(text,scale=k)['total'] for k in ('major','cents')],['1245','12.45'])
+        self.assertFalse(read(text,scale='skip')['ready'])
+        self.assertEqual(read('Type,USD cents\nService,1245')['total'],'12.45')
+        self.assertFalse(read('Type,USD cents,Currency\nService,1245,JPY')['ready'])
+        self.assertFalse(read('Date,Amount paid,Currency\n2026-09,12,USD')['ready'])
+        self.assertFalse(read('Type,Column B,Currency\nService,3,USD')['ready'])
+        text='Line ID,Cost A,Cost B,Currency\n1,7,3,USD'
+        q=read(text)['items'][0]['question']
+        self.assertIn('Cost B',q['options'][1]['label'])
+        self.assertEqual(read(text,amount='2')['total'],'3')
+        self.assertFalse(read(text,amount='0')['ready'])
+        self.assertEqual(read(text.replace('Cost A,Cost B','List price,Net amount'))['total'],'3')
