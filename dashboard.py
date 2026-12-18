@@ -4,6 +4,9 @@ import gzip
 from evidence.ingest import loads as strict_json
 import csv
 import json
+import select
+import socket
+from evidence import tables
 import secrets
 import sys
 import sqlite3
@@ -191,6 +194,19 @@ class Handler(BaseHTTPRequestHandler):
             body = body.replace(b"<body>", b"<body data-configured>")
         self.reply(body, mime=mime)
 
+    def _disconnected(self):
+        # A nonblocking peek never consumes the next byte. Only poll after
+        # reading the whole request, and only for stateless local previews.
+        sock = self.connection
+        if not isinstance(sock, socket.socket):
+            return False
+        try:
+            return bool(select.select([sock], [], [], 0)[0]) and not sock.recv(1, socket.MSG_PEEK)
+        except (BlockingIOError, TimeoutError):
+            return False
+        except OSError:
+            return True
+
     def do_POST(self):
         server = self.server
         if (not self.allowed() or self.headers.get_all("Origin") != ["http://"+server.host]
@@ -217,7 +233,13 @@ class Handler(BaseHTTPRequestHandler):
                 path = server.db_path.with_name('imports.sqlite3' if file or 'upload' in data or data.get('op') in ('preflight','onboard')
                                                 else 'opportunities.sqlite3')
                 try:
-                    result = inbox.query(path, data, file, server.uploads)
+                    if data.get("op") == "onboard":
+                        with tables.watching(self._disconnected):
+                            tables.checkpoint()
+                            result = inbox.query(path, data, file, server.uploads)
+                            tables.checkpoint()
+                    else:
+                        result = inbox.query(path, data, file, server.uploads)
                     # Only the actor-free first read is large. The immutable book is
                     # revalidated before reuse. Never cache browser uploads or rules here.
                     encodings = self.headers.get("Accept-Encoding", "").lower().split(",")
@@ -230,6 +252,8 @@ class Handler(BaseHTTPRequestHandler):
                             server.compressed = cached
                         return self.reply(cached[1], compressed=True)
                     return self.reply(result)
+                except tables.Disconnected:
+                    return
                 except Expired:
                     return self.reply({"expired": True}, 400)
                 except PreflightError as exc:

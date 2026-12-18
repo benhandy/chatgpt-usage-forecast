@@ -32,6 +32,22 @@ class Invalid(ValueError):
     """Only fixed remediation messages may cross the preview boundary."""
 
 
+_aborted = ContextVar('import_disconnected', default=None)
+
+
+class Disconnected(Exception):
+    """The local client left. Do not reply or finish processing its upload."""
+
+
+@contextmanager
+def watching(aborted):
+    token = _aborted.set(aborted)
+    try:
+        yield
+    finally:
+        _aborted.reset(token)
+
+
 _limits = ContextVar('table_budget', default=None)
 
 
@@ -47,6 +63,9 @@ def limited(seconds=20):
 
 
 def checkpoint():
+    aborted = _aborted.get()
+    if aborted is not None and aborted():
+        raise Disconnected
     state = _limits.get()
     if state and monotonic() > state[0]:
         raise TimeoutError('Split large files into smaller tables.')
