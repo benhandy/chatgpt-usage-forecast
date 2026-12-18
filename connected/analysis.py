@@ -41,6 +41,10 @@ def bill(package, rule):
     # A partial amount is explicitly confined to the detail rows. Never treat
     # a secondary summary as corroboration when its invoice key is missing.
     line = view.get('partial', view)
+    if view.get('conflict') == 'printed_totals':
+        return dict(missing, status='disputed', headline='Two charge totals',
+                    detail='The detail and the statement print different totals for the same invoice.',
+                    action='Ask the issuer for the current statement before relying on either figure.')
     if view.get('conflict') == 'invoice_reference':
         return dict(missing, status='disputed', headline='Invoice mismatch',
                     detail='The statement and the invoice reference disagree. No balance was confirmed.',

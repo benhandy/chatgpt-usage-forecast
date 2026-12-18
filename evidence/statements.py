@@ -431,6 +431,10 @@ def control(entry, lines, choices):
         return code, controls['total'][1]
 
 
+class ConflictingTotals(c.Invalid):
+    """Two different printed totals cannot both check the same invoice."""
+
+
 def attach(ledger, entry, lines, notes, choices=None):
     index, sheet, (offset, fields, role, profile, cols) = entry
     # _facts established an exact YYYY-MM on every charge and linked()
@@ -477,6 +481,9 @@ def attach(ledger, entry, lines, notes, choices=None):
     start = len(g['checks'])
     if 'total' in controls:
         row, n = controls.pop('total')
+        if g['statement'] is not None and g['statement'] != n:
+            raise ConflictingTotals(f'The charge total on sheet {index}, row {row} differs from the '
+                                    'total in the detail. Ask the issuer which statement is current.')
         g['statement'] = n
         g['checks'].append((row, 'total', n, g['total'] - n))
     if controls:

@@ -86,3 +86,14 @@ class Controls(TestCase):
         self.assertIn('Row 7 · credit',str(result))
         for other in (raw.replace(b'2025-01-12',b'2025-02-12'),raw.replace(b'Currency,GBP',b'Currency,GBP\nCurrency,CAD')):
             self.assertFalse(review([other])[0]['ready'])
+
+    def test_competing_current_charge_controls(self):
+        lines = [['Invoice ID','Service date','Type','Amount','Currency'],
+                 ['001','2025-04-03','Service','2.40','USD'],
+                 ['001','','Current charges','2.40','USD']]
+        summary = [['Invoice ID','Type','Currency','Amount'],['001','Current charges','USD','2.41']]
+        for bundle in ({'A':lines,'B':summary},{'B':summary,'A':lines}):
+            result = review([workbook(bundle)])[0]
+            self.assertFalse(result['ready'])
+            self.assertNotIn('total',result)
+            self.assertEqual(result.get('conflict'),'printed_totals',result)

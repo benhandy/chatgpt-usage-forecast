@@ -871,6 +871,8 @@ def review(files, choices=None, memory=None, *, original=None, saved=None, cross
             result['ready'] = False
         except Invalid as e:
             item.setdefault('error', str(e))
+            if isinstance(e, statements.ConflictingTotals):
+                result['conflict'] = 'printed_totals'
             if isinstance(e, invoice_identity.Conflict):
                 result['conflict'] = 'invoice_reference'
             if 'partial' in item:
