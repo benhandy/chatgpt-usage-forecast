@@ -47,3 +47,30 @@ class RecordTablesTest(unittest.TestCase):
             with self.subTest(source=source), self.assertRaises(tables.Invalid) as error:
                 record_tables.items(source, 'lines')
             self.assertNotIn('private', str(error.exception))
+
+    def test_nested_money(self):
+        amount = tables.Numeric('2.50')
+        price = dict(currency='USD', value=amount)
+        charge = dict(currency='USD', amount='5')
+        self.assertEqual(record_tables.money(price), ('USD', amount, 'value'))
+        source = dict(rate=price, extension=charge, quantity='2')
+        (row, _, paths), = record_tables.items([source], 'lines')
+        self.assertIs(row['rate'], amount)
+        self.assertEqual(row['currency'], 'USD')
+        self.assertEqual(paths, dict(rate='lines[0].rate.value', currency='lines[0].rate.currency',
+                                    extension='lines[0].extension.amount'))
+        self.assertIs(source['rate'], price)
+        for change in (dict(currency='EUR'), dict(extension=dict(charge, currency='CAD')),
+                       dict(extension=dict(charge, value='5')), dict(quantity=charge),
+                       dict(rate=dict(price, currency=[])), dict(rate=dict(price, value=False))):
+            with self.assertRaises(tables.Invalid):
+                record_tables.items([source | change], 'lines')
+
+    def test_keyed_matrix(self):
+        source = dict(columns=['line_id', 'amount'], entries={'private-id': ['private-id', '5']})
+        (row, path, positions), = record_tables.items(source, 'bill')
+        self.assertEqual(row, dict(line_id='private-id', amount='5'))
+        self.assertEqual(positions['amount'], 'bill.entries, member 1[1]')
+        self.assertNotIn('private-id', str((path, positions)))
+        with self.assertRaises(tables.Invalid):
+            record_tables.items(dict(source, entries={'other': ['private-id', '5']}), 'bill')

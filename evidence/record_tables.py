@@ -2,6 +2,7 @@
 from math import isfinite
 
 from . import folio, tables
+from .charges import SUPPORTED
 
 _LINKS = {'invoiceref', 'invoicereference', 'statementref', 'statementreference'}
 
@@ -17,6 +18,19 @@ def _scalar(value):
         _check(value.strip())
     else:
         _check(isinstance(value, int) or isinstance(value, float) and isfinite(value))
+
+
+def money(value):
+    """Unpack only explicit money pairs. The invoice reader reconciles the code."""
+    _check(isinstance(value, dict) and set(value) in (
+        {'currency', 'amount'}, {'currency', 'value'}))
+    code = value['currency']
+    _check(isinstance(code, str) and code in SUPPORTED)
+    key = 'amount' if 'amount' in value else 'value'
+    amount = value[key]
+    _check(not isinstance(amount, bool))
+    _scalar(amount)
+    return code, amount, key
 
 
 def _labels(labels):
@@ -55,27 +69,65 @@ def _record(row, path, overrides):
         row.update(pricing)
         _labels(row)
         overrides.update({key: f'{origin}.{key}' for key in pricing})
+    additions = {}
+    currency = next((k for k in row if folio.field(k) == 'currency'), 'currency')
     for label, value in row.items():
-        if folio.key(label) in _LINKS and isinstance(value, dict):
+        if isinstance(value, dict) and folio.column(label) in ('rate', 'amount'):
+            code, amount, key = money(value)
+            origin = overrides.get(label, path + '.' + label)
+            if currency in row:
+                _check(row[currency] == code)
+            elif currency in additions:
+                _check(additions[currency] == code)
+            else:
+                additions[currency] = code
+                overrides[currency] = origin + '.currency'
+            additions[label] = amount
+            overrides[label] = f'{origin}.{key}'
+        elif folio.key(label) in _LINKS and isinstance(value, dict):
             _check(len(value) == 1)
             _labels(value)
             _scalar(next(iter(value.values())))
         else:
             _scalar(value)
+    if additions:
+        row = row | additions
+        _labels(row)
     return row, path, overrides
 
 
+def _with_id(row, identifier, location, overrides):
+    _check(isinstance(identifier, str) and identifier == identifier.strip())
+    _scalar(identifier)
+    _check(isinstance(row, dict) and row)
+    _labels(row)
+    keys = [k for k in row if folio.column(k) == 'line']
+    if keys:
+        _check(len(keys) == 1 and keys[0] in overrides and row[keys[0]] == identifier)
+    else:
+        row = dict(row, line_id=identifier)
+        overrides['line_id'] = location + ', key'
+    return _record(row, location, overrides)
+
+
 def _matrix(value, path):
-    labels, rows = value['columns'], value['rows']
-    _check(isinstance(labels, list) and isinstance(rows, list))
+    name = 'rows' if 'rows' in value else 'entries'
+    labels, rows = value['columns'], value[name]
+    _check(isinstance(labels, list) and isinstance(rows, (list, dict)))
     _labels(labels)
     _check(0 < len(rows) <= tables.MAX_ROWS and len(rows) * len(labels) <= tables.MAX_CELLS)
-    for i, row in enumerate(rows):
+    keyed = isinstance(rows, dict)
+    entries = rows.items() if keyed else enumerate(rows)
+    for i, (identifier, row) in enumerate(entries):
         tables.checkpoint()
         _check(isinstance(row, list) and len(row) == len(labels))
-        source = f'{path}.rows[{i}]'
-        yield _record(dict(zip(labels, row)), source,
-                      {key: f'{source}[{j}]' for j, key in enumerate(labels)})
+        source = f'{path}.{name}, member {i+1}' if keyed else f'{path}.{name}[{i}]'
+        overrides = {key: f'{source}[{j}]' for j, key in enumerate(labels)}
+        record = dict(zip(labels, row))
+        if keyed:
+            yield _with_id(record, identifier, source, overrides)
+        else:
+            yield _record(record, source, overrides)
 
 
 def _columns(value, path):
@@ -97,19 +149,14 @@ def items(value, path):
     _check(isinstance(value, (list, dict)) and 0 < len(value) <= tables.MAX_ROWS)
     if isinstance(value, dict):
         if 'columns' in value or 'rows' in value:
-            _check(set(value) == {'columns', 'rows'})
+            _check(set(value) in ({'columns', 'rows'}, {'columns', 'entries'}))
             return list(_matrix(value, path))
         if all(isinstance(column, list) for column in value.values()):
             return list(_columns(value, path))
         result = []
         for i, (identifier, row) in enumerate(value.items(), 1):
             tables.checkpoint()
-            _check(isinstance(identifier, str) and identifier == identifier.strip())
-            _scalar(identifier)
-            _check(isinstance(row, dict) and row and 'line_id' not in row)
-            location = f'{path}, member {i}'
-            result.append(_record(dict(row, line_id=identifier), location,
-                                  {'line_id': location + ', key'}))
+            result.append(_with_id(row, identifier, f'{path}, member {i}', {}))
         return result
 
     result = []
