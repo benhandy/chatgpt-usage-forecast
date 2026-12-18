@@ -40,3 +40,26 @@ class RegisterTest(unittest.TestCase):
         bill = raw(SERVICE.replace('Compute','"Compute (Disputed, included in total)"'),DUE)
         self.assertTrue(review([bill])[0]['contested'])
         self.assertFalse(review([bill.replace(b'included',b'excluded')])[0]['ready'])
+
+    def test_incomplete_line_ids_and_controls(self):
+        duplicate = raw(SERVICE+',01', SERVICE+',', 'Amount due,,,,12,Summary,')
+        duplicate = duplicate.replace(b',Type\n', b',Type,Line ID\n')
+        self.assertFalse(review([duplicate])[0]['ready'])
+        for name in ('Receipt', 'Receipt ID', 'Net amount'):
+            self.assertFalse(review([raw(name+',,,,6,Tax', DUE)])[0]['ready'])
+
+    def test_numeric_payment_retains_decimal_point(self):
+        import json
+        rows = [dict(invoice='A', account='B', period='2026-02', currency='USD',
+                     service=name, team=team, amount=value)
+                for name, team, value in [('Hosting','Lab','1001,50'), ('Subtotal','','1001,50'),
+                    ('Previous balance','','0'), ('Payment received','','NEG'), ('Amount due','','1,50')]]
+        bill = json.dumps(rows).replace('"NEG"', '-1.000').encode()
+        self.assertFalse(review([bill])[0]['ready'])
+        self.assertEqual(review([bill.replace(b'"1,50"', b'"1000,50"')])[0]['due'], '1000.5')
+
+    def test_printed_only_is_explicit(self):
+        view = review([b'Description,Amount,Currency,Date\nHosting,5,USD,2026-03-01\nAmount due,5,USD,2026-03-01\n'])[0]
+        self.assertNotIn('due', view)
+        self.assertEqual(view['due_authority'], 'printed only')
+        self.assertIn('unverified', view['bridge'][-1]['label'])

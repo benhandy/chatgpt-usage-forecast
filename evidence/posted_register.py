@@ -69,17 +69,18 @@ def extract(sheets):
                 # Posted payments carry their ledger sign, unlike a
                 # magnitude explicitly labeled as a subtraction.
                 require(value.startswith('-') or re.fullmatch('0([.,]0+)?',value), issue)
-                value = value.removeprefix('-')
+                value = type(value)(value.removeprefix('-'))
             doc.fields.append((role,value,source))
             controls.add(role)
             continue
-        require(not controls, issue)
+        require(not controls and ('line' not in schema or 'line' in row), issue)
         if match := _DISPUTE.fullmatch(text):
             text = match[1]
             role = folio.field(text)
             row['description'] = text, loc
             doc.disputes.append((text,value,loc))
         require(not role or role in _ADJUST, issue)
+        require(not re.search(r'receipt|netamount|grossamount|previousinvoicenumber', folio.key(text)), issue)
         default = 'tax' if role == 'tax' else 'credit' if role in _ADJUST or folio.key(text).endswith(('discount','credit','refund')) else 'charge'
         kind = _CATEGORIES.get(category) if category else default
         require(kind and (not role or kind == default), issue)

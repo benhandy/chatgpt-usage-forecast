@@ -739,8 +739,13 @@ def _balance(result, group, code, ledger, gap, settled, checks):
         result.update(residual=display(gap), detail=(
             f'{start} differs from the printed {which} by {fmt(abs(gap),code)}. Check the statement.'))
         return
-    if settled or len(account) > 1:
-        result["due"] = display(due)
+    if not settled and len(account) == 1:
+        result.update(due_authority='printed only', detail=(
+            'The lines match the printed amount due. No separate subtotal, opening balance or payments to check.'),
+            bridge=[dict(label='Charge lines', amount=fmt(group['total'], code)),
+                    dict(label='Printed due · unverified', amount=fmt(due, code))])
+        return
+    result["due"] = display(due)
     if 'current payment' in account and 'previous balance' in account:
         detail = f'{fmt(due,code)} due. The payment applies to this period. The prior balance is {fmt(account["previous balance"][1],code)}.'
     elif carry > 0 and 'previous balance' in account and 'payment' not in account:
