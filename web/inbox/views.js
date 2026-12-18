@@ -78,7 +78,9 @@ export function usage(v, root, memory = {}, selected) {
         )
       )
         continue;
-      const name = r[group] || "Unassigned",
+      const name = group === "model"
+        ? [r.provider, r.product, r.model || "Unassigned"].join(" · ")
+        : r[group] || "Unassigned",
         unit = r.unit
           ? [
               r.provider,
@@ -89,7 +91,7 @@ export function usage(v, root, memory = {}, selected) {
                 : r.account,
             ].join(" · ")
           : "Unknown",
-        key = JSON.stringify([native ? unit : null, r[group] ?? null]);
+        key = JSON.stringify([native ? unit : null, name, r[group] ?? null]);
       if (!groups.has(key))
         groups.set(key, { unit, name, amount: 0, units: 0n, rows: [] });
       const g = groups.get(key);
