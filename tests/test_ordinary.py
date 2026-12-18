@@ -133,3 +133,8 @@ class Ordinary(TestCase):
         with self.assertRaises(TimeoutError), limited(-1):
             review([BILL])
         self.assertTrue(review([BILL])[0]['ready'])
+
+    def test_critical_reference_is_a_coordinate_only(self):
+        r,_ = review([b'Case ID,Baseline pass,Candidate pass,Critical\nprivate-case,true,false,true'])
+        self.assertIn('quality row 2',r['operation']['detail'])
+        self.assertNotIn('private-case',str(r))

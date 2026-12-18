@@ -133,6 +133,12 @@ def _parse(raw, choices, memory, item):
     lines = _records(sheet[offset+1:], fields, role, profile)
     if role not in ('invoice','reported'):
         item['notes'].append('Separate evidence · adds no charges.')
+        if role == 'quality':
+            failures = list(operational.critical_rows(lines))
+            if failures:
+                item['failure'] = 'Check quality ' + ('row ' if len(failures)==1 else 'rows ') + ', '.join(
+                    str(n) for n in failures[:5]) + (' and others' if len(failures)>5 else '') + '.'
+                item['notes'].append(item['failure'])
         if role == 'deployment' and len(lines) == 1:
             row, data = lines[0]
             positions = [f'{label} {c.letter(fields.index(field))}' for field,label in
@@ -334,6 +340,9 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
         if locator:
             op['facts'].append(locator)
         op['facts'].append('Use the same deployment ID and period for eligible calls, switches and returns.')
+    findings = [x['failure'] for x in result['items'] if 'failure' in x]
+    if len(sources['quality']) == 1 and findings:
+        op['detail'] = findings[0] + ' ' + op['detail']
     result['operation'] = op
     if not bills and not costs:
         result.update(title='Records only.', detail='No charges included.')

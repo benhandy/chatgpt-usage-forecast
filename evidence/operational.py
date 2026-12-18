@@ -139,6 +139,17 @@ def _routing(rows):
         return 'Check eligible calls, switches and returns in the routing report.'
 
 
+def critical_rows(lines):
+    """Safe coordinates for investigation, never expose case identifiers."""
+    for number, row in lines:
+        try:
+            if (_flag(row['critical']) and _pass(_field(row, BASE))
+                    and not _pass(_field(row, CANDIDATE))):
+                yield number
+        except (KeyError, ValueError):
+            continue
+
+
 def _quality(rows):
     lost = gained = flagged = incomplete = 0
     unknown = False
