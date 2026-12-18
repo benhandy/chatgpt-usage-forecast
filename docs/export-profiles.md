@@ -23,6 +23,8 @@ The [detector](../evidence/export_profiles.py) requires each listed field once w
 | Amount before credits and tax | `costInBillingCurrency` | `CostInBillingCurrency` |
 | Pricing fields used only for recognition | `pricingCurrency`, `costInPricingCurrency` | `PricingCurrencyCode`, `CostInPricingCurrency` |
 
+The reader also accepts the current first four fields with all of `paygCostInBillingCurrency`, `invoiceId`, `meterName` and `quantity` when the pricing-currency pair is absent. The billing-currency cost remains the measure. The pay-as-you-go field is a comparison price. The test fixture exercises a projection of the published schema.
+
 The day gives no instant or period end. An invoice ID can repeat. The [export settings](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-export-acm-data) determine whether purchases are recorded up front or amortized. The selected columns alone cannot verify that choice. In [azure.csv](../examples/imports/azure.csv), EUR 18 + 27 gives **EUR 45**. USD 50 is another currency view and EUR 58.50 is the pay-as-you-go comparison. Meter quantities can use [blocks of units](https://github.com/microsoft/finops-toolkit/blob/dev/docs-mslearn/toolkit/open-data.md). The public demo described there uses an Enterprise Agreement, so it does not validate MCA.
 
 **AWS legacy Cost and Usage Report (CUR)** uses the slash-delimited [line item fields](https://docs.aws.amazon.com/cur/latest/userguide/Lineitem-columns.html) and [identity fields](https://docs.aws.amazon.com/cur/latest/userguide/identity-columns.html). Use a decompressed CSV. CUR 2.0, Parquet and manifest files have no named profile here.

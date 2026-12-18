@@ -1,6 +1,6 @@
 # yawn.spend
 
-**AI Spend Intelligence** · [![Tests](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml) · [MIT](LICENSE) · Python 3.10+
+**AI Spend Intelligence** · [![Tests](https://github.com/benhandy/yawn.spend/actions/workflows/tests.yml/badge.svg)](https://github.com/benhandy/yawn.spend/actions/workflows/tests.yml) · [MIT](LICENSE) · Python 3.10+
 
 **What’s driving your AI bill?** See where the money went in one spreadsheet. Add an earlier export to trace the change to providers and dates. With contract and quality evidence, test what would change the bill after setup and see where a slower rollout would leave you.
 
@@ -9,12 +9,14 @@
 Run locally with Python 3.10+ and the standard library.
 
 ```sh
-git clone https://github.com/benhandy/chatgpt-usage-forecast.git
-cd chatgpt-usage-forecast
+git clone https://github.com/benhandy/yawn.spend.git
+cd yawn.spend
 python3 dashboard.py --demo
 ```
 
 Open [Home](http://127.0.0.1:8765/home) and choose **Start an analysis**. [Workspace](http://127.0.0.1:8765/workspace) opens empty. Enter one total or try the [sample charge CSV](web/inbox/charges.csv). Choose **Compare with a budget** and enter `250`. You should see **$2.25 under budget**. Select the number to [check the arithmetic](docs/workspace.md#check-the-sample-bill). The local Python server checks your input. Use de-identified data. [Formats, limits, retention and recovery](docs/workspace.md).
+
+**Why is the amount due higher than this month’s spend?** Open the [fictional workbook](examples/imports/carryover.xlsx) in Workspace. Four charge lines add up to $7,110. An unpaid $340 brings the amount due to $7,450. [Check the two calculations](docs/ordinary.md#read-a-statement) or [inspect the independent synthetic benchmark](docs/billing-benchmark.md).
 
 **Have a spreadsheet already?** [Bring ordinary exports](docs/ordinary.md). Drop an itemized Excel or CSV bill into Workspace. Check the printed total, try a different cost column, then add deployment and routing records. [Walk through a fictional approval and five ordinary files](docs/operational.md) to compare the next invoice and test a new budget.
 
@@ -75,7 +77,7 @@ In the original simulation, **279 of 847** requests projected to fit the budget 
 |---|---|
 | [Operator walkthrough](docs/opportunities.md) · [Input formats](docs/evidence.md) | Import metadata, keep provider products separate, verify costs and see what blocks a recommendation |
 | [Shadow gateway](docs/shadow.md) · [Owner reviews](docs/review.md) | Inspect local decisions, budget reservations, race handling and comparable follow-up periods |
-| [Engineering guide](CONTRIBUTING.md) · [Offline CI](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/offline.yml) | Follow the data flow, run independent pricing checks and reproduce the browser tests |
+| [Engineering guide](CONTRIBUTING.md) · [Offline CI](https://github.com/benhandy/yawn.spend/actions/workflows/offline.yml) | Follow the data flow, run independent pricing checks and reproduce the browser tests |
 
 Use `python3 -m opportunities` to print the standalone workflow analysis. Use `python3 -m unittest discover -s tests` for the standard-library suite. With the [verification tools installed](CONTRIBUTING.md#reproduce-the-release-checks), run `bash scripts/verify.sh` to test a clean archive.
 
