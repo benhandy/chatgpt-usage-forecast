@@ -77,11 +77,15 @@ export function attach(bill, current, apply) {
         if (pick.disabled || !$("confirmScope").checked) return;
         if (Date.now() >= pre.deadline) return fail("This preview expired. Choose the file again.");
         pick.disabled = $("applyDetails").disabled = true;
+        // init closes the dialog before the first ledger module finishes
+        // loading. Transfer ownership before that close event can fire.
+        const opening = token;
+        token = null;
         try {
-          await apply(prior ? result : token, valid, pre.deadline);
-          token = null;
+          await apply(prior ? result : opening, valid, pre.deadline);
           if (valid()) close();
         } catch {
+          forget(opening);
           fail("Could not open this preview. Choose the file again.");
         }
       };
