@@ -90,7 +90,7 @@ def quality(row,t,as_of, *, strict=True):
                 strictReasons=failures, reasons=failures if strict else reasons)
 
 
-def evaluate(row,t,as_of, *, strict=False):
+def evaluate(row,t,as_of, *, strict=True):
     q = quality(row,t,as_of,strict=strict) if t.get('evaluation') and t["evaluation"]["pairs"] else None
     reasons = list(q['reasons']) if q else ['No paired model evaluation']
     clean = row['duplicates'] and t['attested']

@@ -43,7 +43,10 @@ def included_work(view):
         units = row['requests'] * terms['baseUnits']
         if not 0 < units <= terms['pool']:
             continue
-        for option in row['plans']:
+        # A blocked switch can explain an allowance without becoming a plan.
+        for option in [*row['plans'], row.get('projection')]:
+            if not option:
+                continue
             if (option['action'] == 'route' and option['routed'] and option['fee'] > 0
                     and option['before'] == option['after'] == row['amount'] > 0
                     and 0 <= units - option['freed'] <= terms['pool']):
