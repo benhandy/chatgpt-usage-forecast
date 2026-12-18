@@ -1,9 +1,15 @@
 """Bounded, in-memory table decoding. Cells are untrusted, never display text."""
 from collections import Counter
+from datetime import datetime, timedelta
+from decimal import Decimal, DecimalException
 import csv
 import io
 import json
 import re
+import struct
+from xml.etree import ElementTree as ET
+import zipfile
+import zlib
 
 
 MAX_BYTES = 16_000_000
@@ -179,11 +185,205 @@ def read(data: bytes) -> list[tuple[int, list[tuple[int, list[str]]]]]:
     _check(len(data) <= MAX_BYTES, 'Split files larger than 16 MB before importing.')
     _check(not data.startswith((b'%PDF', b'\x89PNG', b'\xff\xd8', b'\xd0\xcf')), FORMAT)
     try:
+        _check(data.count(b'PK\x01\x02') <= 256, SIZE)
+        if data.startswith(b'PK\x03\x04'):
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                return _workbook(archive)
         text = _decode(data)
         rows = _json(text) if text.lstrip().startswith(('[', '{')) else _csv(text)
         _check(rows)
         return [(1, rows)]
     except Invalid:
         raise
-    except (csv.Error, ValueError, RecursionError):
+    except (csv.Error, ValueError, RecursionError, ET.ParseError, LookupError, OSError,
+            zipfile.BadZipFile, zlib.error, EOFError, struct.error, NotImplementedError,
+            OverflowError, DecimalException):
         raise Invalid(FORMAT) from None
+
+
+# Read the XML parts in memory. Never extract members, follow a URL or evaluate a
+# formula. Bound even a forged member's decompression by requesting a finite size.
+def _nodes(archive, name, root_tag=None):
+    info = archive.getinfo(name)
+    with archive.open(info) as source:
+        data = source.read(info.file_size + 1)
+    _check(len(data) == info.file_size and b'<!' not in data and b'\0' not in data, VALUES)
+    # Only UTF-8 XML. Limit namespace expansion and tokens before parsing.
+    _check(not re.search(rb'<[^>]{16384}', data), SIZE)
+    stack, count, kept = [], 0, 0
+    stream = ET.iterparse(io.BytesIO(data), events=('start', 'end', 'start-ns'))
+    for event, node in stream:
+        if event == 'start-ns':
+            _check(len(node[1]) <= 256, SIZE)
+        elif event == 'start':
+            tag = node.tag.rsplit('}', 1)[-1]
+            if not stack and root_tag:
+                _check(tag == root_tag)
+            _check(tag not in ('f', 'formula', 'externalReference', 'externalLink',
+                               'oleObject', 'ddeLink', 'connection'), VALUES)
+            _check(node.get('TargetMode', 'Internal') == 'Internal', VALUES)
+            if tag in ('Default', 'Override', 'Relationship'):
+                kind = (node.get('ContentType', '') + node.get('Type', '')).lower()
+                _check(not re.search('macro|vba|external|oleobject|activex', kind), VALUES)
+                _check(not re.search(r'[:\\]|^//', node.get('Target', '')), VALUES)
+            count += 1
+            _check(len(stack) < 40 and count <= 4_000_000, SIZE)
+            node.tag = tag
+            stack.append(node)
+            if tag in ('row', 'si'):
+                _check(not kept)
+                kept = len(stack)
+                start = count
+            if kept:
+                _check(count - start <= 4096, SIZE)
+        else:
+            stack.pop()
+            if kept and len(stack) >= kept:
+                continue
+            kept = 0
+            yield stack[-1].tag if stack else None, node
+            if stack:
+                stack[-1].remove(node)
+            node.clear()
+
+
+def _index(value, limit):
+    _check(isinstance(value, str) and re.fullmatch('[0-9]{1,8}', value))
+    number = int(value)
+    _check(number < limit, SIZE)
+    return number
+
+
+def _styles(archive):
+    if 'xl/styles.xml' not in archive.namelist():
+        return [False]
+    dates = set(range(14, 18)) | {22}
+    styles = []
+    for parent, node in _nodes(archive, 'xl/styles.xml', 'styleSheet'):
+        if node.tag == 'numFmt' and parent == 'numFmts':
+            code = re.sub(r'"[^"]*"|\[[^]]*\]|\\.', '', node.get('formatCode', ''))
+            if re.search('[yd]', code, re.I):
+                dates.add(_index(node.get('numFmtId'), 65536))
+        elif node.tag == 'xf' and parent == 'cellXfs':
+            styles.append(_index(node.get('numFmtId', '0'), 65536) in dates)
+            _check(len(styles) <= 65536, SIZE)
+    return styles or [False]
+
+
+def _date(value, mac):
+    _check(re.fullmatch(r'[0-9]{1,7}(?:\.[0-9]{1,20})?', value),
+           'Export spreadsheet dates as ISO dates.')
+    serial = Decimal(value)
+    # Excel's 1900 calendar includes a nonexistent leap day.
+    _check(mac or int(serial) not in (0, 60), 'Export spreadsheet dates as ISO dates.')
+    epoch = datetime(1904, 1, 1) if mac else datetime(1899, 12, 31 if serial < 60 else 30)
+    instant = epoch + timedelta(milliseconds=round(serial * 86_400_000))
+    return instant.date().isoformat() if serial == int(serial) else instant.isoformat()
+
+
+def _string(node):
+    return ''.join(part.text or '' for part in node.findall('t') + node.findall('r/t'))
+
+
+def _cell(cell, shared, styles, mac):
+    kind = cell.get('t', 'n')
+    _check(kind in ('n', 'b', 's', 'inlineStr', 'd'), VALUES)
+    _check(len(cell) <= 1 and (not len(cell) or
+           cell[0].tag == ('is' if kind == 'inlineStr' else 'v')), VALUES)
+    if not len(cell):
+        return ''
+    if kind == 'inlineStr':
+        return _string(cell[0])
+    value = cell[0].text or ''
+    if kind == 's':
+        return shared[_index(value, len(shared))]
+    if kind == 'b':
+        _check(value in ('0', '1'))
+        return 'true' if value == '1' else 'false'
+    if kind == 'n' and value and styles[_index(cell.get('s', '0'), len(styles))]:
+        return _date(value, mac)
+    return value
+
+
+def _sheet(archive, name, budget, shared, styles, mac):
+    rows, last, found = [], 0, False
+    for parent, node in _nodes(archive, name, 'worksheet'):
+        if node.tag == 'sheetData':
+            _check(parent == 'worksheet' and not found)
+            found = True
+        if node.tag != 'row':
+            _check(parent != 'sheetData')
+            continue
+        number = _index(node.get('r', str(last + 1)), 1_048_577)
+        _check(parent == 'sheetData' and last < number)
+        cells = []
+        for cell in node:
+            _check(cell.tag == 'c')
+            if 'r' in cell.attrib:
+                match = re.fullmatch('([A-Z]{1,3})([0-9]{1,7})', cell.get('r'))
+                _check(match and int(match[2]) == number)
+                column = 0
+                for letter in match[1]:
+                    column = column * 26 + ord(letter) - 64
+                _check(len(cells) < column <= MAX_COLUMNS, SIZE)
+                cells.extend([''] * (column - len(cells) - 1))
+            cells.append(_cell(cell, shared, styles, mac))
+        budget.add(rows, number, cells)
+        last = number
+    _check(found)
+    return rows
+
+
+def _workbook(archive):
+    entries = archive.infolist()
+    _check(len(entries) <= 256 and sum(e.file_size for e in entries) <= 64_000_000, SIZE)
+    _check(sum(e.compress_size for e in entries) <= MAX_BYTES, SIZE)
+    names = set()
+    for item in entries:
+        name = item.filename
+        _check(name.casefold() not in names and item.orig_filename == name and
+               not name.startswith('/') and '\\' not in name and '..' not in name.split('/'))
+        names.add(name.casefold())
+        _check(not item.flag_bits & 1 and item.compress_type in (0, 8), VALUES)
+        _check(item.is_dir() or name.endswith(('.xml', '.rels')) or
+               re.fullmatch(r'xl/media/[^/]+\.(?:png|jpeg|jpg|gif)', name, re.I), VALUES)
+    sheets, links, shared, mac = [], {}, [], False
+    workbook = 'xl/workbook.xml'
+    relationships = 'xl/_rels/workbook.xml.rels'
+    for _, node in _nodes(archive, relationships, 'Relationships'):
+        if node.tag == 'Relationship':
+            key = node.get('Id')
+            _check(key and key not in links)
+            links[key] = node.get('Target', '')
+    for parent, node in _nodes(archive, workbook, 'workbook'):
+        if node.tag == 'workbookPr':
+            flag = node.get('date1904', '0')
+            _check(flag in ('true', 'false', '1', '0'))
+            mac = flag in ('true', '1')
+        if node.tag == 'sheet':
+            _check(parent == 'sheets')
+            key = node.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id')
+            target = links[key]
+            path = target[1:] if target.startswith('/') else 'xl/' + target
+            _check(re.fullmatch(r'xl/worksheets/[^/]+\.xml', path) and path not in sheets)
+            sheets.append(path)
+    _check(0 < len(sheets) <= 16, 'Export up to 16 worksheet tabs per file.')
+    strings = 'xl/sharedStrings.xml'
+    if strings in archive.namelist():
+        for _, node in _nodes(archive, strings, 'sst'):
+            if node.tag == 'si':
+                value = _string(node)
+                _check(len(shared) < 500_000 and len(value) <= MAX_LENGTH, SIZE)
+                shared.append(value)
+    styles = _styles(archive)
+    # Check secondary parts, including sheet relationships, before returning any data.
+    used = {workbook, relationships, strings, 'xl/styles.xml', *sheets}
+    for name in archive.namelist():
+        if name not in used and name.endswith(('.xml', '.rels')):
+            for _ in _nodes(archive, name):
+                pass
+    budget = _Budget()
+    result = [(i, _sheet(archive, name, budget, shared, styles, mac))
+              for i, name in enumerate(sheets, 1)]
+    _check(any(rows for _, rows in result))
+    return result

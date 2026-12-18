@@ -42,3 +42,73 @@ class TextTables(unittest.TestCase):
         self.assertEqual(len(tables.read(row * tables.MAX_ROWS)[0][1]), tables.MAX_ROWS)
         with self.assertRaises(tables.Invalid):
             tables.read(row * (tables.MAX_ROWS + 1))
+
+
+def workbook(sheet, *, extra=None, mac=False, strings=None):
+    """Small OOXML parts. Tab and relationship order intentionally differ."""
+    from io import BytesIO
+    from zipfile import ZipFile, ZIP_DEFLATED
+
+    parts = {
+        'xl/workbook.xml': f'''<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+          <workbookPr date1904="{int(mac)}"/><sheets>
+          <sheet name="Cover" r:id="b"/><sheet name="Charges" r:id="a"/>
+          </sheets></workbook>''',
+        'xl/_rels/workbook.xml.rels': '''<Relationships>
+          <Relationship Id="a" Target="worksheets/sheet1.xml"/>
+          <Relationship Id="b" Target="/xl/worksheets/sheet2.xml"/>
+          </Relationships>''',
+        'xl/styles.xml': '''<styleSheet><numFmts><numFmt numFmtId="165" formatCode="yyyy-mm-dd"/></numFmts>
+          <cellXfs><xf/><xf numFmtId="165"/><xf numFmtId="14"/></cellXfs></styleSheet>''',
+        'xl/sharedStrings.xml': strings or '<sst><si><r><t>Co</t></r><r><t>st</t></r></si></sst>',
+        'xl/worksheets/sheet1.xml': f'<worksheet><sheetData>{sheet}</sheetData></worksheet>',
+        'xl/worksheets/sheet2.xml': '''<worksheet><sheetData><row>
+          <c t="inlineStr"><is><t>Cover</t></is></c></row></sheetData></worksheet>''',
+    }
+    output = BytesIO()
+    with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
+        for name, content in {**parts, **(extra or {})}.items():
+            archive.writestr(name, content)
+    return output.getvalue()
+
+
+class WorkbookTables(unittest.TestCase):
+    def test_sheet_order_blank_lines_dates_styles_and_strings(self):
+        data = workbook('''<row/><row r="4"><c r="C4" t="s"><v>0</v></c></row>
+          <row r="6"><c s="1"><v>61</v></c><c r="C6"><v>0.123456789012</v></c></row>
+          <row r="8"><c s="2"><v>59.5</v></c><c t="b"><v>0</v></c></row>''')
+        self.assertEqual(tables.read(data), [
+            (1, [(1, ['Cover'])]),
+            (2, [(4, ['', '', 'Cost']), (6, ['1900-03-01', '', '0.123456789012']),
+                 (8, ['1900-02-28T12:00:00', 'false'])])])
+        data = workbook('<row><c s="1"><v>0</v></c></row>', mac=True)
+        self.assertEqual(tables.read(data)[1][1], [(1, ['1904-01-01'])])
+
+    def test_reject_cached_formulas_corrupt_rows_and_bad_references(self):
+        for bad in ['<row><c><f>private</f><v>1</v></c></row>', '<row/><row r="1"/>',
+                    '<row><c r="A1"/><c r="A1"/></row>', '<row><c r="XFD1"/></row>',
+                    '<row><c r="C2"/></row>', '<row><c t="s"><v>-1</v></c></row>',
+                    '<row><c s="2"><v>60</v></c></row>', '<row><c t="e"/></row>',
+                    '<row><c><v>1</v><v>2</v></c></row>', '<row>']:
+            with self.subTest(bad=bad), self.assertRaises(tables.Invalid) as caught:
+                tables.read(workbook(bad))
+            self.assertNotIn('private', str(caught.exception))
+
+    def test_reject_unsafe_secondary_parts(self):
+        for bad in [{'xl/vbaProject.bin': 'private'}, {'../private.xml': '<foo/>'},
+                    {'xl/VBA.xml': '<Override ContentType="macroEnabled"/>'},
+                    {'xl/worksheets/_rels/sheet1.xml.rels':
+                     '<Relationship TargetMode="External" Target="private"/>'},
+                    {'a.xml': '<!DOCTYPE a [<!ENTITY x "private">]><a>&x;</a>'},
+                    {'a.xml': '<!DOCTYPE a><a/>'.encode('utf-16')},
+                    {'a.xml': '<a>' * 41 + '</a>' * 41},
+                    {'XL/WORKBOOK.xml': '<foo/>'}]:
+            with self.subTest(part=list(bad)), self.assertRaises(tables.Invalid) as caught:
+                tables.read(workbook('', extra=bad))
+            self.assertNotIn('private', str(caught.exception))
+
+    def test_count_repeated_references_towards_expanded_size(self):
+        raw = workbook('<row><c t="s"><v>0</v></c></row>' * 8000,
+                       strings='<sst><si><t>' + 'x' * 4096 + '</t></si></sst>')
+        with self.assertRaises(tables.Invalid):
+            tables.read(raw)
