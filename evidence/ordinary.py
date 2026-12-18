@@ -344,7 +344,7 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
                 fields[fields.index('statementid')] = 'invoiceid'
     for idx, sheet, match in candidates:
         if match[2] == 'invoice' and not match[3]:
-            statements.key_columns(idx, sheet, match, multi=len(sheets) > 1)
+            statements.key_columns(idx, sheet, match, multi=len(candidates) > 1)
     groups = _separate(candidates) if len(candidates) > 1 else None
     require(not covers or (not groups and len(covers)==1),
             'Check the cover against a single statement.')
