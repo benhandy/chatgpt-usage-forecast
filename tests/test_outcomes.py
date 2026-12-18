@@ -145,3 +145,27 @@ class OutcomeTest(TestCase):
         observations = dict(first=self.doc()['observations'][0], second=self.doc()['observations'][0])
         terms = dict.fromkeys(observations, self.source['terms']['triage'])
         self.assertEqual(overlaps(terms,observations), {'first','second'})
+
+    def test_preview_is_single_use_and_bound_to_this_upload(self):
+        def use(key, action='accept', token=None):
+            req = dict(op='archived-follow', upload=token or self.token, digest=self.saved['digest'],
+                       snapshot=self.snapshot, scenario='upload', **{action:key})
+            return service.query(self.path, req, uploads=self.pool)
+
+        def preview():
+            return self.compare(self.doc(), preview=True)[0]['reviewHandle']
+
+        key = preview()
+        use(key, 'discard')
+        with self.assertRaises(ValueError):
+            use(key)
+        old, key = preview(), preview()
+        with self.assertRaises(ValueError):
+            use(old)
+        other = self.pool.preflight(json.dumps(self.source))['upload']
+        with self.assertRaises(ValueError):
+            use(key, token=other)
+        bill = use(key)
+        self.assertNotIn('reviewHandle', bill)
+        with self.assertRaises(ValueError):
+            use(key)

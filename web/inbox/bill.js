@@ -142,7 +142,7 @@ function report(c, b) {
           "Unchanged workspace costs": m(other),
           "Workspace estimate": m(plan.bill),
         })}
-        <p>The plan reuses original demand. The later bill covers only the selected workflows. It includes invoiced service, setup, credits and adjustments. We show a difference from plan only if all selected records are comparable.</p>
+        <p>The plan reuses original demand. The comparison table covers selected workflows. The whole bill requires matching charges for every workspace record. It includes invoiced service, setup, credits and adjustments. We show a difference from plan only if all selected records are comparable.</p>
       </details>
     </div>
     <h2>By workflow</h2>
@@ -218,7 +218,17 @@ export function bill(c, root) {
     preview = el("Preview"),
     error = el("Error"),
     progress = el("Progress");
-  let generation = 0;
+  let generation = 0, pending;
+  function discard(key = pending) {
+    if (!key) return;
+    if (key === pending) pending = null;
+    c.request("follow", {scenario:"upload", discard:key}).catch(() => {});
+  }
+  c.closeInvoice = () => discard();
+  el("Upload").ontoggle = () => {
+    if (!el("Upload").open && el("Dismiss") && !el("Dismiss").disabled)
+      el("Dismiss").click();
+  };
   const valid = (id) =>
     id === generation &&
     result.isConnected &&
@@ -235,6 +245,7 @@ export function bill(c, root) {
     window.scrollTo(0, 0);
   }
   async function reprice(next) {
+    discard();
     const id = ++generation;
     preview.replaceChildren();
     error.textContent = "";
@@ -245,7 +256,10 @@ export function bill(c, root) {
       const updated = await c.request("follow", {scenario:"upload", raw, next});
       if (!valid(id)) return;
       c.next = next;
+      const math = result.querySelector("#outcomeWhy")?.open;
       render(updated);
+      const proof = result.querySelector("#outcomeWhy");
+      if (math && proof) proof.open = true;
       focusDecision();
     } catch {
       if (!valid(id)) return;
@@ -309,6 +323,7 @@ export function bill(c, root) {
   }
 
   async function load(scenario, file, restore) {
+    discard();
     const id = ++generation;
     preview.replaceChildren();
     progress.textContent = file
@@ -326,8 +341,10 @@ export function bill(c, root) {
         if (!valid(id)) return;
       }
       if (restore) payload.next = restore.next;
+      else if (file && c.archive && !v.simulated) payload.preview = true;
       const b = await c.request("follow", payload);
-      if (!valid(id)) return;
+      if (!valid(id)) return discard(b.reviewHandle || null);
+      pending = b.reviewHandle;
       if (restore) {
         c.file = file;
         c.next = restore.next;
@@ -345,6 +362,7 @@ export function bill(c, root) {
         return;
       }
       sync();
+      el("File").value = "";
       progress.textContent = "File checked. Preview ready.";
       preview.innerHTML = `<div class="panel"><h2>Invoice preview</h2>
         <p>${b.simulated ? "Fictional · " : ""}${period(b.start, b.end)} · ${b.matched} of ${b.total} selected workflows comparable · ${b.actual == null ? "Billed total unavailable" : c.m(b.actual) + " billed"}</p>
@@ -352,24 +370,49 @@ export function bill(c, root) {
         <p>${b.rows.slice(0,3).map(r=>esc(r.workflow)).join(" · ")} · ${esc(strategyLabel(c))} · ${c.archive ? "Saved simulation v"+c.archive.version : "Hypothetical only"}</p>
         <div class="inline"><button class="primary" id="billApply">Use comparison</button>
         <button id="billDismiss">Discard</button></div></div>`;
-      if (el("Upload").open)
-        el("Apply").focus();
-      el("Apply").onclick = () => {
-        if (valid(id)) {
+      if (el("Upload").open) {
+        const heading = preview.querySelector("h2");
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+      el("Apply").onclick = async () => {
+        if (!valid(id) || el("Apply")?.disabled) return;
+        el("Apply").disabled = el("Dismiss").disabled = el("File").disabled = el("Reset").disabled = true;
+        result.inert = true;
+        try {
+          const verified = b.reviewHandle
+            ? await c.request("follow", {scenario, accept:b.reviewHandle})
+            : b;
+          if (!valid(id)) return;
+          result.inert = false;
+          el("File").disabled = el("Reset").disabled = false;
+          pending = null;
           c.file = file;
           c.next = null;
-          render(b);
+          render(verified);
           el("Upload").open = false;
           focusDecision();
+        } catch {
+          if (!valid(id)) return;
+          result.inert = false;
+          el("File").disabled = el("Reset").disabled = false;
+          discard();
+          preview.replaceChildren();
+          progress.textContent = "";
+          error.textContent = "Could not recheck this approval. Reopen the saved decision and latest invoice.";
+          el("File").focus();
         }
       };
       el("Dismiss").onclick = () => {
+        generation++;
+        discard();
         preview.replaceChildren();
         progress.textContent = "Preview discarded.";
         el("File").focus();
       };
     } catch {
       if (!valid(id)) return;
+      el("File").value = "";
       sync();
       progress.textContent = "";
       error.textContent = file
@@ -380,6 +423,7 @@ export function bill(c, root) {
   }
   el("Reset").onclick = () => {
     generation++;
+    discard();
     c.file = c.next = null;
     render(null);
     if (!select) el("Upload").open = true;
@@ -387,7 +431,6 @@ export function bill(c, root) {
   };
   el("File").onchange = (e) => {
     const file = e.target.files[0];
-    e.target.value = "";
     if (file) load("upload", file);
   };
   if (select) select.onchange = () => load(select.value);

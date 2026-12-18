@@ -53,6 +53,7 @@ async function inbox(v, root, r) {
 let ctx;
 const nav = async (focus) => {
   const source = ctx;
+  ctx?.invoiceReview?.closeInvoice?.();
   if (ctx?.invoiceReview && $("invoiceProof") && document.querySelector(".billOriginal")) {
     ctx.invoiceReview.scroll = window.scrollY;
     ctx.invoiceReview.disclosed = ["outcomeWhy","invoiceProof","ownerPreview"].filter(id => $(id)?.open);
@@ -111,6 +112,7 @@ const render = async (focus) => {
       }
       const original = {
         ...ctx,
+        invoiceReview: undefined,
         settings: saved.constraints,
         plan: saved.plan,
         strategy: saved.strategy,
