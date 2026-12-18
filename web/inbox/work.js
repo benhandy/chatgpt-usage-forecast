@@ -3,11 +3,11 @@ import { n, period } from "./common.js";
 import { attach } from "./link.js";
 import { trial } from "./trial.js";
 
-const deployed = r => [r.provider, r.product, r.model || "Unknown model"].join(" · ");
-const workflow = r => r.workflow || "Unassigned workflow";
+const deployed = r => [r.provider, r.product, r.model || "Unknown model (missing)"].join(" · ");
+const workflow = r => r.workflow || "Unassigned (no workflow)";
 const total = rows => rows.reduce((sum,r) => sum+r.amount,0);
 const signed = (x,m) => x == null ? "Unmatched" : (x>0?"+":"")+m(x);
-const change = (prior,r) => prior?.matches[r.id];
+const change = (prior,r) => prior && Object.hasOwn(prior.matches,r.id) ? prior.matches[r.id] : null;
 const split = (items, key, earlier) => {
   const map = new Map();
   for (const r of items) {
@@ -40,7 +40,7 @@ function reason(r, m) {
   return r.quality?.reasons.length ? "Check tests" : r.assumptions && !r.eligible ? "Keep" : "Needs evidence";
 }
 
-function summary(groups, best, m, complete) {
+function summary(groups, best, m, complete, ties) {
   const known = groups.filter(g => g.rows[0].workflow);
   const largest = known.filter(g=>g.amount === known[0].amount && g.amount>0);
   const growth = known.filter(g=>g.delta>0).sort((a,b)=>b.delta-a.delta);
@@ -56,7 +56,7 @@ function summary(groups, best, m, complete) {
     const idea = alternative(best);
     const action = idea.action==="clean"?"Check duplicate calls in":"Investigate a model change for";
     if (idea.action==="clean") sentences.push("Keep current models while you check the evidence.");
-    sentences.push(`${action} <button id="seeBest" class="link">${esc(best.workflow)} ↓</button> first.`);
+    sentences.push(`${action} <button id="seeBest" class="link">${esc(best.workflow)} ↓</button>${ties>1 ? " (one of "+n(ties)+" tied estimates)" : " first"}.`);
   } else sentences.push("Keep current models. No switch here clears both cost and quality checks.");
   return sentences.join(" ");
 }
@@ -78,6 +78,24 @@ function movement(v, earlier, m) {
     <div>Net movement <b>${signed(earlier.delta,m)}</b></div></div>
     <p>${n(earlier.unmatched)} unmatched records. A changed name or missing row does not establish growth. Detail covers periods, not posting dates.</p>
     </details>`;
+}
+
+// Decompose only matched records with one comparable deployed model and
+// native unit. Keep integer millionths, assigning rounding to the residual.
+function composition(g, earlier, m) {
+  const first = g.rows[0];
+  if (g.rows.length<2 || g.delta==null || !first.model ||
+      !g.rows.every(r => deployed(r)===deployed(first) && r.unit===first.unit &&
+        change(earlier,r)?.volume != null)) return "";
+  let old=0n, units=0n, within=0n;
+  for (const r of g.rows) {
+    const prior=change(earlier,r);
+    old+=BigInt(prior.units);
+    units+=BigInt(r.units);
+    within+=BigInt(prior.volume);
+  }
+  const volume=(units-old)*BigInt(g.amount-g.delta)/old;
+  return `<p>Group movement ${signed(g.delta,m)}. At earlier average prices, volume contributed ${signed(volume,m)} and the shift between records contributed ${signed(within-volume,m)}. Blended rates, nonlinear effects and rounding account for ${signed(BigInt(g.delta)-within,m)}.</p>`;
 }
 
 function bridge(p, r, m) {
@@ -104,6 +122,7 @@ export function work(c, root) {
       (c.settings.ceiling == null || alternative(r).fee <= c.settings.ceiling))
       .sort((a,b)=>alternative(b).net-alternative(a).net || (!!b.pick-!!a.pick) || a.id.localeCompare(b.id));
     const best = ranked[0];
+    const ties = ranked.filter(r => alternative(r).net===alternative(best).net).length;
     const groups = state.by==="workflow" ? works : split(rows,deployed,earlier);
     if (state.order==="delta" && earlier)
       groups.sort((a,b)=> (b.delta??-Infinity)-(a.delta??-Infinity));
@@ -128,7 +147,7 @@ export function work(c, root) {
         <h2>Where the money went</h2>
         <label>Provider <select id="scopeWork"><option value="">All providers</option>${options.join("")}</select></label>
       </div>
-      <p class="insight" aria-live="polite">${summary(works,best,m,!unassigned)}</p>
+      <p class="insight" aria-live="polite">${summary(works,best,m,!unassigned,ties)}</p>
       <p class="coverage">${m(amount)} across ${scope} · ${m(unassigned)} without a workflow · ${m(unknown)} without a model</p>
       <div class="workTools">
         <div role="group" aria-label="Group charges by">
@@ -150,7 +169,7 @@ export function work(c, root) {
           ${isOpen?`<section class="workDetail" aria-label="${esc(g.name)} details">
             ${g.rows.length>1 ? `<label>Record <select id="partWork">${g.rows.map((r,k)=>`<option value="${k}" ${r===picked?"selected":""}>${esc(workflow(r)+" · "+deployed(r))} · ${esc(r.id)} · ${m(r.amount)}</option>`).join("")}</select></label>` : ""}
             <small>${share(g.amount,amount)} of ${m(amount)} · ${scope}${picked.owner?" · Owner "+esc(picked.owner):""}</small>
-            ${earlier?`<details class="recordBridge"><summary>How this record changed</summary>${bridge(change(earlier,picked),picked,m)||"No matching record in the earlier period."}</details>`:""}
+            ${earlier?`<details class="recordBridge"><summary>How this record changed</summary>${composition(g,earlier,m)}${bridge(change(earlier,picked),picked,m)||"No matching record in the earlier period."}</details>`:""}
             <div class="trial"></div><button id="closeWork" class="link">Close details ↑</button></section>`:""}`;
       }).join("")}
       <div class="sources">${offset?'<button id="prevWork" class="link">Previous</button>':""}

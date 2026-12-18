@@ -24,6 +24,12 @@ function paired(r) {
     <p>${precision} We set a 1% risk limit for losing a previously passing outcome. That requires at least 299 qualifying baseline passes and no losses. Tests cannot guarantee future quality or cover untested groups.</p>`;
 }
 
+function perOutcome(amount, count, m) {
+  if (!count) return "Unavailable";
+  const value = (2n * BigInt(amount) + BigInt(count)) / (2n * BigInt(count));
+  return amount && !value ? "under "+m(1) : m(value);
+}
+
 function calculation(r, p, percent, m) {
   const t = r.assumptions;
   const route = p.action !== "clean";
@@ -38,6 +44,7 @@ function calculation(r, p, percent, m) {
     <p>Assume steady demand. Apply ${percent}% × ${Math.max(0, t.days - t.activationDays)}/${t.days} days after setup to ${clean ? n(r.duplicates) + " duplicates" : ""}${clean && route ? " and " : ""}${route ? n(r.eligible - (clean ? r.overlap : 0)) + " eligible calls" : ""}${clean && route ? " after excluding " + n(r.overlap) + " overlapping calls" : ""}. Round down each count.${route ? " Return " + n(t.fallbackBps / 100) + "% of switched calls to the original model, rounded up." : ""}</p>
     <p>${n(original)} original attempts × ${n(t.baseUnits)}${route ? " + " + n(p.routed) + " candidate attempts × " + n(t.candidateUnits) : ""} = ${n(units)} contract units. ${t.tier ? "First " + n(t.tier) + " at " + m(t.price) + ", then " + m(t.tail) + " per unit." : n(t.pool) + " included, then " + m(t.price) + " per unit."} Apply the ${m(t.minimum)} minimum, then add ${m(t.fixed)} fixed.</p>
     <p>Recurring service at identical volume and timing would mean ${effect(p.before - p.after, m)}. Charge setup once per action affecting any calls. Net reduction = ${m(p.before)} − ${m(p.after)} − ${m(p.fee)} = ${m(p.net)}.</p>
+    ${r.outcomes ? `<p>Per distinct success, approximately ${perOutcome(p.before,r.outcomes,m)} → ${perOutcome(allIn(p),r.outcomes,m)} with setup. Assumes the same ${n(r.outcomes)} successful outcomes, counted once across retries.</p>` : ""}
     <h4>First period vs. current cost</h4>${rows(Object.fromEntries(stress))}
     <small>Each test changes one assumption. Adoption rounds down to whole percentages.</small>
   </div><div>
