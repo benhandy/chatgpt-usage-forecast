@@ -30,7 +30,8 @@ THREE = set('BHD IQD JOD KWD LYD OMR TND'.split())
 TWO = set(('USD CAD EUR GBP AUD NZD INR CHF SEK NOK DKK HKD SGD CNY BRL MXN PLN CZK HUF '
            'TWD THB AED ZAR MYR PHP IDR TRY ILS SAR PKR BDT ARS COP PEN RON UAH RUB EGP KES').split())
 SUPPORTED = TWO | ZERO | THREE
-SUMMARY = {'subtotal', 'total'}
+SETTLEMENT = {'previous balance', 'prior payment', 'payment', 'amount due'}
+SUMMARY = {'subtotal', 'total'} | SETTLEMENT
 
 
 class Question(Exception):
@@ -84,12 +85,24 @@ def kind(s, cloud):
     if cloud:
         return 'credit' if k in ('credit', 'refund') else 'tax' if k == 'tax' else 'service'
     require(not s or s.isascii(), 'Use plain line categories for charges and summaries.')
-    if k in ('total', 'totaldue', 'invoicetotal', 'statementtotal', 'grandtotal', 'amountdue',
-             'balancedue', 'totalamount', 'nettotal', 'totalbilled', 'totalcharges'):
+    if k in ('previousbalance','priorbalance','openingbalance','balanceforward','balancebroughtforward',
+             'balancecarriedforward','balancefrompreviousinvoice','unpaidbalance','beginningbalance'):
+        return 'previous balance'
+    if k in ('paymentonpreviousbalance','paymentonpriorbalance','priorpayment','paymentappliedtopreviousbalance',
+             'paymentappliedtopriorbalance','paymentagainstpreviousbalance','priorbalancepayment'):
+        return 'prior payment'
+    if k in ('payment','payments','paymentreceived','paymentsreceived','paymentapplied',
+             'paymentsapplied','amountpaid','paid'):
+        return 'payment'
+    if k in ('totaldue','amountdue','balancedue','amountpayable','totalpayable','totalamountdue',
+             'closingbalance','remainingbalance','outstandingbalance'):
+        return 'amount due'
+    if k in ('total','invoicetotal','statementtotal','grandtotal','newcharges','currentcharges',
+             'currentperiodcharges','nettotal','totalnewcharges','totalcurrentcharges','totalamount','totalbilled','totalcharges'):
         return 'total'
     if k.startswith('subtotal') or k.endswith('subtotal'):
         return 'subtotal'
-    require('total' not in k and 'balance' not in k, 'Separate unrecognized summaries from line items.')
+    require(not any(x in k for x in ('total','balance','payment','amountdue','amountpaid','carriedforward')), 'Separate unrecognized summaries from line items.')
     for category, names in (
         ('credit', ('credit', 'refund', 'rebate')), ('discount', ('discount',)),
         ('tax', ('tax', 'vat', 'gst', 'salestax')), ('adjustment', ('adjustment', 'correction')),
@@ -238,6 +251,8 @@ def read_numbers(lines, field, unit, currency, style, positive_credit):
             require(positive_credit in ('subtract', 'signed'), 'Confirm the direction of credits.')
             if positive_credit == 'subtract':
                 n = -n
+        require(data['type'] not in ('payment','prior payment') or n <= 0,
+                f'Row {row} needs a signed payment. Show payments that reduce the balance as negative.')
         amounts.append((code, n))
     return amounts
 
@@ -339,12 +354,33 @@ def control_scopes(lines, fields):
             continue
         keys = tuple(sorted(k for k in available if d.get(k) and
                             key(d[k]) not in ('total','subtotal','grandtotal','statementtotal')))
-        if keys:
+        if keys and d['type'] not in SETTLEMENT:
             shapes.add(keys)
             require(len(shapes) <= 8 and len(result) < 100,
                     'Separate the report into fewer subtotal groups.')
             result[row] = keys
     return result, shapes
+
+
+def settle(group, code, notes):
+    """Keep cash movements out of expenses. Cross-check the second equation separately."""
+    controls = group['account']
+    require(group['parts'] and 'amount due' in controls,
+            'Include the current charge lines and the amount due, or export charges separately.')
+    require(not ('prior payment' in controls and 'payment' in controls),
+            'Separate payments by period before checking this balance.')
+    previous = controls.get('previous balance', (None, 0))[1]
+    payment = controls.get('prior payment', controls.get('payment', (None, 0)))[1]
+    if 'prior payment' in controls:
+        require(previous >= -payment and 'previous balance' in controls,
+                'Check the opening balance and the payment against it.')
+    for label,(row,n) in controls.items():
+        if label != 'amount due':
+            notes.append(f'Row {row} · {label} {fmt(n,code)} · outside current charges')
+    row, due = controls['amount due']
+    group['checks'].append((row,'amount due',due,group['total'] + previous + payment - due))
+    group['carry'] = previous + payment
+    group['expected_due'] = group['total'] + group['carry']
 
 
 def summarize(lines, fields, cols, profile, choice):
@@ -369,6 +405,11 @@ def summarize(lines, fields, cols, profile, choice):
     for (row, d), (code, n) in zip(lines, values):
         k = d['type']
         g = groups.setdefault(code, dict(total=0, parts={}, checks=[], statement=None, trace=[], leader=None, services=0, unscoped=0))
+        if k in SETTLEMENT:
+            controls = g.setdefault('account', {})
+            require(k not in controls, f'Row {row} repeats an account entry. Separate the statements.')
+            controls[k] = (row,n)
+            continue
         if k in SUMMARY:
             require(not profile and g['parts'], f'Check summary row {row}. Put totals below the line items.')
             if row in scopes:
@@ -407,6 +448,8 @@ def summarize(lines, fields, cols, profile, choice):
     if profile:
         notes.append(profile['basis'])
     for code, g in groups.items():
+        if 'account' in g:
+            settle(g, code, notes)
         require(len(g['checks']) <= 100, 'Separate the invoice into fewer summary groups.')
         notes.extend(g['trace'])
         if len(rows) > 10:

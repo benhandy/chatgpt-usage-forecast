@@ -34,3 +34,26 @@ class StatementTests(TestCase):
                         case.replace('Subtotal,B','Subtotal,A'),
                         case.replace('Total,,,','Service,A,N,5,USD\nTotal,,,')):
             self.assertFalse(read(changed)['ready'])
+
+    def test_two_equations(self):
+        case = ('Type,Amount,Currency\nService,100,USD\nCredit,-7,USD\nNew charges,93,USD\n'
+                'Previous balance,33,USD\nPayment on previous balance,-15,USD\nAmount due,111,USD')
+        r = read(case)
+        self.assertEqual((r['total'],r['due'],r['reconciled']), ('93','111',True))
+        self.assertIn('$18 left',r['detail'])
+        generic = read(case.replace('Payment on previous balance','Payment'))
+        self.assertNotIn('earlier bill',generic['detail'])
+        for variant in (case.replace('111','111.01'),case.replace('93','93.01')):
+            r = read(variant)
+            self.assertFalse(r['reconciled'])
+            self.assertNotIn('due',r)
+            self.assertEqual(r['residual'],'-0.01')
+        self.assertFalse(read(case.replace('33','1'))['ready'])
+        self.assertFalse(read(case.replace('-15','15'))['ready'])
+        self.assertFalse(read(case.replace('111,USD','111,CAD'))['ready'])
+
+    def test_payment_is_not_a_negative_service(self):
+        r = read('Type,Amount,Currency\nService,10,USD\nPayment,-7,USD\nAmount due,3,USD')
+        self.assertEqual(r['total'],'10')
+        self.assertEqual(r['due'],'3')
+        self.assertFalse(r['reconciled'])

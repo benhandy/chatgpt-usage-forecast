@@ -60,7 +60,7 @@ def _records(data, fields, role, profile):
                 for j, text in enumerate(cells[:len(fields)]):
                     if fields[j] not in labels and fields[j] not in leading:
                         continue
-                    if not any(hint in text.lower() for hint in ('total','due','balance')):
+                    if not any(hint in text.lower() for hint in ('total','due','balance','payment','new charges','current charges')):
                         continue
                     label = c.kind(text,None)
                     if label in c.SUMMARY:
@@ -187,6 +187,10 @@ def _parse(raw, choices, memory, item):
     require(profile or not set(fields) & {'lineitemunblendedcost','costinbillingcurrency','costinpricingcurrency'},
             'Use the full cloud cost header including the billing currency and reporting basis.')
     require(profile or len(set(fields) & set(c.CURRENCY)) <= 1, 'Identify one billing currency column.')
+    require(not any(d['type'] in c.SETTLEMENT for _, d in lines)
+            or (role == 'invoice' and all(label not in ('listcost','gross','listprice','pretaxcost')
+                                           for label,unit in cols.values())),
+            'Separate estimated costs from payments and balances.')
     layout = None if unit_fields else _layout(fields, cols, lines, index, header, role)
     match = memory.get(layout) if layout and len(candidates) == len(sheets) else None
     reused = match in LAYOUT and match in fields and 'amount' not in choices
@@ -207,6 +211,34 @@ def _parse(raw, choices, memory, item):
     return role, ledger
 
 
+def _balance(result, group, code, ledger, gap, settled):
+    account = group['account']
+    due = account['amount due'][1]
+    carry = group['carry']
+    result.update(caption=('in new charges' if settled else 'in charge lines') + ' · ' +
+                  ledger['dates'] + ' · ' + code, printedDue=display(due))
+    if gap:
+        which = next(k for _,k,_,d in reversed(group['checks']) if d)
+        label = 'amount due' if which == 'amount due' else 'charges'
+        expected = group['expected_due'] if which == 'amount due' else group['total']
+        result.update(residual=display(gap), detail=(
+            f'The calculated {label} of {fmt(expected,code)} differs from the printed {which} '
+            f'by {fmt(abs(gap),code)}. Check the statement before relying on it.'))
+        return
+    result['due'] = display(due)
+    if carry > 0 and 'previous balance' in account and 'payment' not in account:
+        detail = f'The {fmt(due,code)} due includes {fmt(carry,code)} left from an earlier bill.'
+    else:
+        detail = f'{fmt(due,code)} due after the balance and payment entries shown.'
+    if not settled:
+        detail += ' No separate current-charge total to check.'
+    result['detail'] = detail
+    result['bridge'] = [{'label':label.capitalize(), 'amount':fmt(value,code)}
+                        for label,(row,value) in account.items() if label != 'amount due']
+    result['bridge'].extend([dict(label='New charges',amount=fmt(group['total'],code)),
+                             dict(label='Amount due',amount=fmt(due,code))])
+
+
 def _describe(result, ledger, reported):
     groups = ledger['groups']
     result['facts'].append('Dates describe the supplied rows only. Missing days stay unknown.')
@@ -222,6 +254,10 @@ def _describe(result, ledger, reported):
     result.update(title=fmt(n,code), total=display(n), currency=code, reconciled=settled,
                   caption=('billed' if settled else 'reported cost' if reported else 'in imported lines')
                           + ' · ' + ledger['dates'] + ' · ' + code)
+    if 'account' in g:
+        require(not reported, 'A cost report cannot verify an account balance.')
+        _balance(result, g, code, ledger, gap, settled)
+        return
     if gap:
         which = next(k for row,k,printed,diff in reversed(g['checks']) if diff)
         result['detail'] = f'Lines are {fmt(abs(gap),code)} {"above" if gap > 0 else "below"} the printed {which}. Check the invoice.'
@@ -274,6 +310,8 @@ def _compare(result, bills):
                           caption='in imported lines · '+c.period(bills[0]['low'],bills[-1]['high'])+' · '+code,
                           detail='Separate service dates and line IDs. No statement total to check.')
             return
+    if any('printedDue' in x for x in parts):
+        return
     if len(bills) != 2 or not all(x.get('reconciled') for x in parts):
         return
     a,b = bills
@@ -343,7 +381,8 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
         raise Invalid('Add a bill or operational records.')
     if not attachments:
         return result, None
-    if len(bills) == 1 and len(bills[0]['groups']) == 1:
+    if (len(bills) == 1 and len(bills[0]['groups']) == 1
+            and not any('account' in g for g in bills[0]['groups'].values())):
         attachments['invoice'] = bills[0]['rows']
     op, follow = operational.assess(attachments, original, saved, reconciled=result.get('reconciled'))
     if len(attachments.get('deployment',[])) == 1 and 'routing' not in attachments:
