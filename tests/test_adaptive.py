@@ -71,3 +71,12 @@ class SettlementTest(unittest.TestCase):
             with self.assertRaises(Invalid):
                 _number(SheetNumber(value), style)
             self.assertEqual(_amount(SheetNumber('77.319999999999'), style), 77319999999999)
+
+    def test_numeric_equivalents_need_different_line_ids(self):
+        raw = BILL.replace(b'Training,2,4.50,9.00',
+                           b'Training,1,4.50,4.50\nTraining,1,4.5,4.50')
+        self.assertFalse(read(raw)['ready'])
+        distinct = raw.replace(b'Description', b'Line ID,Description').replace(
+            b'Training,1,4.50', b'1,Training,1,4.50').replace(b'\nTraining,', b'\n2,Training,')
+        self.assertTrue(read(distinct)['ready'])
+        self.assertFalse(read(distinct.replace(b'2,Training', b'1,Training'))['ready'])

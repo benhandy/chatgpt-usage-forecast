@@ -154,11 +154,19 @@ def _check(doc, fields, values):
     adjusted = [(v, loc) for k, (v, loc) in fields.items()
                 if (k in CONTROLS or k in ADJUSTMENTS) and _worksheet_tail(v)]
     matches = {}
+    unkeyed = set()
     for i, (qty, rate, amount, basis) in enumerate(rows):
         if i % 128 == 0:
             checkpoint()
         row = doc.lines[i]
         loc = row['amount'][1]
+        if 'line' not in row:
+            identity = tuple(row.get(k, ('',))[0].strip().casefold()
+                             for k in ('description', 'asset', 'period'))
+            fingerprint = identity, qty, rate, amount, basis
+            require(fingerprint not in unkeyed,
+                    f'{loc}. These lines look identical. Request distinct line IDs for separate purchases.')
+            unkeyed.add(fingerprint)
         adjusted.extend(row[k] for k in ('rate', 'amount') if k in row and _worksheet_tail(row[k][0]))
         if qty is None:
             if i < 100:
@@ -181,6 +189,8 @@ def _check(doc, fields, values):
         if key in disputes:
             require(key not in matches, 'Ask for a unique line reference for each dispute.')
             matches[key] = loc
+    require(len(disputes) == len(doc.dispute_ids) + len(doc.disputes),
+            'Ask the issuer for one annotation per disputed line.')
     require(matches.keys() == disputes, 'Match each dispute to one signed line amount and description.')
     require(paid is None or paid >= 0, 'Confirm whether this payment is a reversal.')
     if adjustments:
@@ -216,6 +226,12 @@ def _check(doc, fields, values):
     if len(checks) == 2:
         formula = show(subtotal) if prior is None else f'{show(subtotal)} + ({show(prior)}) − ({show(paid)})'
         notes.insert(0, f'{formula} = {show(due)}')
+    for role in ('invoice', 'internal', 'account', 'currency'):
+        sources = [loc for k, _, loc in doc.fields if k == role]
+        if sources:
+            label = {'internal': 'Invoice ID', 'invoice': 'Invoice number'}.get(role, role.capitalize())
+            suffix = f' · consistent across {len(sources)} entries' if len(sources) > 1 else ''
+            notes.append(f'{sources[0]} · {label}{suffix}')
     labels = (f'Item subtotal {show(printed_lines)}', *LABELS[1:]) if adjustments else LABELS
     notes.extend(f'{fields[k][1]} · {label}' for k,label in zip(CONTROLS,labels) if k in fields)
     if adjusted:
@@ -241,14 +257,15 @@ def review(doc, choices, item, workspace):
                if key not in fields and (key == 'payable' or 'prior' in fields or 'paid' in fields)]
     if ambiguous and missing:
         raise Invalid('Request a complete statement with an explicit decimal convention.')
-    if ambiguous and not style:
+    if ambiguous:
         options = []
         for k, values in readings.items():
             _check(doc, fields, values)
             options.append(dict(value=k, label='Point for decimals (1.50)' if k == 'dot' else 'Comma for decimals (1,50)',
                                 detail=f'{_show(values[0],code)} charged · {_show(values[3],code)} due'))
-        raise Question('numbers','Which decimal mark does this invoice use?', options,
-                       'Both readings add up. Check a known price before choosing.')
+        if not style:
+            raise Question('numbers','Which decimal mark does this invoice use?', options,
+                           'Both readings add up. Check a known price before choosing.')
     style = style or next(iter(readings))
     require(style in readings, FORMAT)
     values = readings[style]
@@ -264,6 +281,8 @@ def review(doc, choices, item, workspace):
         request = 'Ask the issuer for the ' + ' and '.join(missing) + '.'
         if workspace is None and not disputes:
             item['checked_lines'] = f'{_show(subtotal,code)} in new charges add up.{limit} The balance is unverified.'
+        elif disputes:
+            request += ' A dispute also needs review before payment.'
         raise Invalid(request)
     detail = f'{_show(subtotal,code)} in new charges. The lines and balance add up.' + limit
     if prior is None:
