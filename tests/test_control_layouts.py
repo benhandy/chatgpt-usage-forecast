@@ -26,12 +26,28 @@ class Controls(TestCase):
         lines = [['Invoice ID','Description','Currency','Amount'],['001','Service','EUR','7.25']]
         checks = [['Invoice ID','Currency','Current charges','Amount due'],['001','EUR','7.25','7.26']]
         result = review([workbook({'Lines':lines, 'Summary':checks})])[0]
-        self.assertEqual(result.get('residual'),'-0.01',result)
-        self.assertIn('column D',result['discrepancies'][0]['label'])
-        self.assertFalse(result['reconciled'])
+        self.assertEqual(result.get('balance_difference'),'-0.01',result)
+        self.assertEqual(result['due_authority'],'printed only')
+        self.assertIn('column D',result['facts'][-1])
+        self.assertTrue(result['reconciled'])
         checks[1][-1]='7.25'
         result = review([workbook({'Summary':checks, 'Lines':lines})])[0]
         self.assertTrue(result['reconciled'])
         self.assertNotIn('from_date',result)
         checks[1][0]='1'
         self.assertFalse(review([workbook({'Summary':checks, 'Lines':lines})])[0]['ready'])
+
+    def test_untyped_money_cannot_count_memo_as_a_charge(self):
+        raw = b'Memo,Amount,Currency\nHosting,400,EUR\nCurrent charges,400,EUR\nAmount due,405,EUR'
+        self.assertFalse(review([raw])[0]['ready'])
+
+    def test_sparse_ledger_needs_direct_binding(self):
+        header = b'Issuer,Account,Revision,Billing month,Invoice ID,Invoice number,Type,Amount,Currency\n'
+        a = b'North,ABC,1,2025-02,01,,Service,14,USD\n'
+        b = b'North,ABC,1,2025-02,,A,Credit,-2,USD\n'
+        control = b'North,ABC,1,2025-02,01,A,Current charges,12,USD'
+        self.assertEqual(review([header+a])[0]['total'],'14')
+        self.assertTrue(review([header+a+b+control])[0]['reconciled'])
+        for invalid in (control.replace(b'01,A', b',A'),control.replace(b'ABC',b'DEF'),
+                        control.replace(b'01,A',b'1,A'),control.replace(b'Current charges',b'Amount due')):
+            self.assertFalse(review([header+a+b+invalid])[0]['ready'])

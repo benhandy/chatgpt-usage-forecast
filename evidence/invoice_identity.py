@@ -105,3 +105,57 @@ def binding(index, sheet):
     basis = ('billingmonth' if set(fields) & {'billingperiod','billingmonth'} else
              'period' if 'servicemonth' in fields else None)
     return index, sheet[1][0], data, basis
+
+
+def columns(fields, rows, notes):
+    """One statement may leave the unused key column entirely empty.
+
+    For mixed keys require a direct pair on a charge or current charges
+    record, with invariant complete scope and no competing identifiers.
+    """
+    message = 'Use one invoice per table and include a record linking the ID and number.'
+    c.require(all(fields.count(k) == 1 for k in PAIR), message)
+    left, right = fields.index('invoiceid'), fields.index('invoicenumber')
+    keys = set()
+    mixed, anchor = False, None
+    kind = c.first(fields,c.KIND)
+    for i, (row, cells) in enumerate(rows):
+        if i % 1024 == 0:
+            c.checkpoint()
+        pair = [cells[k] if k < len(cells) else '' for k in (left, right)]
+        c.require(any(pair) and all(x == x.strip() for x in pair), message)
+        keys.update(k for k, value in zip((left,right),pair) if value)
+        if all(pair):
+            if kind is not None and kind < len(cells):
+                role = c.kind(cells[kind],None)
+                if role not in c.SUMMARY or role == 'total':
+                    anchor = row
+        else:
+            mixed = True
+    if len(keys) == 1:
+        unused = right if left in keys else left
+        fields = fields.copy()
+        fields[unused] = 'emptyinvoicekey'
+        notes.append(f'Column {c.letter(unused)} has no invoice keys. Used the other identifier only.')
+    elif mixed:
+        c.require(anchor is not None, message)
+        indexes = []
+        for variants in (('issuer','issuerid'), ('account','accountid','accountnumber'),
+                         ('revision','version'), c.MONTH, c.CURRENCY):
+            matches = [i for i, key in enumerate(fields) if key in variants]
+            c.require(len(matches) == 1, message)
+            indexes.extend(matches)
+        for idx in indexes:
+            c.require(len({cells[idx] if idx < len(cells) else '' for _, cells in rows}) == 1
+                      and rows[0][1][idx].strip(), message)
+        direct = next(cells for row, cells in rows if row == anchor)
+        bound = []
+        for row, cells in rows:
+            copy = list(cells)
+            for k in (left,right):
+                c.require(k < len(copy) and copy[k] in ('', direct[k]),message)
+                copy[k] = direct[k]
+            bound.append((row,copy))
+        notes.append(f'Row {anchor} links both invoice keys for this issuer, account, revision, month and currency.')
+        rows = bound
+    return fields, rows

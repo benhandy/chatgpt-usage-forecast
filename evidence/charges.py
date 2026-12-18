@@ -681,7 +681,11 @@ def settle(group, code, notes):
         if label != 'amount due':
             notes.append(f'Row {row} · {label} {fmt(n,code)} · outside current charges')
     row, due = controls['amount due']
-    group['checks'].append((row,'amount due',due,group['total'] + previous + payment - due))
+    if len(controls) == 1 and group['total'] != due:
+        group['unallocated'] = group['total'] - due
+        notes.append(f'Row {row} · printed due {fmt(due,code)} excluded · account activity missing')
+    else:
+        group['checks'].append((row,'amount due',due,group['total'] + previous + payment - due))
     group['carry'] = previous + payment
     group['expected_due'] = group['total'] + group['carry']
 

@@ -66,6 +66,8 @@ def _records(data, fields, role, profile):
     leading = [f for f in fields if f in _LEADING]
     fallback = leading + [f for f in fields if f in _FALLBACK]
     categories = {}
+    untyped = [f for f in fields if f in ('memo','details','narrative','comment','notes')] if k is None and c.first(fields,c.ID) is None else []
+    for_label = re.compile(r'charge|total|due|balance|payment|credit|tax|adjust|refund|rebate|discount',re.I)
     lines = []
     for ordinal, (row, cells) in enumerate(data):
         if ordinal % 1024 == 0:
@@ -79,6 +81,9 @@ def _records(data, fields, role, profile):
                     f'Row {row} contains a value without a readable heading.')
             record['?'] = ''
         if role in ('invoice','reported'):
+            if untyped:
+                require(not any(for_label.search(record[h]) for h in untyped),
+                        f'Row {row} may contain a summary or adjustment. Supply a line type column.')
             raw = record[fields[k]] if k is not None else ''
             # Only an explicit line label or a leading ledger field can be a
             # footer. Notes, names of contacts and arbitrary text have no weight.
@@ -330,6 +335,13 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
             raise Invalid(f'Sheet {idx} may contain additional money. Check its headers or separate it.')
     require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
     require(len(identities) <= 1, 'The sheets identify different documents. Check the invoice and statement IDs.')
+    # An unkeyed workbook metric can refer to one uniquely identified
+    # statement. Keep that local namespace isolated from keyed joins.
+    if len(candidates) == 2 and any(set(m[1]) == {'metric','currency','amount'} for _,_,m in candidates):
+        for _, _, (_, fields, _, _, _) in candidates:
+            if (fields.count('statementid') == 1 and not set(c.INVOICE) & set(fields)
+                    and 'billingdocumentid' not in fields):
+                fields[fields.index('statementid')] = 'invoiceid'
     groups = _separate(candidates) if len(candidates) > 1 else None
     require(not covers or (not groups and len(covers)==1),
             'Check the cover against a single statement.')
@@ -459,6 +471,8 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
         detail, weights = _multiplicities(detail, fields, cols)
     if role == 'invoice' and not profile:
         statements.check_single(index, detail, fields)
+        if invoice_identity.PAIR <= set(fields):
+            fields, detail = invoice_identity.columns(fields, detail, item['notes'])
     lines = _records(detail, fields, role, profile)
     if role not in ('invoice','reported'):
         item['notes'].append('Separate evidence · adds no charges.')
@@ -674,6 +688,23 @@ def _balance(result, group, code, ledger, gap, settled, checks):
     carry = group['carry']
     result.update(caption=('in new charges' if settled else 'in charge lines') + ' · ' +
                   ledger['dates'] + ' · ' + code, printedDue=display(due))
+    if 'unallocated' in group:
+        # Without account activity, a difference between two economic bases
+        # is unexplained. It is not a known error in the current charge total.
+        diff = group['unallocated']
+        result.update(due_authority='printed only', balance_difference=display(diff))
+        if not gap:
+            result['due'] = display(due)
+        location = ledger.get('balance_location', f"Row {account['amount due'][0]}")
+        result['facts'].append(f'{location} · printed due {fmt(due,code)}. '
+                               f'Charge lines less printed due {fmt(diff,code)}. No opening balance or payments supplied.')
+        if not gap:
+            result['bridge'] = [dict(label='New charges' if settled else 'Charge lines',
+                                     amount=fmt(group['total'],code)),
+                                dict(label='Printed due · unverified',amount=fmt(due,code))]
+            result['detail'] = (f'The printed balance differs from the lines by {fmt(abs(diff),code)}. '
+                                'Ask for the opening balance and payment history before relying on the amount due.')
+            return
     if gap:
         _, which, printed, _ = checks[-1][1]
         label = 'amount due' if which == 'amount due' else 'subtotal' if 'subtotal' in which else 'charges'

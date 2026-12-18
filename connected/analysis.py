@@ -62,7 +62,12 @@ def bill(package, rule):
              'Printed totals are checks. They add no new spending.']
     action = 'Compare like-for-like periods before attributing a change.'
     detail = 'These lines alone cannot establish a balance due.'
-    if settled:
+    if view.get('due_authority') == 'printed only' and gap is None:
+        detail = view['detail']
+        facts.extend(view['facts'][-1:])
+        action = 'Ask for the account history. The printed balance is unverified.'
+        status = 'partial'
+    elif settled:
         detail = 'The charge lines agree with the printed statement.'
         if 'due' in view:
             metrics['due'] = dict(value=view['due'],unit=unit,authority='checked payable')

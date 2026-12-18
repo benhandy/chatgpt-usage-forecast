@@ -480,6 +480,11 @@ def attach(ledger, entry, lines, notes, choices=None):
         balances = []
         c.settle(g, code, balances)
         notes.extend(f'Sheet {index} · {label}' for label in balances)
+    if 'unallocated' in g:
+        location = f"Sheet {index} · row {g['account']['amount due'][0]}"
+        if 'amount due' in sheet.locations:
+            location += ' · column ' + sheet.locations['amount due']
+        ledger['balance_location'] = location
     ledger['control_locations'] = {}
     for order, (row, k, n, diff) in enumerate(g['checks'][start:], start):
         loc = f'Sheet {index} · row {row}'
