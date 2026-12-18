@@ -12,6 +12,13 @@ _SCOPE = c.ENTITY_KEYS | c.INVOICE_ACCOUNT | {'workspace', 'workspaceid',
           'subsidiary', 'subsidiaryid', 'documenttype', 'invoicetype', 'invoicereference',
           'originalinvoice', 'supersedesinvoiceid', 'replacesinvoiceid', 'documentrevision',
           'organizationid', 'supplier', 'supplierid'}
+# These fields restrict an identified bill. They are not evidence of a
+# cross-sheet match, and unkeyed usage may span providers and months.
+_DOCUMENT_CONTEXT = (_SCOPE | set(c.BILLING) | {
+    'vendor', 'provider', 'vendorid', 'providerid', 'issueversion', 'documentversion',
+    'issueid', 'rev', 'statementmonth', 'acct', 'accountref', 'clientaccount',
+    'workspaceaccount', 'billingentity', 'printedinvoiceno', 'printedinvoicenumber',
+})
 _DIMENSIONS = (set(c.DIMENSIONS) - _SCOPE) | {'recordsource','businessunit','ledgergroup'}
 _KEYS = _INVOICE | _SCOPE | _PERIOD | set(c.BILLING) | set(c.CURRENCY)
 
@@ -150,7 +157,9 @@ def check_single(index, rows, fields):
     scope = (_SCOPE - c.INVOICE_ACCOUNT - c.ENTITY_KEYS) | {'billingdocumentid','statementid'}
     if invoice_identity.PAIR <= set(fields):
         scope |= invoice_identity.PAIR
-    if not _INVOICE.intersection(fields):
+    if _INVOICE.intersection(fields):
+        scope |= _DOCUMENT_CONTEXT
+    else:
         scope -= {'workspace', 'workspaceid'}
     keys = [(i, field) for i, field in enumerate(fields) if field in scope]
     if not keys:
@@ -522,7 +531,7 @@ def key_columns(index, sheet, match, *, multi):
         return
     reason = f'Sheet {index} has another document key. Identify one invoice per table before combining records.'
     require(not multi, reason)
-    scope = _SCOPE | _PERIOD | set(c.BILLING) | {'statementmonth','rev','acct','vendor','provider'}
+    scope = _DOCUMENT_CONTEXT | _PERIOD
     for i in set(candidates) | {j for j, f in enumerate(fields) if f in scope}:
         value = None
         for j, (row,cells) in enumerate(sheet[offset+1:]):

@@ -85,3 +85,27 @@ class BillingBoundaries(TestCase):
                 text = f'{heading},Amount,Currency\nService,30,USD\n{label},20,USD\nTotal,50,USD'
                 self.assertFalse(review([text.encode()])[0]['ready'],label)
         self.assertFalse(review([b'Type,Label,Amount,Currency\nCharge,cents,4500,USD\nTotal,cents,4500,USD'])[0]['ready'])
+
+class KeyedTables(TestCase):
+    def test_one_document_scope_even_without_a_printed_control(self):
+        for heading, left, right in [
+            ('Provider', 'Issuer A', 'Issuer B'), ('Vendor', 'A', 'B'),
+            ('Account ID', '002', '2'), ('Issue version', 'A', 'B'),
+            ('Billing month', '2025-12', '2026-01'),
+            ('Invoice month', '2025-12', '2026-01'),
+        ]:
+            for keys in ('Invoice ID', 'Invoice ID,Invoice number', 'Document UID'):
+                with self.subTest(keys=keys, heading=heading):
+                    ids = '090,010' if ',' in keys else '090'
+                    def inspect(last):
+                        return review([(f'{keys},{heading},Type,Amount,Currency\n'
+                                       f'{ids},{left},Service,1,USD\n'
+                                       f'{ids},{last},Service,2,USD').encode()])[0]
+                    self.assertEqual(inspect(left).get('total'), '3')
+                    bad = inspect(right)
+                    self.assertFalse(bad['ready'])
+                    self.assertNotIn('total', bad)
+
+    def test_unkeyed_usage_can_span_providers(self):
+        view = review([b'Provider,Type,Amount,Currency\nA,Service,1,USD\nB,Service,2,USD'])[0]
+        self.assertEqual(view['total'], '3')
