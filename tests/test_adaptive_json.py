@@ -1,0 +1,74 @@
+"""One itemized invoice per JSON envelope, array or record stream."""
+import json
+import unittest
+
+from evidence.ordinary import review
+
+
+def read(obj, stream=False):
+    raw = '\n'.join(map(json.dumps, obj)) if stream else json.dumps(obj)
+    return review([raw.encode()])[0]
+
+
+HEADER = dict(invoiceId='INV-01', currencyCode='USD')
+ITEM = dict(name='Private service', qty=2, unitPrice=2.25, lineTotal=4.5)
+CLOSE = dict(net=4.5, tax=0.5, total=5, previousBalance=2, paid=1, balanceDue=6)
+
+
+class StructuredTest(unittest.TestCase):
+    def test_roles_in_envelopes_and_streams(self):
+        for obj, stream in (
+                (dict(invoice={**HEADER, 'lineItems':[ITEM], 'totals':CLOSE}), False),
+                (dict(header=dict(number='INV-01', currency_code='USD'),
+                      details=[dict(product='A', hours=2, hourly_rate=2.25, total=4.5)],
+                      summary=CLOSE), False),
+                ([HEADER, ITEM, CLOSE], True),
+                ([dict(HEADER,type='header'), dict(ITEM,type='line'), dict(CLOSE,type='summary')], True)):
+            view = read(obj, stream)
+            self.assertTrue(view['ready'], view)
+            self.assertEqual((view['total'], view['due']), ('5','6'))
+            self.assertNotIn('Private service', str(view))
+
+    def test_register_conserves_all_items_and_checks_every_control(self):
+        first = dict(HEADER, item='Part', price=1.5, quantity=2, total=3,
+                     subtotal=5.0, amountDue=5.0, lineId='001', account='A')
+        last = dict(first, item='Service', price=2, quantity=1, total=2, lineId='002')
+        for stream in (False, True):
+            view = read([first,last], stream)
+            self.assertTrue(view['ready'], view)
+            self.assertEqual(view['total'], '5')
+            for change in (dict(invoiceId='02'), dict(account='B'), dict(currencyCode='CAD'),
+                           dict(lineId='001'), dict(total=3), dict(amountDue=4), dict(subtotal=4),
+                           dict(amountDue='5.0'), dict(previousBalance=0), dict(unknown=0)):
+                self.assertFalse(read([first, last | change], stream)['ready'], change)
+            for extra in (dict(previousBalance=0, paid=0), dict(totalDue=5)):
+                self.assertFalse(read([first | extra, last | extra], stream)['ready'])
+
+    def test_no_unlabeled_money_or_nested_details_under_controls(self):
+        bill = dict(HEADER, items=[ITEM], totals=CLOSE)
+        for bad in (dict(items=[dict(ITEM, type='summary')]),
+                    dict(items=[dict(ITEM, amount=4.5)]),
+                    dict(items=[dict(ITEM, hours=2)]),
+                    dict(items=[dict(ITEM, costCenter='private')]),
+                    dict(totals=dict(CLOSE, details=[ITEM])),
+                    dict(totals=dict(CLOSE, subtotal=4.5)),
+                    dict(totals=dict(CLOSE, total=4.5)),
+                    dict(extra=[dict(amount=0)])):
+            self.assertFalse(read(bill | bad)['ready'], bad)
+
+    def test_amount_only_and_incomplete_controls(self):
+        bill = dict(HEADER, items=[dict(description='Parts', amount=2)], subtotal=2, amountDue=2)
+        self.assertTrue(read(bill)['ready'])
+        self.assertFalse(read(dict(bill, items=[dict(description='Parts', amount=2, qty=1)]))['ready'])
+        del bill['amountDue']
+        view = read(bill)
+        self.assertFalse(view['ready'])
+        self.assertIn('2.00', view['detail'])
+
+    def test_incomplete_envelopes_do_not_complete_each_other(self):
+        first = dict(HEADER, items=[ITEM])
+        last = dict(HEADER, totals=CLOSE)
+        self.assertFalse(read([dict(invoice=first), dict(invoice=last)])['ready'])
+        extra = dict(ITEM, qty=1, unitPrice=0, lineTotal=0)
+        self.assertFalse(read(dict(first, totals=CLOSE, lines=[extra]))['ready'])
+        self.assertFalse(read([dict(first, totals=CLOSE), extra], stream=True)['ready'])
