@@ -105,13 +105,13 @@ def _scope(doc, workspace):
         require(not re.search('total|summar|disput|contest|payment|balanc|amountdue|payable', label) and
                 all(field(name) not in (*CONTROLS, 'dispute', 'billed') for name in (description, label)),
                 f'{loc}. Separate settlement and dispute records from itemized charges.')
-        require(not re.search(r'void|cancelled|canceled|superseded', label),
+        require(not re.search(r'void|cancelled|canceled|superseded|paidinfull', label),
                 f'{loc}. Confirm which lines are still active.')
         if 'period' in fields and 'period' in row:
             require(fields['period'][0] == row['period'][0], 'Check the billing period on every line.')
         if 'line' in row:
-            require(row['line'][0] not in seen, 'Check repeated line identifiers before combining charges.')
-            seen.add(row['line'][0])
+            require(row['line'][0].strip() not in seen, 'Check repeated line identifiers before combining charges.')
+            seen.add(row['line'][0].strip())
     return fields
 
 
@@ -122,16 +122,30 @@ def _show(n, code):
     return f"{code} {'−' if n < 0 else ''}{int(whole):,}" + ('.' + fraction if fraction else '')
 
 
+def _denominated(value, code, style):
+    """A currency marker corroborates the header. Never infer FX from it."""
+    if re.match(r'^[A-Za-z]{3} ', value):
+        if not value.startswith(code + ' '):
+            raise Mismatch('currency', 'The line and invoice currencies differ. Request a single currency.')
+        value = value[4:]
+    return _amount(value, style)
+
+
 def _read(doc, fields, style):
     code = fields['currency'][0]
-    subtotal, prior, paid, due = [_amount(fields[k][0], style) if k in fields else None
+
+    def cash(value):
+        return _denominated(value, code, style)
+
+    subtotal, prior, paid, due = [cash(fields[k][0]) if k in fields else None
                                  for k in CONTROLS]
     rows = []
     for i, row in enumerate(doc.lines):
         if i % 128 == 0:
             checkpoint()
-        qty, rate, amount = [(_number if k == 'qty' else _amount)(row[k][0], style) if k in row else None
-                             for k in ('qty','rate','amount')]
+        qty = _number(row['qty'][0], style) if 'qty' in row else None
+        rate = cash(row['rate'][0]) if 'rate' in row else None
+        amount = cash(row['amount'][0])
         basis = row.get('basis', ('1',))[0]
         require(basis in ('1','1000','1000000'), 'Confirm the number of units covered by each price.')
         kind = row.get('kind', ('',))[0]
@@ -143,7 +157,7 @@ def _read(doc, fields, style):
     for line, raw, loc in doc.dispute_ids:
         require(line in by_id, f'{loc}. Check the disputed line reference.')
         disputes.add((by_id[line], _number(raw, style)))
-    adjustments = {k:_amount(fields[k][0], style) for k in ADJUSTMENTS if k in fields}
+    adjustments = {k:cash(fields[k][0]) for k in ADJUSTMENTS if k in fields}
     return adjustments.get('billed',subtotal), prior, paid, due, rows, disputes, subtotal, adjustments
 
 
@@ -260,6 +274,8 @@ def review(doc, choices, item, workspace):
     for style in ('dot','comma'):
         try:
             readings[style] = _read(doc, fields, style)
+        except Mismatch:
+            raise
         except Invalid:
             continue
     require(readings, FORMAT)
@@ -295,6 +311,8 @@ def review(doc, choices, item, workspace):
             item['checked_lines'] = f'{_show(subtotal,code)} in new charges add up.{limit} The balance is unverified.'
         elif disputes:
             request += ' A dispute also needs review before payment.'
+        if workspace is not None:
+            item['notes'] = []
         raise Invalid(request)
     detail = f'{_show(subtotal,code)} in new charges. The lines and balance add up.' + limit
     if prior is None:

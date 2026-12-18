@@ -94,3 +94,9 @@ class SettlementTest(unittest.TestCase):
                 ['Gear',1000000000000,Decimal('100.0000000000001'),100000000000000],
                 ['Subtotal',100000000000000],['Amount due',100000000000000]]
         self.assertFalse(read(workbook({'Bill':rows}))['ready'])
+
+    def test_currency_markers_are_checks(self):
+        marked = BILL.replace(b'4.50', b'USD 4.50').replace(b'9.00', b'USD 9.00')
+        self.assertTrue(read(marked)['ready'])
+        self.assertEqual(read(marked.replace(b'USD 4.50', b'EUR 4.50'))['conflict'], 'currency')
+        self.assertFalse(read(marked.replace(b'Training', b'Paid in full'))['ready'])
