@@ -146,7 +146,7 @@ def benchmark():
             uncached = json.loads(subprocess.check_output(args+['uncached'],text=True))
             assert measured_case['outputBytes'] == uncached['outputBytes']
             result['datasets'][label] = dict(rows=n,attestedIndependentAccounts=priced,
-                matchedPairsPerAttestation=100,statementCents=amount,uncached=uncached,**measured_case)
+                pairsOnFirstAccount=600,pairsOnRemainingAttestations=100,statementCents=amount,uncached=uncached,**measured_case)
     return result
 
 
