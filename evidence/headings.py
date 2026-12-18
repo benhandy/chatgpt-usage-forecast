@@ -61,7 +61,7 @@ _SECTION = re.compile(r'(project|department|team|provider|entity)[: ]+([\w][\w .
 _PAGE = re.compile(r'page ([0-9]{1,5})(?: (?:of|/) ([0-9]{1,5}))?', re.I | re.ASCII)
 _UNITS = re.compile(r'\b(?:(?:usd?)?cents?|minor units?|thousands?|millions?|micros?|milliunits?|'
                     r'estimates?|estimated|projected|projection|forecast|budget|provisional|pro forma|draft|void|'
-                    r'list price|paid|payment|balance|subtotal|total|amount|gross|net|rate)\b', re.I)
+                    r'list prices?|planned|cancelled|canceled|usage credits?|paid|payment|balance|subtotal|total|amount|gross|net|rate)\b', re.I)
 _NUMBER = re.compile(r'[+\-(]?[\d., \u00a0\u202f]+[-)]?')
 _BLOCKED = {'annulé', 'annulée', 'anulado', 'anulada', 'storniert', 'pendiente', 'en attente',
             'ausstehend', 'estimé', 'estimado', 'geschätzt', 'brouillon', 'borrador', 'entwurf'}
@@ -70,7 +70,7 @@ _UNKNOWN_AMOUNT = re.compile(r'^(?:amt|cost|amount|charge|montant|importe|betrag
                              r'\b(?:amount|cost|price|montant|importe|betrag)$')
 _OTHER_FIELDS = {'costcenter', 'costcentre', 'costcenterid', 'costcentreid', 'unitcost', 'unitprice',
                  'chargetype', 'chargekind', 'chargeid', 'chargedate', 'chargeperiod', 'chargedescription',
-                 'amountunit', 'amountunits', 'costunit', 'costunits', 'unitrate'}
+                 'amountunit', 'amountunits', 'costunit', 'costunits', 'unitrate', 'amountscale', 'costscale'}
 
 
 def _words(value):
@@ -135,7 +135,9 @@ def _check_columns(headers, fields, amounts):
     for i, (heading, field) in enumerate(zip(headers, fields)):
         if i in amounts or field in _OTHER_FIELDS:
             continue
-        if _UNKNOWN_AMOUNT.search(_words(heading)):
+        if _UNKNOWN_AMOUNT.search(_words(heading)) or field in {
+                'credit','creditsapplied','discount','tax','vat','fee','fees','rebate','adjustment',
+                'payment','balance','previousbalance','amountdue','netdue','taxamount'}:
             raise tables.Invalid(f'Check the meaning and units of column {c.letter(i)} before adding charges.')
 
 

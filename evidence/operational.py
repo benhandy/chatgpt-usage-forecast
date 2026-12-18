@@ -170,7 +170,9 @@ def _quality(rows):
         flagged += critical is True and before and not after
         unknown |= critical is None and before and not after
     ids = [r['caseid'] for r in rows if r.get('caseid')]
-    if len(ids) != len(set(ids)):
+    if any('caseid' in r and not r['caseid'] for r in rows):
+        return 'Missing case IDs. Pair counts are withheld.', bool(flagged), True
+    if len(ids) != len({k.casefold() for k in ids}):
         return ('Repeated case IDs. Check for revisions or overlapping quality files. '
                 'Pair counts are withheld.'), bool(flagged), True
     valid = len(rows) - incomplete

@@ -9,7 +9,7 @@ from .ingest import display
 
 LABEL = {'invoice':'Bill', 'usage':'Usage', 'deployment':'Deployment', 'routing':'Routing',
          'quality':'Quality checks', 'reported':'Reported cost'}
-VERSION = 'layout-1'
+VERSION = 'layout-2'
 LAYOUT = {'amount','cost','billed','billedamount','billedcost','invoicedamount','listcost',
           'gross','net','netcost','netamount','grossamount','grosscost','listamount','actualcost',
           'charge','totalcost','listprice','discountedcost'}
@@ -23,7 +23,8 @@ def _detect(sheet):
         cols = c.amounts(fields)
         role = operational.role(fields)
         if role in ('deployment','routing','quality'):
-            cols = {}
+            # Keep the quality warning visible even on an unusable attachment.
+            return offset, fields, role, profile, cols
         elif profile:
             role = 'reported'
             cols = {profile['amount']: ('cost','')}
@@ -47,6 +48,8 @@ def _records(data, fields, role, profile):
         record = {key: cells[i].strip() if i < len(cells) else '' for i,key in enumerate(fields) if key}
         if '' in fields:
             # A discarded header must never be invisible to the strict join.
+            require(not any(i < len(cells) and cells[i].strip() for i,key in enumerate(fields) if not key),
+                    f'Row {row} contains a value without a readable heading.')
             record['?'] = ''
         if role in ('invoice','reported'):
             raw = record[fields[k]] if k is not None else ''
@@ -73,9 +76,13 @@ def _records(data, fields, role, profile):
             category = c.kind(raw, profile)
             if not profile:
                 blocked = {'void','voided','pending','cancelled','canceled','proforma','superseded',
-                           'deleted','reversed','previouscharges','estimate','estimated'}
+                           'deleted','reversed','previouscharges','estimate','estimated','draft','planned','forecast','projected'}
                 require(c.key(raw) not in blocked and c.key(record.get('status','')) not in blocked,
                         f'Row {row} may be provisional or canceled. Export final charges only.')
+                if record.get('description') and fields[k] != 'description':
+                    extra = c.kind(record['description'], None)
+                    require(extra in ('service',category) or {extra,category} <= {'fixed','service'},
+                            f'Check the line type and description on row {row}.')
                 if category in c.SUMMARY:
                     require(not any(record.get(k) for k in ('rowid','periodstart','periodendexclusive')),
                             f'Check the scope of summary row {row}. Export separate statements.')
@@ -91,6 +98,10 @@ def _layout(fields, cols, lines, selected, header, role):
         return
     if set(fields) & {'discount','tax','fee','rate','credit','grossprice'}:
         return
+    if set(fields) & {'provider','entity','entityid','account','accountid','billingaccountid',
+                      'organizationid','workspace','workspaceid','subscriptionid','legalentity'}:
+        # This shape can collide across accounts. No stored customer identifiers.
+        return
     unit = c.first(fields,c.CURRENCY)
     if unit is None:
         return
@@ -102,9 +113,22 @@ def _layout(fields, cols, lines, selected, header, role):
                    LAYOUT | {'account','project','provider','model','workspace','vendor','projectid',
                              'accountid','billingaccountid','workspaceid','modelid','workflow','workflowid',
                              'region','team','costcenter','department','organizationid','subscriptionid'}))
-    signs = sorted({(d['type'],fields[i],d[fields[i]].startswith(('-', '('))) for _,d in lines for i in cols})
+    signs = sorted({(d['type'],fields[i],d[fields[i]][:1] if d[fields[i]].startswith(('-', '(')) else ('suffix' if d[fields[i]].endswith('-') else 'positive')) for _,d in lines for i in cols})
     token = repr([VERSION,selected,header,role,shape,sorted(codes),len(fields),signs])
     return sha256(token.encode()).hexdigest()
+
+
+def _may_hold_money(sheet):
+    amounts = numbers = False
+    for _,cells in sheet:
+        for cell in cells:
+            if any(code.upper() in c.SUPPORTED for code in re.findall(r'\b[a-zA-Z]{3}\b',cell)):
+                return True
+            if any(symbol in cell for symbol in '$€¥£¢') or c.key(cell) in c.CURRENCY:
+                return True
+            amounts |= bool(re.search(r'(?i)\b(?:amount|charges?|balance|total|cost|price)\b',cell))
+            numbers |= bool(re.fullmatch(r'[+()\d.,\s-]+',cell.strip()))
+    return amounts and numbers
 
 
 def _parse(raw, choices, memory, item):
@@ -118,9 +142,7 @@ def _parse(raw, choices, memory, item):
             candidates.append((idx,sheet,match))
             if notes:
                 prepared[idx] = notes
-        elif len(sheets)>1 and any(any(x.strip().upper() in c.SUPPORTED or c.key(x) in c.CURRENCY
-                     or c.key(x) in c.COST or re.search(r'(?i)\b(?:usd|eur|gbp|amount|charge|balance|total|cost)\b|[$£€¥]', x)
-                     for x in cells) for _,cells in sheet):
+        elif len(sheets)>1 and _may_hold_money(sheet):
             raise Invalid(f'Sheet {idx} may contain additional money. Check its headers or separate it.')
     require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
     candidates, partitions = statements.partitions(candidates) if len(candidates)>1 else (candidates,[])
@@ -140,6 +162,8 @@ def _parse(raw, choices, memory, item):
     header = sheet[offset][0]
     item.update(role=profile['name'] if profile else LABEL[role],
                 notes=[f'Sheet {index} of {len(sheets)} · header row {header} · {len(sheet)-offset-1:,} rows below'])
+    if raw.startswith(b'PK'):
+        item['notes'].append('All rows in the selected table count, including hidden rows. Filters do not change the total.')
     for idx,notes in prepared.items():
         item['notes'].extend(f'Sheet {idx} · {note}' for note in notes)
     if partitions:
@@ -166,6 +190,7 @@ def _parse(raw, choices, memory, item):
                 item['locator'] = f'Deployment row {row} · ' + ' · '.join(positions) + '.'
                 item['notes'].append(item['locator'])
             item['notes'].append('To measure rollout, add eligible calls, switches and returns for the same deployment and period.')
+        require(not cols, 'Keep charges in a separate table from deployment, routing or quality records.')
         return role, [d for row,d in lines]
     if role == 'reported' and not profile and 'linetype' in fields and c.first(fields,c.ID) is not None:
         # Usage columns can accompany a real line ledger. Require explicit
@@ -182,10 +207,12 @@ def _parse(raw, choices, memory, item):
     # Never assume that a blank unit inherits the one above it.
     unit_fields = set(fields) & {'amountunit','costunit','moneyunit','currencyunit','amountunits',
                                  'costunits','moneyunits','currencyunits','unit','units'}
+    require(not set(fields) & {'denomination','monetarydenomination','scale','amountscale','costscale','currencyscale'},
+            'A scale column could change the total. Specify the amount unit in the charge heading.')
     monetary = []
     for unit_field in sorted(unit_fields):
         units = {c.key(d[unit_field]) for _,d in lines}
-        if units & {'credits','credit','tokens','token','requests','request','seats','seat'}:
+        if units & {'credits','credit','tokens','token','requests','request','seats','seat','hours','hour','calls','call','gb'}:
             require('quantity' in fields or 'usagequantity' in fields,
                     'These may be usage units. Separate quantities from monetary amounts.')
         if unit_field in ('unit','units') and all(
@@ -235,7 +262,7 @@ def _parse(raw, choices, memory, item):
             and all(d['type'] in ('service','fixed') for _,d in lines)):
         cols = {i:spec for i,spec in cols.items() if spec[0]=='netamount'}
         item['notes'].append('The net amount is the line cost. List price is a reference only.')
-    layout = None if unit_fields or prepared or paired or partitions else _layout(fields, cols, lines, index, header, role)
+    layout = None if offset or unit_fields or prepared or paired or partitions else _layout(fields, cols, lines, index, header, role)
     match = memory.get(layout) if layout and len(candidates) == len(sheets) else None
     reused = match in LAYOUT and match in fields and 'amount' not in choices
     if reused:
@@ -291,7 +318,7 @@ def _balance(result, group, code, ledger, gap, settled):
     result['detail'] = detail
     result['bridge'] = [{'label':label.capitalize(), 'amount':fmt(value,code)}
                         for label,(row,value) in account.items() if label != 'amount due']
-    result['bridge'].extend([dict(label='New charges',amount=fmt(group['total'],code)),
+    result['bridge'].extend([dict(label='New charges' if settled else 'Charge lines',amount=fmt(group['total'],code)),
                              dict(label='Amount due',amount=fmt(due,code))])
 
 
@@ -324,7 +351,9 @@ def _describe(result, ledger, reported):
         result['detail'] = f'Lines are {fmt(abs(gap),code)} {"above" if gap > 0 else "below"} the printed {which}. Check the invoice.'
         result['residual'] = display(gap)
     elif reported:
-        result['detail'] = 'These are reported costs. Check the invoice for the amount billed.'
+        basis = ('list prices' if ledger['field'].startswith('list') else
+                 'gross costs' if ledger['field'].startswith('gross') else 'reported costs')
+        result['detail'] = f'These are {basis}. Check the invoice for the amount billed.'
     elif settled:
         parts = g['parts']
         extra = []
@@ -420,6 +449,10 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
     bills = sources['invoice']
     costs = sources['reported']
     if not result['ready']:
+        if any(item.get('failure') for item in result['items']):
+            result['operation'] = dict(critical=True, summary='A previously passing critical case now fails.',
+                                       detail='Review the affected checks before assessing the rollout.',
+                                       facts=[i['failure'] for i in result['items'] if i.get('failure')])
         result['detail'] = 'Your other files stay here while you check this one.' if len(files)>1 else ''
         return result, None
     if len(bills) > 1:

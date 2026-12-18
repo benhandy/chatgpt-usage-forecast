@@ -113,7 +113,9 @@ def kind(s, cloud):
     require(not any(x in k for x in ('total','balance','payment','amountdue','amountpaid','carriedforward',
                                       'unpaid','carryover','pastdue','broughtforward','alreadyincluded',
                                       'netofcredit','aftercredits','afterdiscount','netofdiscount','creditsconsumed',
-                                      'prepaidcredit','amountsettled','outstanding','previousinvoice')),
+                                      'prepaidcredit','amountsettled','outstanding','previousinvoice',
+                                      'includedabove','inclusiveoftax','taxincluded','aftercredit',
+                                      'forecast','projected','estimated','proforma','rateper','priceper')),
             'Separate balances, already included adjustments and summaries from current charges.')
     for category, names in (
         ('credit', ('credit', 'refund', 'rebate')), ('discount', ('discount',)),
@@ -206,7 +208,12 @@ def dates(lines, fields, index, end, choices):
     parsed = {s: day(s, order, row) for s, row in cached.items()}
     low, high, complete = None, None, True
     grains = set()
+    unkeyed = []
     for row, data in lines:
+        if data.get('servicemonth') and fields[index] not in ('invoicedate','postingdate','posteddate'):
+            text = data.get(fields[index])
+            require(not text or parsed[text][0].isoformat()[:7] == data['servicemonth'],
+                    f'Row {row} falls outside its service month.')
         if data['type'] in SUMMARY:
             continue
         text = data.get(fields[index])
@@ -228,9 +235,14 @@ def dates(lines, fields, index, end, choices):
                     require(last > date.min, f'Check the end date on row {row}.')
                     last -= timedelta(days=1)
             require(last >= start, f'Check the service window on row {row}.')
+            if not any(data.get(k) for k in ID):
+                unkeyed.append((start,last))
         elif end is not None:
             complete = False
         low, high = min(low or start, start), max(high or last, last)
+    unkeyed.sort()
+    require(all(a[1] < b[0] for a,b in zip(unkeyed,unkeyed[1:])),
+            'Overlapping service periods need line IDs to distinguish charges.')
     convention = {'mdy': 'month first', 'dmy': 'day first'}.get(order, 'source calendar')
     label = 'Invoice' if fields[index] == 'invoicedate' else 'Posting' if fields[index].startswith('post') else 'Recorded'
     note = f'{label} dates {letter(index)} · {convention}'
@@ -423,16 +435,26 @@ def summarize(lines, fields, cols, profile, choice):
     for field in set(fields) & {'entity','legalentity','entityid','version','revision'}:
         require(profile or len({d.get(field) for _,d in lines if d.get(field)}) <= 1,
                 'Separate entities and invoice revisions before totaling charges.')
+    if not profile:
+        for field in set(fields) & {'month','period','servicemonth'}:
+            if any(d['type'] in SUMMARY and d.get(field) for _, d in lines):
+                require(len({d.get(field) for _, d in lines if d.get(field)}) == 1,
+                        'Separate the service months before checking totals.')
+        if any(d['type'] in SETTLEMENT for _,d in lines):
+            for field in set(fields) & set(DIMENSIONS):
+                if any(d['type'] in SETTLEMENT and d.get(field) for _,d in lines):
+                    require(len({d.get(field) for _,d in lines}) == 1,
+                            'A payment or balance has a different scope. Check the account entries.')
     lines, repeats = distinct(lines, fields, identifier)
-    if len(cols)==1:
-        field = next(iter(cols.values()))[0]
-        if field.startswith(('column ', 'field ')) and 'amount' not in choice:
-            ix_only = next(iter(cols))
-            raise Question('amount', 'Does this column contain signed line amounts?',
-                           [dict(value=str(ix_only),label='Use column '+letter(ix_only)+' as the line amount')],
-                           'Check the original file. Quantities and rates cannot establish a charge.')
     low, high, date_note, dated, grain = dates(lines, fields, ix, end, choice)
     i, style, values = candidates(lines, fields, cols, fields[currency] if currency is not None else '', choice)
+    if len(cols)==1 and cols[i][0].startswith(('column ', 'field ')) and 'amount' not in choice:
+        require(len({code for code,_ in values})==1, 'Separate currencies before assigning a column.')
+        total = sum(n for (_,d),(_,n) in zip(lines,values) if d['type'] not in SUMMARY)
+        raise Question('amount', 'Does this column contain signed line amounts?',
+                       [dict(value=str(i),label='Use column '+letter(i)+' as the line amount',
+                             detail=fmt(total,values[0][0])+' in rows')],
+                       'Check the original file. Quantities and rates cannot establish a charge.')
     unit = cols[i][1]
     notes = [date_note or 'No service dates', f'Amount {letter(i)} · ' +
              ('minor units' if unit.startswith(('minor', 'cent')) else 'major units') +
@@ -495,7 +517,7 @@ def summarize(lines, fields, cols, profile, choice):
         if len(rows) > 10:
             notes.append('First ten included lines shown per currency. Category totals cover all included lines.')
         if g['unscoped']:
-            notes.append(f'{fmt(g["unscoped"],code)} net lacks complete provider, account, project or workflow fields.')
+            notes.append(f'{fmt(g["unscoped"],code)} lacks complete provider, account, project or workflow fields.')
         notes.append(' · '.join(k.capitalize() + ' ' + fmt(n,code) for k,n in g['parts'].items()))
         for row, k, n, diff in g['checks']:
             notes.append(f'Row {row} · {k} {fmt(n,code)} excluded · ' +
