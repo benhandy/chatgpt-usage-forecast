@@ -18,11 +18,11 @@ class RegionsTest(unittest.TestCase):
         self.assertIsNone(regions.extract(sheets(HEADINGS + ITEM)))
 
     def test_blank_and_page_boundaries(self):
-        raw = HEADER + HEADINGS + ITEM + b'\nPage 2 of 2\n' + HEADINGS + ITEM + TOTALS
+        raw = HEADER + b'Page 1 of 2\n' + HEADINGS + ITEM + b'\nPage 2 of 2\n' + HEADINGS + ITEM + TOTALS
         doc = regions.extract(sheets(raw))
         self.assertEqual(len(doc.lines), 2)
         self.assertEqual(doc.lines[1]['description'],
-                         ('Inference, shared', 'Sheet 1 · row 10 · column A'))
+                         ('Inference, shared', 'Sheet 1 · row 11 · column A'))
         self.assertEqual(doc.fields[2][1], '001')
 
     def test_vertical(self):

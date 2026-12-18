@@ -87,3 +87,23 @@ Line ID,Service date,Description,Quantity,Unit price,Amount
         result = ordinary.review([data])[0]
         self.assertTrue(result['ready'], result)
         self.assertEqual(result['due'], '138.91')
+
+    def test_no_scope_or_role_promotion(self):
+        import json
+        row = dict(description='Compute', quantity='2', rate='1.25', amount='2.50')
+        bill = dict(invoice_number='005', currency='USD', items=[row,row],
+                    prior_balance='0', payments_received='0', subtotal='5', amount_due='5')
+        for extra in (
+                dict(references=[dict(label='Disputed item (included in subtotal)',value='Compute')]),
+                dict(items=[dict(row,record_type='summary'),row]),
+                dict(items=[dict(row,service_start='2026-01-01',service_end_inclusive='2026-01-31'),row]),
+                dict(items=[dict(row,currency='USD'), row])):
+            self.assertFalse(ordinary.review([json.dumps(bill | extra).encode()])[0]['ready'])
+        self.assertFalse(ordinary.review([b'Page 1 of 2\n' + BILL])[0]['ready'])
+
+    def test_dispute_reference_by_id(self):
+        raw = BILL.partition(b'Disputed')[0].replace(b'Description,',b'Line ID,Description,').replace(
+            b'Inference,',b'01,Inference,').replace(b'Credit,',b'02,Credit,')
+        raw += b'Disputed Line ID,Disputed Amount,Status\n02,-1.20,"Disputed, included in amount due"\n'
+        self.assertTrue(ordinary.review([raw])[0]['contested'])
+        self.assertFalse(ordinary.review([raw.replace(b'02,-1.20',b'2,-1.20')])[0]['ready'])

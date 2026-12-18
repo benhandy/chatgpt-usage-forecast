@@ -7,6 +7,7 @@ from .charges import COST, CURRENCY, ID
 
 @dataclass
 class Document:
+    dispute_ids: list[tuple[str, str, str]] = factory(default_factory=list)
     fields: list[tuple[str, str, str]] = factory(default_factory=list)
     lines: list[dict[str, tuple[str, str]]] = factory(default_factory=list)
     disputes: list[tuple[str, str, str]] = factory(default_factory=list)
@@ -26,6 +27,7 @@ _FIELDS = _aliases(
     invoice='batchinvoice taxinvoice taxinvoiceno quarterlyinvoice invoice invoicenumber invoiceno currentinvoice currentinvoicenumber',
     internal='invoiceid internalinvoiceid',
     account='account billingaccountnumber accountid accountnumber billingaccountid accountno billingaccount',
+    revision='revision',
     reference='poreference previousinvoicenumber jobnumber purchaseordernumber deliveryreference customerpo projectcode ordernumber po purchaseorder originalinvoice',
     issued='issuedate invoicedate issuedon dateissued',
     due_date='paymentduedate duedate payby',
@@ -34,7 +36,7 @@ _FIELDS = _aliases(
     start='serviceperiodstart servicestart',
     end='serviceperiodendinclusive serviceendinclusive',
     prior='openingbalance priorbalance balancebroughtforward previousbalance balanceforward beginningbalance',
-    paid='paymentcreditsubtract lesspaymentsapplied lesspaidtodate lesspaymentreceived lesspayments paymentsreceived paymentreceived paymentsapplied',
+    paid='payments paymentcreditsubtract lesspaymentsapplied lesspaidtodate lesspaymentreceived lesspayments paymentsreceived paymentreceived paymentsapplied',
     subtotal='subtotal invoicesubtotal currentitemssubtotal currentchargessubtotal newcharges currentcharges totalcurrentcharges',
     payable='totalpayable balancedue totaldue amountdue amountpayable netdue totalamountdue',
     period='period billingmonth serviceperiod term',

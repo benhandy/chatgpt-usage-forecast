@@ -8,7 +8,7 @@ from .tables import checkpoint
 _CONTROLS = {'prior', 'paid', 'subtotal', 'payable'}
 _DETAIL = {'description', 'line', 'qty', 'rate', 'basis', 'amount'}
 _SCOPE = {'issuer', 'customer', 'invoice', 'account', 'internal', 'workspace', 'currency',
-          'period', 'asset', 'issued', 'due_date', 'start', 'end', 'reference'}
+          'period', 'asset', 'reference'}
 _LABELS = {('record type', 'label', 'value'), ('header', 'value'),
            ('account movement', 'value'), ('invoice particulars', 'entry'),
            ('field', 'value'), ('label', 'value')}
@@ -115,6 +115,7 @@ def _sheet(doc, sheet, rows):
     offset = 0
     active = None
     pending = False
+    pages = []
     fields, lines = len(doc.fields), len(doc.lines)
     while offset < len(rows):
         if not offset % 128:
@@ -127,6 +128,24 @@ def _sheet(doc, sheet, rows):
         error = f'Check sheet {sheet}, row {number}. Label each field or align it with the item headings.'
         offset += 1
 
+        if labels == ('disputed line id', 'disputed amount', 'status'):
+            found = False
+            while offset < len(rows):
+                rn, row = rows[offset]
+                parts = _data(row)
+                if len(parts) != 3 or parts[2][1].lower() != 'disputed, included in amount due':
+                    break
+                if tuple(i for i,_ in parts) != indices:
+                    raise Invalid(error)
+                doc.dispute_ids.append((parts[0][1], parts[1][1], _location(sheet,rn,parts[1][0])))
+                offset += 1
+                found = True
+            if not found or pending:
+                raise Invalid(error)
+            active = None
+            continue
+        if len(data) == 1 and (page := re.fullmatch(r'(?:page )?([0-9]{1,5}) of ([0-9]{1,5})', first)):
+            pages.append(tuple(map(int, page.groups())))
         tagged = first == 'detail'
         roles = _header(values[int(tagged):])
         if not roles and not active and not tagged and offset < len(rows):
@@ -198,6 +217,8 @@ def _sheet(doc, sheet, rows):
 
     if pending:
         raise Invalid(_JOIN)
+    if pages and any(pair != (i, len(pages)) for i, pair in enumerate(pages, 1)):
+        raise Invalid('Include every numbered page once, in order.')
     roles = {role for role, _, _ in doc.fields[fields:]}
     return (len(doc.lines) > lines, 'invoice' in roles, bool(roles & _CONTROLS))
 
@@ -215,4 +236,6 @@ def extract(sheets):
         if not parts or parts & owned:
             raise Invalid(_JOIN)
         owned.update(parts)
+    if len({frozenset(line) for line in doc.lines}) > 1:
+        raise Invalid('Check the line headings across all sections.')
     return doc

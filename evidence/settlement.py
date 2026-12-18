@@ -23,6 +23,10 @@ def _number(text, style):
     if not native:
         if style == 'comma':
             text = text.translate(str.maketrans('.,', ',.'))
+        # Some exports group only the final three digits. Keep both
+        # readings alive when every amount has the same trailing scale.
+        if re.fullmatch(r'-?[1-9][0-9]{3,},000', text):
+            text = text.replace(',', '')
         if text in ('0,000','-0,000'):
             return 0
         if re.fullmatch(r'-?[1-9][0-9]{0,2}(,[0-9]{3})+(\.[0-9]+)?', text):
@@ -96,6 +100,10 @@ def _read(doc, fields, style):
                 'Confirm the signs of charges and credits.')
         rows.append((qty, rate, amount, int(basis)))
     disputes = {(name, _number(raw, style)) for name, raw, _ in doc.disputes}
+    by_id = {r['line'][0]: i for i,r in enumerate(doc.lines) if 'line' in r}
+    for line, raw, loc in doc.dispute_ids:
+        require(line in by_id, f'{loc}. Check the disputed line reference.')
+        disputes.add((by_id[line], _number(raw, style)))
     return subtotal, prior, paid, due, rows, disputes
 
 
@@ -124,6 +132,9 @@ def _check(doc, fields, values):
         if i < 100:
             notes.append(f'{loc} · {equation} = {show(amount)}')
         key = (row['description'][0], amount)
+        if (i, amount) in disputes:
+            require(key not in disputes, 'Use a single reference for each disputed item.')
+            key = (i, amount)
         if key in disputes:
             require(key not in matches, 'Ask for a unique line reference for each dispute.')
             matches[key] = loc
@@ -139,7 +150,7 @@ def _check(doc, fields, values):
         notes.append(f'Showing the first 100 of {len(rows):,} checked lines.')
     for key, loc in matches.items():
         notes.insert(0, f'{loc} · {show(key[1])} disputed. Already counted once.')
-    notes.extend(f'{loc} · dispute annotation only' for _,_,loc in doc.disputes[:100])
+    notes.extend(f'{loc} · dispute annotation only' for _,_,loc in (doc.disputes + doc.dispute_ids)[:100])
     notes.insert(0, f'{show(subtotal)} + ({show(prior)}) − ({show(paid)}) = {show(due)}')
     notes.extend(f'{fields[k][1]} · {label}' for k,label in zip(CONTROLS,LABELS))
     return notes
@@ -176,7 +187,7 @@ def review(doc, choices, item, workspace):
     detail = f'{_show(subtotal,code)} in new charges. The lines and balance add up.'
     if disputes:
         require(len(disputes) <= 10, 'Review all contested lines with the issuer before using this balance.')
-        amounts = ', '.join(_show(value,code) for _,value in sorted(disputes))
+        amounts = ', '.join(_show(value,code) for _,value in sorted(disputes, key=lambda pair: pair[1]))
         detail += f' The dispute ({amounts}) is already included. Check it with the issuer before paying.'
     result = dict(title=_show(due,code), caption='statement balance · ' + ('Dispute open' if disputes else 'Arithmetic checked'),
                   detail=detail, total=display(subtotal), due=display(due), currency=code,
