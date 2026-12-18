@@ -193,6 +193,9 @@ def snapshot(raw, day, actors):
 
 
 def query(path, request, file=None, uploads=None):
+    if request == {'op':'workflow-example'}:
+        from evidence.follow import pair
+        return pair(strict=True)[0]
     if request.get('op') == 'link':
         from .attribution import link
         check(uploads is not None)

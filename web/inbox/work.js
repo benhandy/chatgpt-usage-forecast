@@ -115,6 +115,7 @@ export function work(c, root) {
     if (index>=0) state.page = Math.floor(index/10);
     const offset = 10*state.page;
     const controls = `<div class="sources">
+      ${c.upload ? '<button id="replaceWork" class="link">Update evidence</button>' : ""}
       ${linked ? `<button id="detachWork" class="link">Remove details &amp; return to bill</button>` : ""}
       ${c.upload ? `<button id="earlierWork" class="link">${earlier?"Replace earlier details":"Compare earlier workflows"}</button>` : ""}
       ${earlier ? '<button id="removeEarlier" class="link">Remove comparison</button>' : ""}</div>`;
@@ -174,6 +175,7 @@ export function work(c, root) {
       chosen.scrollIntoView({block:"start"});
     });
     on("detachWork",c.detach);
+    on("replaceWork",()=>attach(linked?.bill, null, c.update, c.upload));
     on("earlierWork",()=>attach(linked?.bill.earlier,c.upload,async result=>{
       c.earlier=result;
       render("earlierWork");

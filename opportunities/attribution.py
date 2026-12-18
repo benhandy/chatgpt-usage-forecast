@@ -104,7 +104,8 @@ def compare(now, prior):
 def link(uploads, request):
     """Prior evidence is read-only. Only the current source can reach a quote."""
     from .service import snapshot, utc, decode, micros
-    check(request.keys() == {'op','upload','current','bill'})
+    fields = {'op','upload','current','bill'}
+    check(fields <= request.keys() <= fields | {'replaces'})
     today = utc().date().isoformat()
     raw = uploads.read(request['upload'])
     view = snapshot(raw, today, False)
@@ -115,7 +116,22 @@ def link(uploads, request):
         check(not gap, 'The earlier detail must cover every provider subtotal.')
         current = snapshot(uploads.read(request['current']), today, False)
         return compare(current, view)
-    check(bill is not None)
+    previous = None
+    if 'replaces' in request:
+        key = request['replaces']
+        check(key in uploads.active and key != request['upload'])
+        previous = snapshot(uploads.read(key), today, False)
+        check(view['revision'] > previous['revision'] and view['recorded'] >= previous['recorded'],
+              'Supply a newer revision. Use Data for a different analysis.')
+        check(all(view[k] == previous[k] for k in ('workspace','source','start','end','currency')),
+              'Use the same workspace, source, dates and currency.')
+        def accounts(v):
+            result = Counter()
+            for r in v['rows']:
+                result[(r['provider'], r['product'], r['account'])] += r['amount']
+            return dict(result)
+        check(accounts(view) == accounts(previous), 'Account amounts changed. Open a new analysis in Data.')
+    check(bill is not None or previous)
     data = decode(raw)
     response = dict(workspace=view['workspace'], source=view['source'], accounts=len({
         (r['provider'],r['product'],r['account']) for r in view['rows']}),
@@ -126,7 +142,14 @@ def link(uploads, request):
         for provider, amount in gap.items():
             data['evidence']['rows'].append(dict(id=digest(['remainder',provider]), provider=provider,
                 account='unmatched', product='Unmatched charges', amount=display(amount*10**6)))
-    if bill['budget'] is not None:
+    if previous:
+        def records(v):
+            return {r['id']: tuple(r.get(k) for k in ('scope','start','end','amount','team','attribution','unit','units'))
+                    for r in v['rows']}
+        response['identical'] = records(view) == records(previous)
+        if previous['budget'] is not None:
+            data['budget'] = response['budget'] = previous['budget']
+    if bill and bill['budget'] is not None:
         data['budget'] = response['budget'] = micros(bill['budget'])
     if gap or data['budget'] != view['budget']:
         new = uploads.preflight(json.dumps(data, separators=(',',':')))

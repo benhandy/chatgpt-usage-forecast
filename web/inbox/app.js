@@ -174,6 +174,9 @@ async function init(upload = null, present = () => true, deadline, options = {})
   next.explore = previous?.explore || {};
   Object.assign(next, {linked, earlier, ledger, deadline});
   next.detach = () => desk.detach(linked);
+  next.update = (token, valid, limit, identical) => init(token, () => valid() && ctx === next,
+    Math.min(limit, deadline), {linked, earlier:identical ? next.earlier : null,
+      previous:identical ? next : null, ledger:identical ? next.ledger : undefined});
   next.reopen = async (valid = () => true) => init(upload, valid, deadline, {
     linked, previous:next, settings:options.originalSettings, earlier:next.earlier, ledger:next.ledger,
   });

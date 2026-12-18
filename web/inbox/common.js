@@ -109,7 +109,7 @@ export async function api(payload) {
   if (
     fileToken &&
     payload.op !== "list" &&
-    !["risk", "study", "preflight", "forget", "link"].includes(payload.op)
+    !["risk", "study", "preflight", "forget", "link", "workflow-example"].includes(payload.op)
   )
     payload = { upload: fileToken, ...payload };
   if (choice && !["list","link","preflight","trial","forget","risk","study"].includes(payload.op))

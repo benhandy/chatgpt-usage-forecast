@@ -18,16 +18,21 @@ function template(bill) {
 
 // One dialog owns one provisional token. Discard superseded results even if
 // the user closes the picker while the server is validating a large file.
-export function attach(bill, current, apply) {
+export function attach(bill, current, apply, replaces) {
   const prior = !!current;
-  modal(prior ? "Compare earlier workflows" : "Add workflow details", `
+  modal(prior ? "Compare earlier workflows" : replaces ? "Update workflow details" : "Add workflow details", `
     <p>${prior ? "Choose an earlier export from this source covering the same number of days." :
+      replaces ? "Choose a newer revision with contract or paired tests. Keep the workspace, source, period and account totals unchanged." :
       "Explain charges already on this bill. The total stays the same."}</p>
     <p>Use a workflow CSV or spend-1 JSON up to 16 MB. Use aliases only. Exclude personal details, messages and keys.</p>
     ${!bill ? "" : `<details><summary>How to prepare a workflow CSV</summary>
       <p>Replace every placeholder. Use one row per provider, product, account, workflow and deployed model. Match provider names exactly. Leave unknown workflows or models blank.</p>
       <p>Use a stable workspace and source, a positive revision number and the same dates throughout. The last date is excluded. Enter charges in ${esc(bill.currency)}, up to six decimal places.</p>
       <button class="link" id="template">Download CSV template</button></details>`}
+    ${prior ? "" : `<details><summary>How to add contract and quality evidence</summary>
+      <p>Use a complete scenario with evidence, terms and budget. Link each contract to its row ID. Include the full service statement. Amounts use major units, prices and budgets use integer millionths.</p>
+      <p>Supply paired outcomes without prompts. Only attest to independent, representative sampling on fresh cases if the candidate and test plan were fixed beforehand.</p>
+      <button id="exampleTerms" class="link">Download fictional scenario JSON</button></details>`}
     <p><input id="workflowFile" hidden type="file" accept=".json,.csv">
     <button id="pickDetails">Choose ${prior ? "earlier " : ""}details</button></p>
     <div id="matched" role="status"></div>`);
@@ -37,6 +42,14 @@ export function attach(bill, current, apply) {
   const dispose = () => { forget(token); token = null; };
   dialog.addEventListener("close", dispose, {once:true});
   if ($("template")) $("template").onclick = () => template(bill);
+  if ($("exampleTerms")) $("exampleTerms").onclick = async () => {
+    try {
+      const sample = await api({op:"workflow-example"});
+      if (dialog.open && file.isConnected) save("fictional-workflows.json",JSON.stringify(sample,null,2));
+    } catch {
+      if (file.isConnected) $("problem").textContent="Could not load the example. Check the local server.";
+    }
+  };
   pick.onclick = () => file.click();
   pick.focus();
   file.onchange = async () => {
@@ -55,7 +68,7 @@ export function attach(bill, current, apply) {
       const pre = await check(chosen);
       token = pre.upload;
       if (!valid() || pre.hint) return fail(pre.hint);
-      const result = await api({op:"link", upload:token, current, bill:sheet(bill)});
+      const result = await api({op:"link", upload:token, current, bill:sheet(bill), replaces});
       if (prior) token = null; // Server has already discarded the read-only source.
       if (result.upload) { dispose(); token = result.upload; }
       if (!valid() || result.hint) return fail(result.hint);
@@ -66,7 +79,8 @@ export function attach(bill, current, apply) {
           `${n(Object.keys(result.matches).length)} matched · ${n(result.unmatched)} unmatched. Read-only comparison.` :
           `${esc(result.workspace)} / ${esc(result.source)} · ${n(result.accounts)} account groups.
           ${result.remainder ? m(result.remainder)+" stays unmatched. Reporting only." : "Provider totals match."}
-          ${result.budget == null ? "" : "Using "+m(result.budget)+(bill.budget == null ? " budget from details." : " budget from the bill.")}`}</p>
+          ${replaces ? (result.identical ? "Matched records retain their comparison." : "Record changes reset earlier workflow matches.")+" Plan settings reset." : ""}
+          ${result.budget == null ? "" : "Using "+m(result.budget)+(replaces ? " for this period." : bill?.budget == null ? " budget from details." : " budget from the bill.")}`}</p>
         <label><input type="checkbox" id="confirmScope" required>
           I confirm the same accounts, provider aliases, billing basis and filters. Totals alone can’t prove this.</label>
         <p><button class="primary" id="applyDetails">${prior ? "Compare workflows" : "Attach details"}</button></p></form>`;
@@ -82,8 +96,10 @@ export function attach(bill, current, apply) {
         const opening = token;
         token = null;
         try {
-          await apply(prior ? result : opening, valid, pre.deadline);
+          await apply(prior ? result : opening, valid, pre.deadline, result.identical);
           if (valid()) close();
+          if (prior) $("earlierWork")?.focus();
+          if (replaces) $("replaceWork")?.focus();
         } catch {
           forget(opening);
           fail("Could not open this preview. Choose the file again.");
