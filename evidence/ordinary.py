@@ -885,6 +885,7 @@ def review(files, choices=None, memory=None, *, original=None, saved=None, cross
             item.setdefault('error', str(e))
             from .settlement import Mismatch
             if isinstance(e, Mismatch):
+                item.update(role='Invoice', notes=[str(e), 'No balance confirmed. Correct the source and replace this file.'])
                 result.update(conflict=e.kind, title='Check the ' + {
                     'product':'line price','payable':'balance','invoice':'invoice number',
                     'account':'account number'}.get(e.kind, 'statement') + '.')

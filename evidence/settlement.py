@@ -118,7 +118,7 @@ def _check(doc, fields, values):
         equation = f'{display(qty)} × {show(rate)}' + (f' per {basis}' if basis != 1 else '')
         if amount != product:
             direction = 'higher' if amount > product else 'lower'
-            raise Mismatch('product', f'{loc}. {equation} gives {show(product)}. '
+            raise Mismatch('product', f'{loc} · {equation} gives {show(product)}. '
                            f'The printed {show(amount)} is {show(abs(amount-product))} {direction}. '
                            'Ask the issuer to verify the line price.')
         if i < 100:
