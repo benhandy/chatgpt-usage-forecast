@@ -32,7 +32,10 @@ class BillingBoundaries(TestCase):
         self.assertFalse(review([data.replace(b'24,20',b'24-,20-')],memory={
             layout['key']:layout['value']})[0]['ready'])
         scoped = b'Account,Amount,Cost,Currency\nExample,24,20,USD'
-        self.assertNotIn('layout',review([scoped],{'0':{'amount':'2'}})[0]['items'][0])
+        for key in [b'Account', b'Vendor', b'Billing account', b'Subscription', b'Company', b'Organization', b'Team']:
+            r,_ = review([scoped.replace(b'Account',key)],{'0':{'amount':'2'}})
+            self.assertEqual(r['total'],'20')
+            self.assertNotIn('layout',r['items'][0])
 
     def test_unusable_charge_column_keeps_critical_alarm(self):
         q = b'Case ID,Critical,Baseline Pass,Candidate Pass\nZ,true,true,false'

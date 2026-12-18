@@ -124,11 +124,13 @@ def _records(data, fields, role, profile):
 def _layout(fields, cols, lines, selected, header, role):
     if len(cols) < 2 or any(fields[i] not in LAYOUT for i in cols):
         return
-    if set(fields) & {'discount','tax','fee','rate','credit','grossprice'}:
+    # Opt in only on known shapes. A novel field could identify a new
+    # supplier or account. Never fingerprint the values in those columns.
+    allowed = set(c.DATE+c.END+c.ID+c.KIND+c.CURRENCY) | LAYOUT | {
+        'project','projectid','note','notes','comment','comments','private'}
+    if not set(fields) <= allowed:
         return
-    if set(fields) & {'provider','entity','entityid','account','accountid','billingaccountid',
-                      'organizationid','workspace','workspaceid','subscriptionid','legalentity'}:
-        # This shape can collide across accounts. No stored customer identifiers.
+    if set(fields) & {'project','projectid'} and {fields[i] for i in cols} != {'billedcost','listcost'}:
         return
     unit = c.first(fields,c.CURRENCY)
     if unit is None:
@@ -137,11 +139,14 @@ def _layout(fields, cols, lines, selected, header, role):
     if len(codes) != 1 or not codes <= c.SUPPORTED:
         return
     # Only closed-vocabulary roles go into a key. Never hash customer labels.
-    shape = sorted(set(fields) & (set(c.DATE+c.END+c.ID+c.KIND+c.CURRENCY) |
-                   LAYOUT | {'account','project','provider','model','workspace','vendor','projectid',
-                             'accountid','billingaccountid','workspaceid','modelid','workflow','workflowid',
-                             'region','team','costcenter','department','organizationid','subscriptionid'}))
-    signs = sorted({(d['type'],fields[i],d[fields[i]][:1] if d[fields[i]].startswith(('-', '(')) else ('suffix' if d[fields[i]].endswith('-') else 'positive')) for _,d in lines for i in cols})
+    shape = sorted(fields)
+
+    def sign(text):
+        if text.startswith(('-', '(')):
+            return text[0]
+        return 'suffix' if text.endswith('-') else 'positive'
+
+    signs = sorted({(d['type'],fields[i],sign(d[fields[i]])) for _,d in lines for i in cols})
     token = repr([VERSION,selected,header,role,shape,sorted(codes),len(fields),signs])
     return sha256(token.encode()).hexdigest()
 
