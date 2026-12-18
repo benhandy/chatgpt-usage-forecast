@@ -297,7 +297,7 @@ function state(c, el, s, refresh) {
     `<a href="#opportunities?row=${c.ref(index.get(id))}">${label(index.get(id))}</a>`;
   el.innerHTML = `${
     receipt
-      ? `<p><strong>Simulation ${s.status === "active" ? "approved" : esc(s.status)}</strong> · v${receipt.version} · ${esc(receipt.spec.strategy === "fewest" && receipt.spec.plan.headroom < 0 ? "Closest achievable" : names[receipt.spec.strategy])}</p>
+      ? `<p><strong>Simulation ${s.status === "active" ? "approved" : esc(s.status)}</strong> · v${receipt.version} · ${c.v.selection ? "Single change · " + c.v.selection.percent + "%" : esc(receipt.spec.strategy === "fewest" && receipt.spec.plan.headroom < 0 ? "Closest achievable" : names[receipt.spec.strategy])}</p>
  <small>${n(receipt.rules.length)} simulated rules · expires ${date(receipt.ruleUntil)}. Saved on this machine. No live traffic changed. No savings have been verified.</small>`
       : ""
   }

@@ -16,11 +16,12 @@ function balance(c, gap) {
   return (x === 0n ? "exactly on " : c.m(x < 0n ? -x : x) + (x > 0n ? " over " : " under ")) + target(c);
 }
 
-function change(p) {
+function change(p, r) {
+  const active = r.assumptions.activationDays ? " during active days" : "";
   if (!p.percent) return "Keep";
-  if (p.action === "clean") return `Remove ${p.percent}% of verified duplicates`;
-  if (p.action === "route") return `Switch ${p.percent}% of eligible calls`;
-  return `Remove ${p.percent}% of verified duplicates and switch ${p.percent}% of other eligible calls`;
+  if (p.action === "clean") return `Remove ${p.percent}% of verified duplicates${active}`;
+  if (p.action === "route") return `Switch ${p.percent}% of eligible calls${active}`;
+  return `Remove ${p.percent}% of verified duplicates and switch ${p.percent}% of other eligible calls${active}`;
 }
 
 function cohort(r, kind) {
@@ -28,6 +29,8 @@ function cohort(r, kind) {
   if (kind !== "route") parts.push(count(r.duplicates, "verified duplicate"));
   if (kind !== "clean")
     parts.push(count(r.eligible - (kind === "both" ? r.overlap : 0), kind === "both" ? "other eligible call" : "eligible call"));
+  const t = r.assumptions;
+  if (t.activationDays) parts.push(Math.max(0, t.days - t.activationDays) + " of " + t.days + " days active");
   return parts.join(" · ") + ` · ${n(r.protected)} protected`;
 }
 
@@ -96,20 +99,20 @@ function recommendation(c, r, a) {
   if (a.status === "partial") {
     const limit = r.assumptions.rollout;
     const scope = limit < 100 && limit === p.percent ? ` within the ${limit}% limit` : " on this record alone";
-    return `${change(p)}. That’s the closest you can get${scope}${a.slow ? " across both tests" : ""}.`;
+    return `${change(p, r)}. That’s the closest you can get${scope}${a.slow ? " across both tests" : ""}.`;
   }
   if (a.status === "save") {
     const best = a.slow ? Math.min(p.net, p.slowNet) : p.net;
     return a.slow ? `The first bill falls by at least ${c.m(best)} in both tests after setup. No eligible option here does better across both.` :
       `That’s ${c.m(best)} less on the first bill after setup, the largest reduction for this record.`;
   }
-  if (a.slow) return `Even at three quarters of the plan, ${p.slowPercent}% of eligible work moves and the first bill is ${balance(c, p.slowGap)} after setup. ${smaller(c, a)}`;
+  if (a.slow) return `At a slower rollout of ${p.slowPercent}%${r.assumptions.activationDays ? " during active days" : ""}, the first bill is ${balance(c, p.slowGap)} after setup. ${smaller(c, a)}`;
   return `That puts the first bill ${balance(c, p.gap)} after setup. ${smaller(c, a)}`;
 }
 
-function stress(c, p) {
+function stress(c, r, p) {
   const result = p.slowGap == null ? effect(p.slowNet, c.m) : balance(c, p.slowGap);
-  return `At ¾ of the rollout (rounded down to ${p.slowPercent}%), the bill would be ${c.m(p.slowBill)} · ${result}.`;
+  return `At ¾ of the rollout (rounded down to ${p.slowPercent}%${r.assumptions.activationDays ? " during active days" : ""}), the bill would be ${c.m(p.slowBill)} · ${result}.`;
 }
 
 function restriction(c, r, p) {
@@ -202,14 +205,14 @@ function billText(c, p) {
 function ownerNote(c, r, a, p, manual, constraint) {
   const { m, v } = c;
   const rec = a.choice;
-  const summary = `Recommendation — ${a.status === "partial" ? shortfall(c, a) : change(rec)}. ${recommendation(c, r, a)}`;
+  const summary = `Recommendation — ${a.status === "partial" ? shortfall(c, a) : change(rec, r)}. ${recommendation(c, r, a)}`;
   const goal = goals[a.goal] + (a.slow ? " at both speeds" : "");
   return `Simulation only · ${period(v.start, v.end)}. ${goal}. ${summary}
-    ${manual ? "Manual preview — " + change(p) + ". " + (constraint ? "Hypothetical only. " + constraint : "") + " " + comparison(c, a, p) : ""}
+    ${manual ? "Manual preview — " + change(p, r) + ". " + (constraint ? "Hypothetical only. " + constraint : "") + " " + comparison(c, a, p) : ""}
     ${cohort(r, p.action)}. ${!p.percent ? "No calls changed." : manual && !rec.percent ? "" : volumes(p) + "."}
     This record alone — ${m(p.before)} recorded. ${m(p.after)} service plus ${m(p.fee)} setup = ${m(allIn(p))} in the first period (${effect(p.net, m)}).
     Whole bill ${billText(c, p)} vs. ${m(v.amount)} recorded. ${a.target == null ? "" : "Target " + m(a.target) + "."}
-    ${p.percent ? stress(c, p) + safeguards(r, p, m) : ""} No live change or verified savings.`.replace(/\s+/g, " ");
+    ${p.percent ? stress(c, r, p) + safeguards(r, p, m) : ""} No live change or verified savings.`.replace(/\s+/g, " ");
 }
 
 function proof(c, r, a, data, p, manual) {
@@ -237,12 +240,12 @@ function proof(c, r, a, data, p, manual) {
     ${paired(r)}` : concern;
   return `<div class="trialGrid"><div>
     <h4>Why this amount?</h4>
-    <p>${goals[a.goal]}${a.slow ? " at both speeds" : ""}. ${a.status === "partial" ? shortfall(c, a) : change(a.choice)}. ${esc(recommendation(c, r, a))}
+    <p>${goals[a.goal]}${a.slow ? " at both speeds" : ""}. ${a.status === "partial" ? shortfall(c, a) : change(a.choice, r)}. ${esc(recommendation(c, r, a))}
       ${a.status === "fit" ? "" : smaller(c, a)}</p>
     <p>Hold every other charge fixed. Count each original call once, including those sent back to the original model.
       ${a.status === "fit" ? "Changing more calls isn’t needed to reach the target." : ""}</p>
     <small>${limitText(c, r)}</small>
-    <h4>${manual ? "Preview" : "First bill"} · ${change(p)}</h4>
+    <h4>${manual ? "Preview" : "First bill"} · ${change(p, r)}</h4>
     <p>${cohort(r, p.action)}. ${volumes(p)}.</p>
     ${rows({
       "Record today": m(p.before),
@@ -256,7 +259,7 @@ function proof(c, r, a, data, p, manual) {
     })}
     <p>Hypothetical 0–100% · ${point}${cap} At 10%, ${effect(steps[10].net, m)}. At 100%, ${effect(steps[100].net, m)}.${allowance} Estimates alone cannot qualify a change.</p>
     <h4>First period vs. recorded cost</h4>${rows(Object.fromEntries(cases))}
-    <p>${p.percent ? stress(c, p) : "No calls changed."} Each test changes one assumption. Round adoption down to a whole percentage. These tests carry no probability.</p>
+    <p>${p.percent ? stress(c, r, p) : "No calls changed."} Each test changes one assumption. Round adoption down to a whole percentage. These tests carry no probability.</p>
   </div><div>
     <h4 data-check tabindex="-1">What to verify</h4>
     ${clean ? "<p>Check duplicate IDs, preserve genuine retries and confirm each distinct outcome.</p>" : ""}
@@ -273,11 +276,11 @@ function proof(c, r, a, data, p, manual) {
 function answer(c, r, a, p, manual, constraint) {
   const { m } = c;
   const badge = manual ? (constraint ? "Hypothetical preview" : "Manual preview") : "Recommendation";
-  const title = manual ? change(p) : a.status === "partial" ? shortfall(c, a) :
-    a.status === "keep" ? "Keep the current model for now" : change(a.choice);
+  const title = manual ? change(p, r) : a.status === "partial" ? shortfall(c, a) :
+    a.status === "keep" ? "Keep the current model for now" : change(a.choice, r);
   const reason = manual ? comparison(c, a, p) : recommendation(c, r, a);
   const printed = [goals[a.goal], a.slow ? "Both speeds required" : "As planned",
-    cohort(r, p.action), manual ? "Recommended · " + change(a.choice) : ""].filter(Boolean).join(" · ");
+    cohort(r, p.action), manual ? "Recommended · " + change(a.choice, r) : ""].filter(Boolean).join(" · ");
   const total = manual
     ? `${a.choice.percent ? effect(p.net, m) + " this period · " : ""}${m(allIn(p))} for this record`
     : `${count(affected(p), "call")} changed · ${a.status === "save" ? m(allIn(p)) + " for this record" : m(p.net) + " less"}`;
@@ -404,7 +407,7 @@ function interactive(c, r, a, root, kinds) {
     range.setAttribute("aria-valuetext", i + "% · " + (manual ? "Preview" : "Recommended"));
     reset.hidden = !manual;
     reset.textContent = "Back to " + (!rec.percent ? "Keep" : kind === rec.action ? rec.percent + "%" : "recommendation");
-    reset.setAttribute("aria-label", reset.textContent + " · Return to recommendation · " + change(rec));
+    reset.setAttribute("aria-label", reset.textContent + " · Return to recommendation · " + change(rec, r));
     shortcuts.forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.route === i)));
     const live = el(".scenario");
     clearTimeout(announcement);
@@ -412,7 +415,7 @@ function interactive(c, r, a, root, kinds) {
     live.innerHTML = answer(c, r, a, p, manual, constraint);
     announcement = setTimeout(() => live.removeAttribute("aria-busy"), 180);
     el(".trialStress").hidden = !a.slow && !p.percent && !rec.percent && a.reason !== "met";
-    el("#trialDownside").textContent = p.percent ? stress(c, p) :
+    el("#trialDownside").textContent = p.percent ? stress(c, r, p) :
       a.slow ? "Both bills must meet the goal." : "Also test ¾ of the planned rollout.";
     el("[data-verify]").hidden = !constraint && (i > 0 || !["evidence","quality","cost","cap","ceiling"].includes(a.reason));
     el("[data-plan]").hidden = a.status === "fit" || !(p.gap > 0 || (a.slow && p.slowGap > 0));

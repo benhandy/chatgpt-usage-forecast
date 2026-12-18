@@ -127,6 +127,15 @@ const fixture = JSON.parse(execFileSync("python3", ["-m", "evidence.follow", "ba
     assert.ok(!await p.isVisible("[data-select]"));
     await p.click(".trial .note summary");
     assert.doesNotMatch(await p.innerText(".trial .note p"), /Atlas|Swift|triage|ops-|synthetic.json/i);
+    const delayed = structuredClone(fixture);
+    delayed.terms.triage.activationDays = 1;
+    delayed.budget = 7760000000;
+    await upload(delayed);
+    await open("Support triage");
+    await p.click("#slowAdoption");
+    await step(95);
+    await p.click(".trial .note summary");
+    assert.match(await p.innerText(".trial .note p"), /71% during active days[\s\S]*2 of 3 days active/);
     const disputed = structuredClone(fixture);
     disputed.evidence.statement = "8150";
     disputed.budget = 7990000000;
