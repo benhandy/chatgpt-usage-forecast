@@ -24,9 +24,11 @@ _JOIN = 'Export one invoice with its own header, item table and settlement.'
 def interest(sheets):
     """Keep single flat exports on their existing path, even for very large tables."""
     roles = set()
+    dated = False
     for _, rows in sheets:
         for _, cells in rows[:24]:
             keys = [field(v) for v in cells]
+            dated |= any(v.strip().lower() == 'service date' for v in cells)
             if 'dispute' in keys:
                 return True
             if len(cells) > 1 and (keys[0] or all(keys[1:])):
@@ -39,7 +41,9 @@ def interest(sheets):
         for _, cells in rows[-8:]:
             if cells:
                 roles.add(field(cells[0]))
-    return bool({'prior', 'paid', 'payable'} <= roles and
+    # Dated ledgers carry signed payments, fixed fees and service coverage.
+    # Keep their existing authority and period checks in ordinary._section.
+    return bool(not dated and {'prior', 'paid', 'payable'} <= roles and
                 ('rate' in roles or 'payable' in roles and 'qty' in roles or {'issuer', 'customer'} <= roles))
 
 

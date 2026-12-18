@@ -70,3 +70,20 @@ Amount due,9.000
         self.assertTrue(ordinary.review([raw])[0]['ready'])
         broken = raw.replace(b'2.75', b'2.76').replace(b'1,1,-1.20', b'1,1,-1.22')
         self.assertFalse(ordinary.review([broken])[0]['ready'])
+
+    def test_dated_ledger_remains_signed(self):
+        data = b"""Issuer,Example
+Invoice number,AI.0001
+Service period,2024-03-01 to 2024-03-31
+Currency,AUD
+Line ID,Service date,Description,Quantity,Unit price,Amount
+0001,2024-03-07,Input tokens,6,3.00,18.00
+0002,2024-03-31,Platform fee,,,6.62
+,,Current charges,,,24.62
+,,Previous balance,,,150.56
+,,Payment received,,,-36.27
+,,Amount due,,,138.91
+"""
+        result = ordinary.review([data])[0]
+        self.assertTrue(result['ready'], result)
+        self.assertEqual(result['due'], '138.91')
