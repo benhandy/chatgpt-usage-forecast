@@ -25,7 +25,7 @@ _NAMES = {
     'linetype': ('entry type', 'entrytype', 'transactiontype', 'item type', 'itemtype', 'typ', 'transaction type', 'record type', 'row type', 'line category', 'line item type',
                  'type de ligne', 'tipo de línea', 'tipo', 'zeilentyp', 'buchungsart'),
     'description': ('descripción', 'libellé', 'beschreibung'),
-    'status': ('état', 'estado', 'statut'),
+    'status': ('invoice status', 'invoicestatus', 'statement status', 'billing status', 'état', 'estado', 'statut'),
     'currency': ('curr', 'iso currency', 'iso currency code', 'currency iso code',
                  'devise', 'moneda', 'divisa', 'währung'),
     'amount': ('amt', 'importe', 'monto', 'montant', 'betrag'),

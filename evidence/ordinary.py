@@ -36,6 +36,13 @@ def _detect(sheet):
     return None
 
 
+_FINANCIAL_VALUE = re.compile(
+    r'(?:(?:grand|current[ _-]*charges|new[ _-]*charges|invoice|statement|net|sub|project)[ _-]*)?total'
+    r'|(?:(?:new|current)[ _-]*charges|amount[ _-]*(?:due|paid|payable)|(?:previous|opening|prior)[ _-]*balance)'
+    r'|payments?(?:[ _-]*applied)?|(?:usd?[ _-]*)?cents?|minor[ _-]*units?|micros?'
+    r'|list[ _-]*price|provisional|draft|void(?:ed)?|cancelled|superseded|pro[ _-]*forma', re.I)
+
+
 def _records(data, fields, role, profile):
     nonempty = [f for f in fields if f]
     require(len(nonempty) == len(set(nonempty)), 'Use distinct column headers. Two names have the same meaning.')
@@ -47,6 +54,7 @@ def _records(data, fields, role, profile):
              set(c.COST) | {'unit','units','amountunit','costunit','moneyunit','currencyunit',
                             'amountunits','costunits','moneyunits','currencyunits','note','notes',
                             'internalnote','comment','comments','nota','notas','memo'})
+    status = [f for f in fields if f.endswith('status')]
     inspect = [(i,f) for i,f in enumerate(fields) if f not in known and f]
     lines = []
     for row, cells in data:
@@ -67,11 +75,13 @@ def _records(data, fields, role, profile):
                     text = record[field]
                     if not text or len(text)>70:
                         continue
-                    require(not re.fullmatch(
-                        r'(?i)(?:(?:grand|current charges|new charges|invoice|statement|net|sub|project) *)?total'
-                        r'|amount due|previous balance|payment applied|(?:usd? )?cents?|minor units?|micros?', text)
-                        or field in ('label','name','linelabel','linedescription','labeltext'),
-                        f'Check column {c.letter(col)} on row {row}. Label the units and summaries explicitly.')
+                    # Ignore free-form notes, but never let an unrecognized
+                    # ledger field silently change scale, basis or authority.
+                    if field in ('label','name','linelabel','linedescription'):
+                        continue
+                    if text[0].isalpha() and (len(text) >= 4 or text.lower() == 'tax'):
+                        require(not _FINANCIAL_VALUE.fullmatch(text),
+                                f'Check column {c.letter(col)} on row {row}. Label the units and summaries explicitly.')
                 labels = ('label','name','description','item','linelabel','linedescription','category')
                 leading = set(c.ID + c.DATE + c.KIND + ('provider','vendor'))
                 if not raw and not any(record.get(name) for name in c.ID + c.DATE):
@@ -92,8 +102,10 @@ def _records(data, fields, role, profile):
             category = c.kind(raw, profile)
             if not profile:
                 blocked = {'void','voided','pending','cancelled','canceled','proforma','superseded',
-                           'deleted','reversed','previouscharges','estimate','estimated','draft','planned','forecast','projected'}
-                require(c.key(raw) not in blocked and c.key(record.get('status','')) not in blocked,
+                           'provisional','deleted','reversed','previouscharges','estimate','estimated','draft','planned','forecast','projected'}
+                require(c.key(raw) not in blocked and all(not record[f] or c.key(record[f]) in {
+                            'posted','final','finalized','issued','billed','invoiced','approved','paid',
+                            'partiallypaid','unpaid','settled','complete','completed','confirmed'} for f in status),
                         f'Row {row} may be provisional or canceled. Export final charges only.')
                 if record.get('description') and fields[k] != 'description':
                     extra = c.kind(record['description'], None)
@@ -227,13 +239,14 @@ def _parse(raw, choices, memory, item):
             role = 'invoice'
             item['role'] = LABEL[role]
     if not profile:
-        require(not set(fields) & {'direction','debitcredit','drcr','costbasis','basis','pricebasis','pricingbasis'},
+        require(not set(fields) & {'direction','debitcredit','drcr','costbasis','basis','pricebasis','pricingbasis','billingbasis','accountingbasis','chargebasis'},
                 'Separate pricing bases and export a single signed charge column.')
     # An explicit monetary unit applies to the entire selected column.
     # Never assume that a blank unit inherits the one above it.
     unit_fields = set(fields) & {'amountunit','costunit','moneyunit','currencyunit','amountunits',
                                  'costunits','moneyunits','currencyunits','unit','units'}
-    require(not set(fields) & {'denomination','monetarydenomination','scale','amountscale','costscale','currencyscale'},
+    require(not any(f.endswith(('denom','denomination','multiplier','scale','unitfactor','priceunit',
+                                'priceunits','scalefactor','monetaryunit')) for f in fields),
             'A scale column could change the total. Specify the amount unit in the charge heading.')
     monetary = []
     for unit_field in sorted(unit_fields):

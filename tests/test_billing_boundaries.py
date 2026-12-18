@@ -62,3 +62,15 @@ class BillingBoundaries(TestCase):
         self.assertEqual(r['total'],'20')
         self.assertTrue(r['reconciled'])
         self.assertFalse(review([data.replace('20','21',1).encode()])[0]['ready'])
+
+    def test_metadata_can_override_apparent_arithmetic(self):
+        for name, text in [('Price unit','USD_cents'), ('Billing basis','List price'),
+                           ('Invoice status','Draft'), ('Status','Provisional'), ('Line status','Awaiting approval'),
+                           ('Unit multiplier','0.01')]:
+            data = f'Type,Amount,{name},Currency\nService,1200,{text},USD\nTotal,1200,{text},USD'
+            self.assertFalse(review([data.encode()])[0]['ready'],name)
+        for data in ['Entry,Amount,Currency\nService,10,USD\nNew charges,10,USD',
+                     'Type,Amount USD cents,Currency\nService,$1100,USD\nTotal,$1100,USD',
+                     'Month,Service date,Type,Amount,Currency\n,2026-04-15,Service,43,USD\n2026-02,,Total,43,USD',
+                     'Service date,Type,Amount,Currency\n2026-04-15,Service,43,USD\n2026-02-01,Total,43,USD']:
+            self.assertFalse(review([data.encode()])[0]['ready'])

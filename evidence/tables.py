@@ -489,8 +489,9 @@ def _workbook(archive):
         if node.tag == 'sheet':
             _check(parent == 'sheets')
             name = node.get('name','').casefold()
-            _check(not re.search(r'(?<![a-z])(?:cents?|micros?|minor[ _-]*units?|thousands?|millions?|'
-                                 r'budget|forecast|projected|estimates?|list[ _-]*price)(?![a-z])|[¢%]', name),
+            _check(not re.search(r'(?<![a-z])(?:(?:usd?[ _-]*)?cents?|micros?|minor[ _-]*units?|thousands?|millions?|'
+                                 r'budget|forecast|projected|estimates?|list[ _-]*prices?|planned|draft|'
+                                 r'provisional|unapproved|void(?:ed)?|cancell?ed|pro[ _-]*forma)(?![a-z])|[¢%]', name),
                    'A sheet title may change the scale or basis. Put explicit units and terms in the table.')
             key = node.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id')
             target = links[key]

@@ -143,7 +143,8 @@ def number(text, style, unit, code, row):
     for sym, allowed in (('$', ('USD','CAD','AUD','NZD','HKD','SGD')), ('€', ('EUR',)),
                          ('£', ('GBP',)), ('¥', ('JPY', 'CNY')), (code, (code,))):
         if text.startswith(sym) or text.endswith(sym):
-            require(code in allowed, f'Check the currency on row {row}.')
+            require(code in allowed and not unit.startswith(('minor','cent')),
+                    f'Check the currency and amount unit on row {row}.')
             text = text.removeprefix(sym).removesuffix(sym).strip()
             break
     if style == 'comma' and not typed:
@@ -209,11 +210,18 @@ def dates(lines, fields, index, end, choices):
     low, high, complete = None, None, True
     grains = set()
     unkeyed = []
+    # A summary may be dated on the last day rather than a service
+    # day, but an explicit service-month conflict invalidates the check.
+    service = fields[index] not in ('invoicedate','postingdate','posteddate')
+    months = set(fields) & {'month','period','servicemonth'}
+    control_months = set()
+    if service and (months or fields[index] in ('servicedate','usagedate','date')):
+        for row, data in lines:
+            if data['type'] in SUMMARY:
+                control_months.update(data[m].replace('/','-')[:7] for m in months if data.get(m))
+                if data.get(fields[index]):
+                    control_months.add(parsed[data[fields[index]]][0].isoformat()[:7])
     for row, data in lines:
-        if data.get('servicemonth') and fields[index] not in ('invoicedate','postingdate','posteddate'):
-            text = data.get(fields[index])
-            require(not text or parsed[text][0].isoformat()[:7] == data['servicemonth'],
-                    f'Row {row} falls outside its service month.')
         if data['type'] in SUMMARY:
             continue
         text = data.get(fields[index])
@@ -222,6 +230,11 @@ def dates(lines, fields, index, end, choices):
             complete = False
             continue
         start, last = parsed[text]
+        if service and (months or control_months):
+            month = start.isoformat()[:7]
+            require((not control_months or control_months == {month})
+                    and all(not data.get(m) or data[m].replace('/','-')[:7] == month for m in months),
+                    f'Row {row} falls outside the stated service month.')
         grains.add('month' if len(text)==7 else 'day')
         if len(text)>10 or (stop and len(stop)>10):
             # Display source calendar days, but never compare windows across
