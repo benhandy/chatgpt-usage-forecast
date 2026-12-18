@@ -77,3 +77,11 @@ class BillingBoundaries(TestCase):
                      'Month,Service date,Type,Amount,Currency\n,2026-04-15,Service,43,USD\n2026-02,,Total,43,USD',
                      'Service date,Type,Amount,Currency\n2026-04-15,Service,43,USD\n2026-02-01,Total,43,USD']:
             self.assertFalse(review([data.encode()])[0]['ready'])
+
+    def test_reference_lines_cannot_be_made_billable_by_a_matching_footer(self):
+        for heading in ('Type','Description'):
+            for label in ('List price','Usage credits','Draft charge','Budget','Unit price',
+                          'Prior charges','Rate','Already netted credit'):
+                text = f'{heading},Amount,Currency\nService,30,USD\n{label},20,USD\nTotal,50,USD'
+                self.assertFalse(review([text.encode()])[0]['ready'],label)
+        self.assertFalse(review([b'Type,Label,Amount,Currency\nCharge,cents,4500,USD\nTotal,cents,4500,USD'])[0]['ready'])

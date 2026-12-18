@@ -117,6 +117,14 @@ def kind(s, cloud):
                                       'includedabove','inclusiveoftax','taxincluded','aftercredit',
                                       'forecast','projected','estimated','proforma','rateper','priceper')),
             'Separate balances, already included adjustments and summaries from current charges.')
+    require(k not in ('unit','rate','price','creditsused','creditsremaining','tokens','quantity','budget')
+            and not any(word in k for word in
+                        ('budget','priorcharge','previousperiod','priorperiod','priorinvoice','listprice',
+                         'usagecredit','unitprice','unitrate','ratecard','alreadynetted','alreadyapplied',
+                         'draft','provisional','unapproved','planned','cancelled','superseded','prepayment',
+                         'amountpayable','prepaidpurchase','topup','nettedcredit','includedcredit',
+                         'includescredit','includingtax','includingcredit','amountremaining')),
+            'Separate rates, plans and previously included amounts from signed charges.')
     for category, names in (
         ('credit', ('credit', 'refund', 'rebate')), ('discount', ('discount',)),
         ('tax', ('tax', 'vat', 'gst', 'salestax')), ('adjustment', ('adjustment', 'correction')),

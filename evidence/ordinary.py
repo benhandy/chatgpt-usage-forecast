@@ -78,6 +78,10 @@ def _records(data, fields, role, profile):
                     # Ignore free-form notes, but never let an unrecognized
                     # ledger field silently change scale, basis or authority.
                     if field in ('label','name','linelabel','linedescription'):
+                        require(not re.fullmatch(r'(?:usd?)?cents?|minorunits?|micros?', c.key(text)),
+                                f'Row {row} needs an explicit amount unit.')
+                        if field != 'name':
+                            c.kind(text, None)
                         continue
                     if text[0].isalpha() and (len(text) >= 4 or text.lower() == 'tax'):
                         require(not _FINANCIAL_VALUE.fullmatch(text),
@@ -107,6 +111,13 @@ def _records(data, fields, role, profile):
                             'posted','final','finalized','issued','billed','invoiced','approved','paid',
                             'partiallypaid','unpaid','settled','complete','completed','confirmed'} for f in status),
                         f'Row {row} may be provisional or canceled. Export final charges only.')
+                if k is not None and fields[k] in ('type','linetype','chargetype','kind','chargekind','linekind'):
+                    require(category != 'service' or c.key(raw) in {
+                            '','service','services','charge','charges','item','line','lineitem','servicecharge',
+                            'usage','usagecharge','consumption','consumptioncharge','metered','meteredusage',
+                            'overage','overagecharge','variable','compute','storage','support','purchase',
+                            'recurring','recurringcharge','commitment','minimum','hosting','cost','expense'},
+                            f'Check the type of entry on row {row}. Include final charges and explicit adjustments.')
                 if record.get('description') and fields[k] != 'description':
                     extra = c.kind(record['description'], None)
                     require(extra in ('service',category) or {extra,category} <= {'fixed','service'},
