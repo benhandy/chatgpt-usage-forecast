@@ -73,3 +73,16 @@ class Controls(TestCase):
                b'Current charges,Total for this period,3,USD')
         self.assertTrue(review([raw])[0]['reconciled'])
         self.assertFalse(review([raw.replace(b'Current charges',b'Charge')])[0]['ready'])
+
+    def test_invoice_facts_apply_to_one_table_only(self):
+        raw = (b'Issuer,Sample\nInvoice number,ABC\nCurrency,GBP\n'
+               b'Service period,2025-01-01 to 2025-01-31\n'
+               b'Line ID,Service date,Description,Amount\n'
+               b'01,2025-01-11,Service,21\n02,2025-01-12,Service credit,-2\n'
+               b',,Current charges,19')
+        result = review([raw])[0]
+        self.assertTrue(result['reconciled'],result)
+        self.assertEqual(result['currency'],'GBP')
+        self.assertIn('Row 7 · credit',str(result))
+        for other in (raw.replace(b'2025-01-12',b'2025-02-12'),raw.replace(b'Currency,GBP',b'Currency,GBP\nCurrency,CAD')):
+            self.assertFalse(review([other])[0]['ready'])

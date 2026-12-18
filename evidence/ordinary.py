@@ -3,7 +3,7 @@ from collections import defaultdict
 from hashlib import sha256
 import re
 
-from . import charges as c, export_profiles, headings, invoice_identity, operational, statements, tables
+from . import bill_header, charges as c, export_profiles, headings, invoice_identity, operational, statements, tables
 from .charges import Invalid, Question, fmt, require
 from .ingest import display
 
@@ -307,7 +307,10 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
     for idx, original in sheets:
         if workspace_scope is not None:
             _workspace(original, workspace_scope)
-        sheet, notes = headings.prepare(original, multi=len(sheets) > 1)
+        normalized, header_notes = (bill_header.expand(original)
+                                    if standalone and len(sheets) == 1 else (original, []))
+        sheet, notes = headings.prepare(normalized, multi=len(sheets) > 1)
+        notes = header_notes + notes
         if workspace_scope is not None and sheet != original:
             _workspace(sheet, workspace_scope)
         if match := _detect(sheet):
@@ -384,7 +387,7 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
             raise Invalid('Some bills need a separate check. See the sheet numbers in How we read this.')
         return 'separate', dict(count=count, sections=sections)
     role, ledger = _section(raw, choices, memory, item, candidates, prepared, sheets, standalone,
-                            crosswalk=crosswalk, local=local_binding)
+                            crosswalk=crosswalk, local=local_binding, heading_currency=bool(header_notes))
     if covers:
         idx, (month, reference) = covers[0]
         require(role == 'invoice' and ledger['invoices'] == {reference} and ledger['dated']
@@ -426,7 +429,7 @@ def _separate(entries):
 
 
 def _section(raw, choices, memory, item, candidates, prepared, sheets, standalone, separate=False,
-             *, crosswalk=None, local=None):
+             *, crosswalk=None, local=None, heading_currency=False):
     candidates, partitions = statements.partitions(candidates) if len(candidates)>1 else (candidates,[])
     unlinked = None
     try:
@@ -453,6 +456,8 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
     header = sheet[offset][0]
     item.update(role=profile['name'] if profile else LABEL[role],
                 notes=[f'Sheet {index} of {len(sheets)} · header row {header} · {len(sheet)-offset-1:,} rows below'])
+    if heading_currency:
+        item['notes'][0] = f'Sheet {index} · {len(sheet)-offset-1:,} records below header row {header}.'
     if raw.startswith(b'PK'):
         item['notes'].append('We read hidden rows too. Filters do not change the total.')
     for idx,notes in prepared.items():
@@ -619,6 +624,8 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
         role = 'reported'
         item['role'] = LABEL[role]
     for text in ledger['notes']:
+        if heading_currency and text.startswith('Amount '):
+            text = text.split(' · currency ')[0] + ' · currency from the invoice heading'
         if (paired or unlinked) and not partitions and text.startswith('Row '):
             text = f'Sheet {index} · {text}'
         item['notes'].append(text)

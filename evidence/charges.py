@@ -129,7 +129,7 @@ def kind(s, cloud):
                          'includescredit','includingtax','includingcredit','amountremaining')),
             'Separate rates, plans and previously included amounts from signed charges.')
     for category, names in (
-        ('credit', ('credit', 'refund', 'rebate')), ('discount', ('discount',)),
+        ('credit', ('credit', 'refund', 'rebate', 'servicecredit')), ('discount', ('discount',)),
         ('tax', ('tax', 'vat', 'gst', 'salestax')), ('adjustment', ('adjustment', 'correction')),
         ('setup', ('setup', 'onetime', 'installation')), ('fixed', ('fixed', 'subscription', 'seat', 'license')),
     ):
