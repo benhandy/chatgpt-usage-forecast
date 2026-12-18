@@ -1,6 +1,6 @@
 # Can a new export be trusted?
 
-A fictional spreadsheet put a service, credits and its invoice total in a field our first implementation missed. It added an $8,058.48 check to $8,058.48 of detail and confidently returned $16,116.96. That build failed review. The regression is reproducible as `eval-28-15`.
+A fictional JSON export contained five charges and an invoice total. The first implementation counted all six as services. It added the $8,058.48 check to $8,058.48 of detail and displayed $16,116.96 as reported cost. That build failed review. The regression is reproducible as `eval-28-15`.
 
 The importer now distinguishes line types from activity counts and checks balances independently. It stops on conflicts between values, monetary units, dates, status and scope. [Follow one invoice through the product](ordinary.md#read-a-statement).
 
