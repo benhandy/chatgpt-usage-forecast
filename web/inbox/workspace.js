@@ -4,6 +4,8 @@ import { $, esc, close, modal } from "/decisions/ui.js";
 import { api, rows } from "./common.js";
 import { investigation, percentage } from "./drivers.js";
 import { bindEarlier, columnFields, earlierTools } from "./earlier.js";
+import { intake } from "./intake.js";
+import { ordinary } from "./ordinary.js";
 import { check, preview } from "./importer.js";
 
 const problem = "Could not check the input. Check file access and the local server, then retry.";
@@ -161,11 +163,12 @@ const decimal = 'inputmode="decimal"';
 const budget = (value) => input("budget", "Budget (optional)", decimal, value);
 
 export function createDesk({ init, hasBill, restore, release }) {
-  let current, draft, previewToken, expiry, timer, returnView;
-  const active = () => current || hasBill();
+  let current, batch, draft, previewToken, expiry, timer, returnView;
+  const active = () => current || batch || hasBill();
   const resume = () => {
     if (expiry && Date.now() >= expiry) return expire();
     draft = null;
+    if (batch) return batch();
     if (hasBill()) {
       surface(true);
       restore();
@@ -185,7 +188,7 @@ export function createDesk({ init, hasBill, restore, release }) {
   function reset() {
     discard();
     clearTimeout(timer);
-    current = draft = expiry = returnView = null;
+    batch = current = draft = expiry = returnView = null;
     release();
   }
   function clear(message) {
@@ -244,7 +247,7 @@ export function createDesk({ init, hasBill, restore, release }) {
     }
   }
   function openBill(upload, deadline) {
-    current = draft = returnView = null;
+    batch = current = draft = returnView = null;
     clearTimeout(timer);
     expiry = null;
     if (upload) startTimer(deadline);
@@ -293,36 +296,64 @@ export function createDesk({ init, hasBill, restore, release }) {
     if (typeof message !== "string") message = "";
     draft = null;
     if (!expiry) startTimer();
-    page(active() ? "Change your source" : "What did you spend?",
-      `<input id="file" type="file" hidden accept=".csv,.json,text/csv,application/json">
+    page(active() ? "Change your source" : "Bring your AI bill.",
+      `<input id="file" type="file" multiple hidden accept=".csv,.tsv,.xlsx,.json,.jsonl,.ndjson,text/csv,application/json">
        <div id="progress" role="status"></div>${hint}
-       <button id="choose" class="pick" tabindex="0"><span><span id="pickLabel">Choose a file</span><small>Charges or credits (CSV) · Details (JSON)</small></span><span aria-hidden="true">↑</span></button>
+       <button id="choose" class="pick" tabindex="0"><span><span id="pickLabel">Choose files</span><small>Drop here · Excel, CSV, TSV, JSON or JSON Lines</small></span><span aria-hidden="true">↑</span></button>
        <button id="manual" class="pick" tabindex="0"><span>Enter a total<small>Check a budget or split costs by provider</small></span><span aria-hidden="true">→</span></button>
        <div class="formats"><a href="/charges.csv" download>CSV template ↓</a>
        <details><summary>Supported files</summary>
-        <p>UTF-8, up to 16 MB. Use completed UTC days.</p>
+        <p>Up to 12 files, 16 MB combined. Try a bill on its own or add supporting files together.</p>
+        <p><strong>Excel, CSV or TSV</strong> · Use values only. Include a header with amount and currency for bills. Include dates to compare statements.</p>
+        <p><strong>Operational records</strong> · One row per deployment, usage record, traffic count or paired check. Flat JSON and JSON Lines also work.</p>
         <p><strong>Charges CSV</strong> · date, provider, amount, currency. One currency. Use YYYY-MM-DD and decimal amounts without symbols.</p>
         <p><strong>Credits CSV</strong> · date, credits. One total per day.</p>
         <p><strong>JSON</strong> · spend-1 or an opportunity scenario for contract and workflow analysis.</p>
        </details></div>`, "Workspace", !!active() || !!message, {
         lead: `${message ? `<p role="status">${esc(message)}</p>` : ""}
-          <p>${active() ? "Your current analysis stays open until you accept a new one." : "See which providers account for your bill, or check a total against your budget."}</p>
+          <p>${active() ? "Your current analysis stays open until you accept a new one." : "Check your total and see what changed. Add usage, deployment or quality records anytime."}</p>
           ${active() ? button("resume", "← Return to analysis") : ""}`,
-        foot: `<p class="privacy">Use aliases and remove names, prompts and keys. A local server checks your data on this computer. Sessions end on reload or after an hour. Saved reviews stay on disk.</p><div>${sample()}</div>`,
+        foot: `<p class="privacy">Use aliases and remove names, prompts and keys. Whole files go to the local server on this computer. Sessions end on reload or after an hour. Saved reviews stay on disk.</p><div>${sample()}</div>`,
       });
     const file = $("file");
     if (active()) $("choose").focus({ preventScroll: true });
     $("choose").onclick = () => file.click();
     $("manual").onclick = () => manual();
-    file.onchange = async () => {
-      const f = file.files[0];
-      if (!f) return;
+    const drop = file.closest(".desk");
+    drop.ondragover = event => event.preventDefault();
+    drop.ondrop = event => {
+      event.preventDefault();
+      choose(Array.from(event.dataTransfer.files));
+    };
+    file.onchange = () => choose(Array.from(file.files));
+    async function choose(files) {
+      const f = files[0];
+      if (!f || !file.isConnected) return;
       file.value = "";
       const status = document.createElement("span");
       status.textContent = "Checking locally…";
       $("progress").replaceChildren(status);
       $("hint").hidden = true;
       try {
+        if (!invoice && await ordinary(files)) {
+          if (!status.isConnected) return;
+          return intake(files, {
+            page, valid: () => expiry && Date.now() < expiry,
+            exit() {
+              if (active()) return resume();
+              setup();
+              $("choose").focus({preventScroll:true});
+            },
+            clear: confirmClear, change: setup, replacing: !!active(),
+            commit(open) {
+              release();
+              current = draft = returnView = null;
+              batch = open;
+              history.replaceState(null, "", "/workspace#analysis");
+            },
+          });
+        }
+        if (!status.isConnected) return;
         const v = await read(f);
         if (!status.isConnected) return releaseToken(v.upload);
         if (v.invoice) return setup("Invoice ready. Choose the original spending file to find the exact decision saved on this computer.", v.invoice);
@@ -535,6 +566,7 @@ export function createDesk({ init, hasBill, restore, release }) {
       release();
       draft = null;
       returnView = null;
+      batch = null;
       current = v;
       history.replaceState(null, "", "/workspace#analysis");
       result();
@@ -640,7 +672,7 @@ export function createDesk({ init, hasBill, restore, release }) {
       if (location.pathname !== "/workspace")
         history.replaceState(null, "", "/workspace#analysis");
     } else if (!hasBill()) {
-      history.replaceState(null, "", current ? "/workspace#analysis" : "/workspace");
+      history.replaceState(null, "", current || batch ? "/workspace#analysis" : "/workspace");
     }
   }
   function detach({bill, deadline, restore}) {

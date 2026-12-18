@@ -1,0 +1,94 @@
+// File bytes stay in this tab and the loopback request. Only a positively
+// selected, closed-vocabulary column rule can outlive the visit.
+import { currency } from "./common.js";
+import { bind, html } from "./outcome.js";
+
+const key = "yawn.spend:layout-1";
+function layouts() {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) || "{}");
+    return Object.fromEntries(Object.entries(data).filter(([k,v]) =>
+      /^[a-f0-9]{64}$/.test(k) && typeof v === "string" && /^[a-z]{1,24}$/.test(v)).slice(-32));
+  } catch { return {}; }
+}
+function store(data) {
+  try { localStorage.setItem(key, JSON.stringify(Object.fromEntries(Object.entries(data).slice(-32)))); }
+  catch { /* The caller checks whether the requested rule persisted. */ }
+}
+export const remembered = layout => layouts()[layout.key] === layout.value;
+export const remember = layout => store({...layouts(), [layout.key]:layout.value});
+export function forget(layout) {
+  const data = layouts();
+  delete data[layout.key];
+  store(data);
+}
+export function forgetAll() {
+  try { localStorage.removeItem(key); } catch { /* Storage unavailable. */ }
+}
+
+async function encode(file, signal) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const parts = [];
+  // Divisible by three so only the last chunk can contain base64 padding.
+  for (let offset=0; offset<bytes.length; offset+=24576) {
+    if (signal.aborted) throw new DOMException("", "AbortError");
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(offset,offset+24576))));
+    if (offset && offset % (24576 * 32) === 0) await new Promise(r => setTimeout(r, 0));
+  }
+  return parts.join("");
+}
+
+export async function review(files, choices, next, signal, omitLayouts = []) {
+  if (files.length > 12 || files.reduce((sum,file) => sum + file.size,0) > 16000000)
+    throw Error("Choose up to 12 files, 16 MB combined.");
+  try {
+    const encoded = [], memory = layouts();
+    for (const k of omitLayouts) delete memory[k];
+    for (const file of files) encoded.push(await encode(file, signal));
+    const response = await fetch("/opportunities", {
+      method:"POST", headers:{"Content-Type":"application/json"}, signal,
+      body:JSON.stringify({op:"onboard", files:encoded, choices, memory, next}),
+    });
+    if (response.ok) return await response.json();
+  } catch { /* File errors may include document paths. */ }
+  throw Error("Could not check these files. Check the local server and retry with a values-only export.");
+}
+
+function context({view,previous}) {
+  return {v:view, index:new Map(previous.map(r => [r.id,r])), m:currency("USD")};
+}
+export const renderOutcome = ({outcome:o}) => html(context(o),o.bill);
+export const wireOutcome = (root,{outcome:o},update) => bind(root,context(o),o.bill,update);
+
+// Preserve the focused daily and strict scenario readers. This is routing,
+// never a trust decision. The chosen server parser validates all columns.
+export async function ordinary(files) {
+  if (files.length !== 1) return true;
+  const f = files[0];
+  if (!f.size || f.size>16000000) return false;
+  const head = await f.slice(0,16384).text();
+  if (/\.json$/i.test(f.name))
+    return /^\s*\[/.test(head) || /^\s*\{\s*"rows"\s*:/.test(head);
+  if (!/\.csv$/i.test(f.name)) return true;
+  const first = head.split("\n",1)[0];
+  if (first.startsWith("workspace,") && first.includes("end_exclusive")) return false;
+  if (/[;\t\0]/.test(first)) return true;
+  const fields = first.toLowerCase().split(",").map(k => k.replace(/[^a-z]/g,""));
+  if (fields.length === 4 && fields.some(k=>["date","servicedate","chargedate"].includes(k))
+      && fields.some(k=>["provider","vendor","providername"].includes(k))
+      && fields.some(k=>["currency","currencycode"].includes(k))
+      && fields.some(k=>["amount","cost","charge"].includes(k))
+      && !/[0-9]\/[0-9]|(?:^|,)-[0-9]/m.test(head)) return false;
+  if (fields.length === 4 && fields.includes("date") && fields.includes("amount") &&
+      fields.includes("currency") && fields.includes("cost") && !head.split("\n").slice(1,3).some(row => {
+        const cells = row.split(",");
+        return ["cost","amount"].every(f => /^[0-9.]+$/.test((cells[fields.indexOf(f)] || "").trim()));
+      })) return false;
+  if (fields.length === 2 && fields.includes("credits") && fields.includes("date")) return false;
+  // Leave unfamiliar four-column daily exports eligible for the original
+  // user-guided mapping. Ordinary workload and ledger columns take precedence.
+  if (fields.length === 4 && !fields.some(k =>
+    /type|lineid|chargeid|service|amountcents|amountminor|net|gross|billed|listcost|unit|requests|tokens|deployment|eligible|switched|caseid|pass|period|month|status|project|model|description|invoice/.test(k)))
+    return false;
+  return fields.length > 1 || head.includes("\n");
+}

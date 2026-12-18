@@ -1,0 +1,384 @@
+// A draft contains local File references and explicit answers. The server owns
+// recognition, all quoted amounts, reconciliations and any decision evidence.
+import { $, button, esc } from "/decisions/ui.js";
+import { review, remember, remembered, forget, forgetAll, renderOutcome, wireOutcome } from "./ordinary.js";
+
+const formats = ".csv,.tsv,.xlsx,.json,.jsonl,.ndjson";
+const quiet = (id, text) => button(id, text, "quiet");
+const lines = list => (list || []).map(line => `<li>${esc(line)}</li>`).join("");
+const source = file => ({ file, answers: [] });
+function label(file, index) {
+  const format = file.name.match(/\.(csv|tsv|xlsx|json|jsonl|ndjson|pdf|xls|xlsm|png|jpg|jpeg)$/i)?.[1];
+  return `File ${index + 1}${format ? " · " + format.toUpperCase() : ""}`;
+}
+
+function ask(item, name) {
+  const q = item.question;
+  return `<section class="askFile" aria-labelledby="fileQuestion">
+    <small>${name}</small><h2 id="fileQuestion" tabindex="-1">${esc(q.text)}</h2>
+    <p>${esc(q.why)}</p>
+    ${q.options.map((option, index) =>
+      `<button id="answer${index}" class="pick"><span>${esc(option.label)}
+        ${option.detail ? `<small>${option.detail.split(" · ").map(esc).map(part =>
+          `<span>${part}</span>`).join(" · ")}</small>` : ""}</span>
+        <span aria-hidden="true">→</span></button>`).join("")}
+  </section>`;
+}
+
+function proof(v, sources, log) {
+  return `<details id="readFiles"><summary>How we read this</summary>
+    <ul>${lines(v.facts)}${lines(v.operation?.facts)}</ul>
+    ${v.items.map((item, i) => `<h2>${label(sources[i].file, i)} · ${esc(item.role)}</h2>
+      <ul>${lines(item.notes)}</ul>`).join("")}
+    ${log.length ? `<h2>Corrections</h2><ol>${lines(log)}</ol>` : ""}
+    <div class="resetLayouts">${quiet("forgetLayouts", "Forget all saved layouts")}</div>
+  </details>`;
+}
+
+function attachment(item, i, sources) {
+  const record = sources[i], name = label(record.file, i);
+  const action = (id, text) => `<button id="${id}${i}" class="quiet" aria-label="${text} ${name}">${text}</button>`;
+  const choice = record.answers.at(-1);
+  return `<li>
+    ${item.error ? `<p class="fileError" tabindex="-1">${esc(item.error)}</p>` : ""}
+    <div class="fileRow"><div><strong>${esc(item.role)}</strong><small>${name}</small></div>
+      <div>${action("replace", "Replace")}${sources.length > 1 ? action("remove", "Remove") : ""}</div></div>
+    ${choice ? `<div class="fileChoice"><span>${esc(choice.label)}</span>${action("undo", "Undo")}</div>` : ""}
+    ${layoutTools(item, i)}
+  </li>`;
+}
+
+function layoutTools(item, i) {
+  const layout = item.layout;
+  if (!layout) return "";
+  const saved = remembered(layout);
+  const key = esc(layout.value.replace(/(.+)(amount|cost|price)$/, "$1 $2"));
+  return `<div class="fileLayout"><small>${layout.reused ? "Used saved layout" : "Amount column"} · ${key}</small>
+    ${layout.reused ? quiet("editLayout" + i, "Change column") : ""}
+    ${quiet("layout" + i, saved ? "Forget this layout" : "Remember this layout")}
+    <small>Only the column rule is saved in this browser.</small></div>`;
+}
+
+function heading(v) {
+  if (!v.caption || !v.caption.includes(" · ")) return `<span class="fileHeadline">${esc(v.title)}</span>${v.caption ? `<span class="filePeriod">${esc(v.caption)}</span>` : ""}`;
+  const size = v.title.length > 18 ? " long" : v.title.length > 9 ? " wide" : "";
+  const [basis, ...scope] = v.caption.split(" · ");
+  return `<span class="amount${size}">${esc(v.title)}</span> <span class="unit">${esc(basis)}</span>
+    ${scope.length ? `<span class="filePeriod">${esc(scope.join(" · "))}</span>` : ""}`;
+}
+
+function driver(v) {
+  const d = v.driver;
+  if (!d || v.operation || v.outcome) return "";
+  return `<section class="fileContext"><h2>Largest service line · ${esc(d.amount)}</h2>
+    <p>${esc(d.reason)} ${esc(d.next)}</p></section>`;
+}
+
+function context(v, opened = false) {
+  const op = v.operation;
+  const result = v.outcome?.bill.outcome;
+  if (!op || (result && (!op.critical || result.records.some(r => r.quality.status === "critical")))) return "";
+  return `<section class="fileContext${op.critical ? " critical" : ""}">
+    <h2>${esc(op.summary)}</h2>${op.detail !== v.detail ? `<p>${esc(op.detail)}</p>` : ""}
+    ${opened && !result && op.facts?.length ? `<ul class="fileObservations">${lines(op.facts)}</ul>` : ""}
+    ${!op.critical && op.next && !op.next.startsWith("Add ") ? `<p>${esc(op.next)}</p>` : ""}
+  </section>`;
+}
+
+// Forward browser events only to the living view. No global callback can
+// retain a closed import, and there are no source identifiers in history.
+window.addEventListener("popstate", () => $("fileDeck")?.dispatchEvent(new Event("leaveBatch")));
+
+export function intake(files, {page, exit, change, commit, valid, clear, replacing}) {
+  let active, draft, pending, position, prior;
+
+  function locationInView() {
+    const el = document.activeElement;
+    return {
+      top: scrollY,
+      open: [...$("main").querySelectorAll("details[id][open]")].map(d => d.id),
+      focus: el.id || el.closest("details")?.id,
+    };
+  }
+
+  function restore(view) {
+    for (const id of view.open) if ($(id)) $(id).open = true;
+    const el = $(view.focus);
+    (el?.querySelector("summary") || el || $("main")).focus({preventScroll:true});
+    window.scrollTo(0, view.top);
+  }
+
+  function resume() {
+    if (!active || !valid()) return;
+    pending?.abort();
+    pending = prior = null;
+    draw(active);
+    if (position) restore(position);
+  }
+
+  function cancel() {
+    pending?.abort();
+    if (active) resume();
+    else exit();
+  }
+
+  function bindDeck() {
+    const deck = $("fileDeck");
+    deck.addEventListener("leaveBatch", () => {
+      if (pending) $("stopBatch").click();
+      else if (draft !== active || !active) cancel();
+      else { position = locationInView(); change(); }
+    });
+    deck.closest(".desk").onkeydown = event => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const detail = event.target.closest("details[open]");
+      if (detail) {
+        detail.open = false;
+        detail.querySelector("summary").focus();
+      } else if (!active || draft !== active) cancel();
+    };
+  }
+
+  function draw(state) {
+    draft = state;
+    const {v, sources, log} = state;
+    const opened = active === state;
+    const stage = opened ? "Analysis" : active ? "Preview changes" : "Preview";
+    const previous = !v.ready && (active || prior?.state);
+    const status = previous ? (active ? "Previous analysis" : "Previous preview") +
+      (previous.v.outcome ? " · Whole workspace" : "") : stage;
+    const index = v.items.findIndex(item => item.question);
+    const question = index < 0 ? "" : ask(v.items[index], label(sources[index].file, index));
+    const add = v.operation?.next?.startsWith("Add ") && !v.outcome ? v.operation.next : "Add files";
+    const read = previous ? proof(previous.v, previous.sources, previous.log) : proof(v, sources, log);
+    const list = `<div class="fileSources">
+      <ol>${v.items.map((item, i) => attachment(item, i, sources)).join("")}</ol>
+      <input type="file" accept="${formats}" hidden id="addFiles" multiple>
+      <input type="file" accept="${formats}" hidden id="replaceFile">
+      <div class="fileAdd">${quiet("addMore", "+ " + esc(add))}<small>or drop here</small></div>
+    </div>`;
+    const ready = !opened && v.ready && !question && !v.items.some(i => i.error);
+    const accept = ready ? button("openBatch", active ? "Apply changes →" : v.driver && !v.operation ? "See what drove the bill →" : "Use these files →", "primary") : "";
+    const controls = opened ? quiet("change", "Change source") + quiet("clear", "Clear session")
+      : accept + quiet("cancelBatch", active ? "Cancel changes" : "Cancel");
+    const foot = `<p class="privacy">${active && !opened ? "Your current analysis stays open until you apply changes."
+      : replacing && !opened ? "Opening replaces the current analysis in this tab."
+      : "This session ends on reload or after an hour."}</p>
+      ${opened ? `<div class="tools">${controls}</div>` : ""}`;
+    const rollback = prior && !active ? quiet("restoreBatch", "Undo changes") : "";
+    const toolbar = opened ? "" : `<div class="tools fileConfirm">${rollback}${controls}</div>`;
+    const body = `<div id="fileDeck">${question}${opened ? driver(v) : ""}${v.outcome ? "" : context(v,opened)}
+      ${previous ? `<small>${esc(v.detail)}</small>` : ""}
+      <div id="fileAlert" role="alert" tabindex="-1"></div>
+      ${v.outcome || !ready ? "" : toolbar}${list}${v.outcome || ready ? "" : toolbar}
+      <div id="layoutStatus" role="status"></div>
+    </div>`;
+    if (v.outcome) {
+      page(stage, `${toolbar}${context(v)}<div id="billResult">${renderOutcome(v)}</div>
+        <div class="fileEvidence"><div>${read}</div>${body}</div><div class="shelf">${foot}</div>`, "", false);
+    } else {
+      const lead = previous ? previous.v : v;
+      page(heading(lead), body, status, false, {
+        lead: `${lead.detail ? `<p>${esc(lead.detail)}</p>` : ""}${read}`,
+        foot,
+      });
+    }
+    bindDeck();
+    bindSources(state, index);
+    if ($("openBatch")) $("openBatch").onclick = () => check(state, "accept");
+    if ($("restoreBatch")) $("restoreBatch").onclick = () => {
+      const {state, position} = prior;
+      prior = null;
+      draw(state);
+      restore(position);
+    };
+    if ($("cancelBatch")) $("cancelBatch").onclick = cancel;
+    if (opened) {
+      $("change").onclick = () => { position = locationInView(); change(); };
+      $("clear").onclick = clear;
+    }
+    if (v.outcome) wireOutcome($("billResult"), v, next => check({...state, next}, "goal"));
+    const target = $("fileQuestion") || document.querySelector(".fileError, .desk:has(.outcome) > h1, .outcomeVerdict h2") || document.querySelector(".desk h1");
+    target.tabIndex = -1;
+    target.focus({preventScroll:true});
+    if (target.getBoundingClientRect().bottom > innerHeight)
+      target.scrollIntoView({block:"center"});
+  }
+
+  function bindSources(state, index) {
+    const { v, sources, log } = state;
+    const add = selected => {
+      if (selected.length) check({...state, sources: [...sources, ...Array.from(selected, source)]});
+    };
+    const modify = (i, replacement, entry, action) => {
+      const next = sources.slice();
+      next.splice(i, 1, ...replacement);
+      check({...state, sources:next, log:entry ? [...log, `File ${i + 1} · ${entry}`] : log}, action);
+    };
+    if (index >= 0) {
+      const q = v.items[index].question, row = sources[index];
+      q.options.forEach((option, i) => {
+        $("answer" + i).onclick = () => {
+          const answer = {...option, key:q.key};
+          modify(index, [{...row, answers:[...row.answers, answer]}], q.text + " " + option.label);
+        };
+      });
+    }
+    const picker = $("addFiles");
+    $("addMore").onclick = () => picker.click();
+    picker.onchange = () => {
+      if (picker.isConnected) add(picker.files);
+      picker.value = "";
+    };
+    const desk = picker.closest(".desk");
+    desk.ondragover = event => event.preventDefault();
+    desk.ondrop = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      add(event.dataTransfer.files);
+    };
+    $("forgetLayouts").onclick = () => {
+      forgetAll();
+      if (v.items.some(item => item.layout?.reused)) return check(state);
+      const before = locationInView();
+      draw(state);
+      restore(before);
+      $("layoutStatus").textContent = "Removed saved layouts from this browser.";
+    };
+    sources.forEach((row, i) => {
+      const layout = v.items[i].layout;
+      if (layout?.reused) $("editLayout" + i).onclick = () =>
+        modify(i, [{...row, omit:layout.key}], "Reopened the saved column choice");
+      if (layout) $("layout" + i).onclick = () => {
+        const saved = remembered(layout);
+        if (saved) forget(layout);
+        else remember(layout);
+        if (saved && layout.reused) return check(state);
+        const before = locationInView();
+        draw(state);
+        restore(before);
+        $("layoutStatus").textContent = remembered(layout) === saved ? "Could not update browser storage."
+          : saved ? "Layout forgotten." : "Layout saved on this browser.";
+      };
+      if ($("remove" + i)) $("remove" + i).onclick = () => modify(i, [], "Removed");
+      $("replace" + i).onclick = () => {
+        const replacement = $("replaceFile");
+        replacement.onchange = () => {
+          const file = replacement.files[0];
+          if (file && replacement.isConnected) modify(i, [source(file)], "Replaced");
+          replacement.value = "";
+        };
+        replacement.click();
+      };
+      if ($("undo" + i)) $("undo" + i).onclick = () => {
+        const last = row.answers.at(-1);
+        const omit = last.key === "amount" ? layout?.key : row.omit;
+        modify(i, [{...row, omit, answers:row.answers.slice(0, -1)}], "Undid " + last.label, "undo");
+      };
+    });
+  }
+
+  async function check(candidate, action = "preview") {
+    const goal = action === "goal";
+    const deck = $("fileDeck");
+    if (!deck || pending || !valid()) return;
+    const before = locationInView(), { sources } = candidate;
+    if (!goal && active && active === draft) {
+      position = before;
+      history.pushState(null, "");
+    }
+    const request = pending = new AbortController();
+    const busy = document.createElement("div");
+    busy.className = "readingFiles";
+    busy.innerHTML = `<span role="status">Checking locally…</span>${quiet("stopBatch", "Cancel")}`;
+    const desk = deck.closest(".desk");
+    $("fileAlert").replaceChildren();
+    desk.inert = true;
+    desk.after(busy);
+    const done = () => {
+      busy.remove();
+      desk.inert = false;
+      pending = null;
+    };
+    const stop = $("stopBatch");
+    stop.focus({preventScroll:true});
+    stop.onclick = () => {
+      request.abort();
+      done();
+      if (draft) restore(before);
+      else exit();
+    };
+    stop.onkeydown = event => { if (event.key === "Escape") stop.click(); };
+    const current = () => pending === request && !request.signal.aborted && deck.isConnected && valid();
+    let v;
+    try {
+      const choices = {};
+      sources.forEach(({answers}, i) => {
+        if (answers.length) choices[i] = Object.fromEntries(answers.map(a => [a.key, a.value]));
+      });
+      const omitted = sources.map(s => s.omit).filter(Boolean);
+      v = await review(sources.map(s => s.file), choices, candidate.next, request.signal, omitted);
+      if (goal) {
+        const unchanged = result => JSON.stringify({...result, outcome:undefined});
+        if (!v.outcome || unchanged(v) !== unchanged(candidate.v))
+          throw Error("Check the goal and the original evidence, then retry.");
+      }
+    } catch (error) {
+      if (!current()) return;
+      done();
+      const alert = $("fileAlert");
+      alert.textContent = error.message || "Could not check the files. Retry with the local server running.";
+      if (!draft) {
+        alert.insertAdjacentHTML("afterend", quiet("retryBatch", "Retry"));
+        $("retryBatch").onclick = () => {
+          $("retryBatch").remove();
+          check(candidate);
+        };
+      }
+      alert.focus();
+      return;
+    }
+    if (!current()) return;
+    done();
+    if (action !== "undo" && !active && draft?.v.ready && !v.ready) prior = {state:draft, position:before};
+    if (v.ready) prior = null;
+    const state = { ...candidate, v };
+    if (action === "accept") {
+      if (!v.ready || JSON.stringify(v) !== JSON.stringify(candidate.v)) {
+        draw(state);
+        $("fileAlert").textContent = "The result changed. Review it before opening.";
+        $("fileAlert").focus();
+        return;
+      }
+      if (!active) commit(resume);
+      active = state;
+      draw(state);
+      restore({...before, focus:"main"});
+      if (!v.outcome) {
+        const headline = document.querySelector(".fileContext h2, .desk h1");
+        headline.tabIndex = -1;
+        headline.focus({preventScroll:true});
+        headline.scrollIntoView({block:"nearest"});
+      }
+      if (v.outcome) document.querySelector(".outcomeVerdict h2")?.focus({preventScroll:true});
+      return;
+    }
+    // Changing the next goal applies only to the analysis that owned the form.
+    if (goal && active && active === draft) active = state;
+    draw(state);
+    if (goal) {
+      if (before.open.includes("outcomeWhy") && $("outcomeWhy")) $("outcomeWhy").open = true;
+      const heading = document.querySelector(".outcomeVerdict h2");
+      heading?.focus();
+      heading?.scrollIntoView({block:"nearest"});
+    } else if (v.ready && before.open.includes("readFiles")) $("readFiles").open = true;
+  }
+
+  history.pushState(null, "");
+  page("Checking your files", `<div id="fileDeck"><div id="fileAlert" tabindex="-1" role="alert"></div>
+    ${quiet("cancelBatch", "Return to Workspace")}</div>`, "Preview");
+  bindDeck();
+  $("cancelBatch").onclick = cancel;
+  check({sources:Array.from(files, source), next:null, log:[]});
+  return resume;
+}

@@ -1,0 +1,4 @@
+identity/LineItemId,identity/TimeInterval,bill/InvoiceId,lineItem/LineItemType,lineItem/UsageStartDate,lineItem/UsageEndDate,lineItem/ProductCode,lineItem/UsageAmount,lineItem/CurrencyCode,lineItem/UnblendedCost,lineItem/BlendedCost
+demo-a,2026-11-17T00:00:00Z/2026-11-18T00:00:00Z,Demo-Nov,Usage,2026-11-17T00:00:00Z,2026-11-18T00:00:00Z,AmazonBedrock,120000,USD,12.60,13.20
+demo-b,2026-11-18T00:00:00Z/2026-11-19T00:00:00Z,Demo-Nov,Usage,2026-11-18T00:00:00Z,2026-11-19T00:00:00Z,AmazonBedrock,320000,USD,33.60,35.20
+demo-c,2026-11-18T00:00:00Z/2026-11-19T00:00:00Z,Demo-Nov,Credit,2026-11-18T00:00:00Z,2026-11-19T00:00:00Z,AmazonBedrock,0,USD,-1.00,-1.00
