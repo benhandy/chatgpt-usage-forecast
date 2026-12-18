@@ -1,12 +1,13 @@
 """Check printed extensions and settlement independently, in integer trillionths."""
 from datetime import date
+from decimal import Decimal, localcontext
 import re
 import unicodedata
 
 from .charges import SUPPORTED, ZERO, THREE, Invalid, Question, require
 from .folio import field
 from .ingest import SCALE, display, money
-from .tables import Numeric, checkpoint
+from .tables import Numeric, SheetNumber, checkpoint
 
 CONTROLS = ('subtotal', 'prior', 'paid', 'payable')
 LABELS = ('New charges', 'Opening balance', 'Payments subtracted', 'Printed due')
@@ -19,6 +20,26 @@ class Mismatch(Invalid):
     def __init__(self, kind, message):
         self.kind = kind
         super().__init__(message)
+
+
+def _worksheet_tail(text):
+    # 16 significant digits with exactly one trailing place off a cent.
+    # Restrict this exception to typed cells below our 10^-12 resolution.
+    # Never round a text price, a JSON decimal, or a quantity.
+    return (isinstance(text, SheetNumber)
+            and re.fullmatch(r'-?[1-9][0-9]{0,2}\.[0-9]{13,15}', text)
+            and len(text.lstrip('-')) == 17)
+
+
+def _amount(text, style):
+    if _worksheet_tail(text):
+        with localcontext() as ctx:
+            ctx.prec = 24
+            value = Decimal(text)
+            nearest = value.quantize(Decimal('0.01'))
+            require(abs(value-nearest) == Decimal(1).scaleb(value.as_tuple().exponent), FORMAT)
+            text = SheetNumber(str(nearest))
+    return _number(text, style)
 
 
 def _number(text, style):
@@ -99,13 +120,13 @@ def _show(n, code):
 
 def _read(doc, fields, style):
     code = fields['currency'][0]
-    subtotal, prior, paid, due = [_number(fields[k][0], style) if k in fields else None
+    subtotal, prior, paid, due = [_amount(fields[k][0], style) if k in fields else None
                                  for k in CONTROLS]
     rows = []
     for i, row in enumerate(doc.lines):
         if i % 128 == 0:
             checkpoint()
-        qty, rate, amount = [_number(row[k][0], style) if k in row else None
+        qty, rate, amount = [(_number if k == 'qty' else _amount)(row[k][0], style) if k in row else None
                              for k in ('qty','rate','amount')]
         basis = row.get('basis', ('1',))[0]
         require(basis in ('1','1000','1000000'), 'Confirm the number of units covered by each price.')
@@ -118,7 +139,7 @@ def _read(doc, fields, style):
     for line, raw, loc in doc.dispute_ids:
         require(line in by_id, f'{loc}. Check the disputed line reference.')
         disputes.add((by_id[line], _number(raw, style)))
-    adjustments = {k:_number(fields[k][0], style) for k in ADJUSTMENTS if k in fields}
+    adjustments = {k:_amount(fields[k][0], style) for k in ADJUSTMENTS if k in fields}
     return adjustments.get('billed',subtotal), prior, paid, due, rows, disputes, subtotal, adjustments
 
 
@@ -130,12 +151,15 @@ def _check(doc, fields, values):
         return _show(n, code)
 
     notes = []
+    adjusted = [(v, loc) for k, (v, loc) in fields.items()
+                if (k in CONTROLS or k in ADJUSTMENTS) and _worksheet_tail(v)]
     matches = {}
     for i, (qty, rate, amount, basis) in enumerate(rows):
         if i % 128 == 0:
             checkpoint()
         row = doc.lines[i]
         loc = row['amount'][1]
+        adjusted.extend(row[k] for k in ('rate', 'amount') if k in row and _worksheet_tail(row[k][0]))
         if qty is None:
             if i < 100:
                 notes.append(f'{loc} · Printed line {show(amount)}')
@@ -194,6 +218,10 @@ def _check(doc, fields, values):
         notes.insert(0, f'{formula} = {show(due)}')
     labels = (f'Item subtotal {show(printed_lines)}', *LABELS[1:]) if adjustments else LABELS
     notes.extend(f'{fields[k][1]} · {label}' for k,label in zip(CONTROLS,labels) if k in fields)
+    if adjusted:
+        require(len(adjusted) <= 100, 'Export amounts with exact decimal precision.')
+        notes.extend(f'{loc} · Worksheet precision: {v} checked as {show(_amount(v, "dot"))}'
+                     for v,loc in adjusted)
     return notes
 
 
@@ -240,6 +268,8 @@ def review(doc, choices, item, workspace):
     detail = f'{_show(subtotal,code)} in new charges. The lines and balance add up.' + limit
     if prior is None:
         detail = f'The printed amount due matches new charges.{limit} No account history was checked.'
+    if any('Worksheet precision:' in note for note in notes):
+        detail += ' Check the worksheet rounding in the evidence.'
     if disputes:
         require(len(disputes) <= 10, 'Review all contested lines with the issuer before using this balance.')
         amounts = ', '.join(_show(value,code) for _,value in sorted(disputes, key=lambda pair: pair[1]))

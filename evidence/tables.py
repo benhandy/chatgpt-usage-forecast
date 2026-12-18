@@ -176,7 +176,11 @@ class Numeric(str):
     """Preserve an explicit machine decimal point in a typed cell."""
 
     def strip(self, chars=None):
-        return Numeric(super().strip(chars))
+        return type(self)(super().strip(chars))
+
+
+class SheetNumber(Numeric):
+    """A numeric worksheet cell, distinct from JSON decimals and free text."""
 
 
 def _object(pairs):
@@ -456,7 +460,7 @@ def _cell(cell, shared, styles, mac, default='0'):
         if mode == 'date':
             return _date(value, mac)
         _check(re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?', value))
-        return Numeric(value)
+        return SheetNumber(value)
     return value
 
 

@@ -58,3 +58,16 @@ class SettlementTest(unittest.TestCase):
         self.assertTrue(view['ready'], view)
         self.assertIn('unit prices', view['detail'])
         self.assertFalse(read(BILL.replace(b',Quantity', b'').replace(b',2,4', b',4'))['ready'])
+
+    def test_sheet_tail_policy_never_applies_to_text_or_json(self):
+        from evidence.settlement import _amount, _number, Invalid
+        from evidence.tables import Numeric, SheetNumber
+        value = '77.31999999999999'
+        for style in ('dot','comma'):
+            self.assertEqual(_amount(SheetNumber(value), style), 77320000000000)
+            for raw in (value, Numeric(value), SheetNumber('77.31999999999997')):
+                with self.assertRaises(Invalid):
+                    _amount(raw, style)
+            with self.assertRaises(Invalid):
+                _number(SheetNumber(value), style)
+            self.assertEqual(_amount(SheetNumber('77.319999999999'), style), 77319999999999)
