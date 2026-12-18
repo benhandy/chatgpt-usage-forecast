@@ -54,7 +54,7 @@ export function period(start, end) {
     : stamp(first) + " – " + stamp(last);
 }
 export const when = (v) =>
-  `${esc(v.workspace)} &nbsp; / &nbsp; ${period(v.start, v.end)} &nbsp; / &nbsp; ${v.simulated ? "Demo data" : v.source === "synthetic-import" ? "Local import · synthetic example" : "Local import"}`;
+  `${esc(v.workspace)} &nbsp; / &nbsp; ${period(v.start, v.end)} &nbsp; / &nbsp; ${v.simulated ? "Demo data · Legacy screen allows some new failures" : v.source === "synthetic-import" ? "Local import · synthetic example" : "Local import"}`;
 export const action = {
   route: "Switch eligible calls",
   clean: "Remove duplicates",

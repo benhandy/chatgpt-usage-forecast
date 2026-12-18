@@ -203,7 +203,7 @@ export function bill(c, root) {
           : ""
       }
     </div>
-    ${c.archive ? `<p><strong>Read-only · approval v${c.archive.version} · ${date(c.archive.at)}</strong><br>Original simulation estimate, even if expired or rolled back. Approval does not confirm implementation.</p>` : ""}`;
+    ${c.archive ? `<p><strong>Read-only · approval v${c.archive.version} · ${date(c.archive.at)}</strong><br>${c.archive.policy==="legacy-v1"?"Legacy screening allowed some newly failed cases. ":""}${c.archive.selection ? c.archive.selection.percent+"% rollout. ":""}Original simulation estimate, even if expired or rolled back. Approval does not confirm implementation.</p>` : ""}`;
   if (!plan?.items.length) {
     root.insertAdjacentHTML(
       "beforeend",

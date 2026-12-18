@@ -133,6 +133,7 @@ export function finance(c) {
       <div class="briefBrand"><span class="brand"><img src="/mark.svg" width="25" height="24" alt="">yawn.spend</span>Finance brief</div>
       <div class="kicker">${when(v)} · Closed period · ${esc(v.currency)}</div>
       <h2>${workspacePosition(c, issues)}</h2>
+      ${c.archive?.policy==="legacy-v1"?"<p>Historical screening allowed some new failures.</p>":""}
       ${issues.length ? `<p>${issues.join(" ")}</p>` : ""}
       <div class="summary${stats.some(([, amount]) => amount.length > 10) ? " wideAmounts" : ""}">${stats.map(([k, x]) => `<div><span>${k}</span><b>${x}</b></div>`).join("")}</div>
       ${simulation(c, context)}
@@ -147,6 +148,8 @@ export function finance(c) {
       JSON.stringify(
         {
           schema: "finance-2",
+          screeningPolicy: c.archive?.policy ?? v.policy,
+          intervention: c.archive?.selection ?? v.selection,
           scale: 1e6,
           view: v,
           selection: {
@@ -197,6 +200,8 @@ export function finance(c) {
         "workflow_comparison",
         "selected_total_comparison",
         "savings_status",
+        "screening_policy",
+        "single_rollout_percent",
       ],
       ...v.rows.map((r) => {
         const a = chosen.get(r.id),
@@ -241,6 +246,8 @@ export function finance(c) {
                 : "comparable",
           !f ? "no invoice" : f.variance == null ? "withheld" : "comparable",
           "unverified",
+          c.archive?.policy ?? v.policy,
+          (c.archive?.selection ?? v.selection)?.percent,
         ];
       }),
     ];
