@@ -143,6 +143,7 @@ async function read(file) {
   } catch {
     return { hint: "Save the CSV as UTF-8 text." };
   }
+  if (raw.startsWith("workspace,") && raw.split("\n", 1)[0].includes("end_exclusive")) return check(file);
   const data = { kind: "csv", raw, details: true };
   const v = await analyze(data);
   return v.columns ? { ...v, data } : v;
@@ -456,8 +457,11 @@ export function createDesk({ init, hasBill, restore, release }) {
     const sourceNote = opened ? "This session ends on reload or after an hour." : "Checked locally. Open to use these figures in this tab.";
     const guide = story && !opened && !v.gaps ? "<small>Open analysis to compare with an earlier charge CSV.</small>" : "";
     const offer = earlier && !v.change && !v.gaps;
+    const work = opened && story && !v.gaps
+      ? `<div class="workAdd"><p>These charges show who billed you. Which work used it?</p>
+          ${button("addWork", "Add workflow details →")}</div>` : "";
     const sheet = (story?.statement ?? breakdown(v)) + guide + comparison +
-      (offer ? "" : earlier) + (opened && story ? story.note : "") + replace;
+      (offer ? "" : earlier) + work + (opened && story ? story.note : "") + replace;
     page(title, sheet + (controls ? actions(controls) : ""),
       (opened ? "Analysis" : "Preview") + " · " + source[v.kind] + " · " + view.dates + (story ? " · " + v.currency : ""), true, {
         lead: view.caution + view.lead + (story?.lead || "") + view.proof + (offer ? earlier : ""),
@@ -477,9 +481,23 @@ export function createDesk({ init, hasBill, restore, release }) {
       $("more").textContent = hidden ? foldedLabel : "Show fewer";
     };
     story?.bind();
+    if ($("addWork")) $("addWork").onclick = async e => {
+      const trigger = e.currentTarget;
+      const {attach} = await import("./link.js");
+      if (!trigger.isConnected || $("compareBudget").hidden) return;
+      const linked = {bill:v, restore:rememberDetails(), deadline:expiry};
+      const active = document.querySelector('.ledger .columns[aria-expanded=true]');
+      linked.provider = active?.querySelector("span")?.textContent.trim();
+      attach(v, null, (token, valid, deadline) =>
+        init(token, () => valid() && current === v, Math.min(expiry, deadline), {linked}));
+    };
     bindComparison(v, opened);
     if (earlier) bindEarlier(v, {
-      read, analyze, money,
+      async read(chosen) {
+        const response = await read(chosen);
+        if (response.upload) releaseToken(response.upload);
+        return response;
+      }, analyze, money,
       valid() {
         if (current !== v) return false;
         if (Date.now() < expiry) return true;
@@ -538,6 +556,7 @@ export function createDesk({ init, hasBill, restore, release }) {
       if (open) open.disabled = true;
       if (edit) edit.disabled = true;
       start.hidden = true;
+      if ($("addWork")) $("addWork").disabled = true;
       const reference = $("reference");
       if (reference) reference.hidden = true;
       const form = document.createElement("form");
@@ -556,6 +575,7 @@ export function createDesk({ init, hasBill, restore, release }) {
         if (open) open.disabled = false;
         if (edit) edit.disabled = false;
         start.hidden = false;
+        if ($("addWork")) $("addWork").disabled = false;
         if (reference) reference.hidden = false;
         start.focus();
       };
@@ -611,5 +631,14 @@ export function createDesk({ init, hasBill, restore, release }) {
       history.replaceState(null, "", current ? "/workspace#analysis" : "/workspace");
     }
   }
-  return { setup, clear: confirmClear, openBill, alignHistory };
+  function detach({bill, deadline, restore}) {
+    release();
+    current = bill;
+    startTimer(deadline);
+    history.replaceState(null, "", "/workspace#analysis");
+    result();
+    restore();
+    $("addWork")?.focus({preventScroll:true});
+  }
+  return { setup, clear: confirmClear, openBill, alignHistory, detach };
 }

@@ -44,6 +44,7 @@ export function workspace(v) {
       snapshot: [v.fingerprint, v.current],
       constraints: ctx.settings,
       upload: ctx.upload,
+      selection: v.selection,
       ...(op === "plan" ? {} : { strategy: ctx.strategy }),
       ...fields,
     });

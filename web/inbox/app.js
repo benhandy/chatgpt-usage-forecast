@@ -162,21 +162,38 @@ const desk = createDesk({
   },
 });
 
-async function init(upload = null, present = () => true, deadline) {
+async function init(upload = null, present = () => true, deadline, options = {}) {
+  const { linked, selection, previous, settings, earlier, ledger } = options;
   const valid = () => present() && (!upload || Date.now() < deadline);
-  const v = await api({ op: "list", ...(upload ? { upload } : {}) });
+  const v = await api({ op: "list", selection, ...(upload ? { upload } : {}) });
   if (!valid()) throw Error();
   const next = workspace(v);
   next.upload = upload || undefined;
   next.ref = (r) => ref(v, r);
   next.evidence = (r) => evidence(v, r, next.plan, rollout(next));
-  next.explore = {};
-  await next.load();
+  next.explore = previous?.explore || {};
+  Object.assign(next, {linked, earlier, ledger, deadline});
+  next.detach = () => desk.detach(linked);
+  next.reopen = async (valid = () => true) => init(upload, valid, deadline, {
+    linked, previous:next, settings:options.originalSettings, earlier:next.earlier, ledger:next.ledger,
+  });
+  next.select = async (selection, valid) => {
+    const source = next.settings;
+    const single = {...source, exclude:[]};
+    await init(upload, () => valid() && next === ctx && source === next.settings, deadline, {
+      linked, selection, previous:next, settings:single, originalSettings:source, earlier:next.earlier, ledger:next.ledger,
+    });
+    if (ctx?.v.selection) {
+      if ($("planPreview")) $("planPreview").click();
+      else $("backReview")?.focus();
+    }
+  };
+  await next.load(settings, selection ? "largest" : undefined);
   if (!valid()) throw Error();
   desk.openBill(!!upload, deadline);
   const old = ctx?.upload;
   ctx = next;
-  useSource(upload);
+  useSource(upload, selection);
   // Retiring an old session must never invalidate the replacement. Unused tokens expire.
   if (old && old !== upload)
     api({ op: "forget", upload: old }).catch(() => {});
