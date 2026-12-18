@@ -1,5 +1,5 @@
 .trial {
-  padding: 16px 0 0;
+  padding-top: 20px;
   color: var(--ink);
   font-size: 15px;
   text-align: left;
@@ -7,6 +7,7 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+.trial [hidden] { display: none !important }
 .trial .trialGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -14,9 +15,16 @@
   margin-bottom: 16px;
 }
 .trial h3 { font-weight: 590; font-size: 19px; letter-spacing: -.04em; margin: 0 0 10px }
-.trial h4 { font-size: 16px; font-weight: 590; margin: 10px 0 }
-.trial p { margin: 10px 0; color: var(--ink); font-size: 15px }
-.trial .trialResult { font-size: 18px; letter-spacing: -.035em; margin-bottom: 0 }
+.trial h4 { font-size: 16px; font-weight: 590; margin: 18px 0 10px }
+.trial p { margin: 10px 0; color: var(--ink); font-size: 15px; text-wrap: pretty }
+.trial .trialResult {
+  font-size: clamp(23px, 2.2vw, 28px);
+  line-height: 1.1;
+  letter-spacing: -.05em;
+  margin-block: 8px;
+  text-wrap: balance;
+}
+.trial .scenario p { font-size: 16px; letter-spacing: -.025em; margin-block: 9px }
 .trial .trialLimit:empty { display: none }
 .trial small { display: block; color: #575751; font-size: 13px; line-height: 1.5; margin: 6px 0 0 }
 .trial .facts { margin: 8px 0; font-size: 14px }
@@ -29,55 +37,127 @@
   font-size: 14px;
 }
 .trial .facts dd { margin-left: auto }
-.trial .facts dt { color: inherit; flex: 1 1 55% }
-.trial .scenario .facts > div:last-child > * { font-weight: 640 }
+.trial .facts dt { color: inherit; flex: 1 1 45% }
+.trial .facts:first-of-type > div:last-child > * { font-weight: 640 }
 .trial details { margin: 0; border-top: 1px solid #d2d1ca; padding: 0 }
 .trial summary { font-size: 14px; line-height: 1.5; padding: 11px 0; font-weight: 550 }
 .trial summary:hover { text-decoration: underline; text-underline-offset: 4px }
 .trial details[open] { padding-bottom: 14px }
 .trial .note p { margin-top: 0; max-width: 78ch; line-height: 1.6 }
-.trial button { min-height: 40px; font-size: 14px }
-.trial [data-select] { margin: 14px 0 3px }
-.trial [data-action] { margin: 0 0 14px 5px; max-width: 100%; font-size: 15px }
-.trial .trialControls {
-  display: flex;
-  gap: 3px;
-  align-items: center;
-  padding: 3px;
-  background: var(--paper);
-  border: 1px solid #d2d1ca;
-  border-radius: 6px;
-}
-.trial .trialControls button {
-  font-size: 14px;
-  padding: 5px 0;
-  border: none;
-  border-radius: 4px;
-  flex: 1 1 auto;
-}
-.trial .trialControls [aria-pressed=true] { background: var(--ink); color: white }
-#work .trial .trialControls select {
-  width: 80px;
-  font-size: 14px;
-  min-height: 40px;
-  padding: 4px;
-  margin: 0;
-  border: 0;
-  border-left: 1px solid var(--line);
-  border-radius: 0;
-}
+.trial button { min-height: 42px; font-size: 14px }
 .trial :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+.trialActions, .trialAim, .trialSteps, .trialLine, .trialAim label {
+  display: flex;
+  align-items: center;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+}
+.trialActions { margin-top: 14px }
+.trialActions:not(:has(button:not([hidden]))), .trial [data-tested]:empty { display: none }
+.trialSteps { gap: 0 4px }
+.trialSteps button:not(.link) { min-width: 52px; padding: 5px 10px; border: none }
+.trialSteps button:hover { background: var(--paper) }
+.trialSteps button[aria-pressed=true] { background: var(--ink); color: white }
+.trialSteps [data-reset] { margin-left: auto }
+.trialLine { flex-wrap: nowrap; justify-content: space-between; gap: 8px }
+.trialLine b { font-size: 16px; letter-spacing: -.03em }
+.trialAim { padding-block: 7px; border-top: 1px solid #d2d1ca; font-size: 14px }
+.trialAim label { white-space: nowrap; flex-wrap: nowrap; gap: 8px; font-size: inherit }
+#work .trial select { width: auto; margin: 0; padding: 4px 0; min-width: 0; font-size: 14px }
+.trialStress { margin-top: 8px }
+.trial [data-tested] { margin-top: 1px }
+.trialStress label { display: flex; align-items: center; font-size: 15px; min-height: 36px; cursor: pointer }
+.trialStress input { flex-shrink: 0 }
+.trialStress small { margin-top: 0; text-wrap: pretty }
+.trialExact {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  border: 1px solid #8c8b84;
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 16px;
+  font-weight: 550;
+}
+.trialExact input {
+  border: none;
+  padding: 4px 1px 4px 4px;
+  width: 43px;
+  text-align: right;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.trialExact input::-webkit-inner-spin-button,
+.trialExact input::-webkit-outer-spin-button { appearance: none; margin: 0 }
+#work .trialExact select { width: 26px; border: 0; color: transparent }
+.trialExact option { color: var(--ink); background: var(--paper) }
+.trialExact::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: translate(-17px, -2px) rotate(45deg);
+  margin-right: -6px;
+  pointer-events: none;
+}
+.trialTrack { position: relative; margin-top: 2px; padding-inline: 9px }
+.trialTrack span {
+  position: absolute;
+  top: calc(50% - 11px);
+  height: 22px;
+  width: 2px;
+  background: var(--ink);
+  pointer-events: none;
+}
+.trialTrack input {
+  width: calc(100% + 18px);
+  max-width: none;
+  display: block;
+  margin: 0 -9px;
+  padding: 0;
+  height: 44px;
+  border: none;
+  appearance: none;
+  background: linear-gradient(var(--ink), var(--ink)) center / calc(100% - 18px) 1px no-repeat;
+  cursor: pointer;
+}
+.trialTrack input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.trialTrack input::-moz-range-thumb {
+  border: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+}
 @media (max-width: 760px) {
-  .trial { padding: 12px 0 0 }
+  .trial { padding-top: 14px }
   .trial .trialGrid { grid-template-columns: minmax(0, 1fr); gap: 20px }
-  #work .trial .trialControls :is(button,select) { min-height: 44px }
-  .trial [data-action] { margin: 6px 0 14px; width: 100% }
+  #work .trial :is(button,select,input:not([type=checkbox]),.trialStress label) { min-height: 44px }
+  .trial .scenario p { font-size: 15px }
+  .trialActions { margin-top: 10px }
+  .trialStress { margin-top: 6px }
+}
+@media (max-width: 360px) {
+  #work .trialAim select { font-size: 13px }
+  .trialSteps button:not(.link) { min-width: 46px; padding-inline: 6px }
 }
 @media (forced-colors: active) {
   .trial [aria-pressed=true] { outline: 3px solid Highlight; outline-offset: -4px }
+  .trialTrack input { appearance: auto }
+  .trialTrack span { border-left: 2px solid CanvasText }
+}
+@media screen {
+  .trial .trialPrinted { display: none }
 }
 @media print {
   .trial { padding: 8px 0 }
-  .trial .trialControls, .trial button, .trial label { display: none !important }
-  .trial .trialGrid { break-inside: avoid }
+  .trial .trialControls, .trial button, .trial label, .trialAim { display: none !important }
+  .trial .trialMain { break-inside: avoid }
 }
