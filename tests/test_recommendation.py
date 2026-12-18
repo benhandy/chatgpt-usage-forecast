@@ -76,6 +76,13 @@ class RecommendationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call('list', selection=slow['selection'])
 
+    def test_unreconciled_statement_never_claims_budget_fit(self):
+        self.data['evidence']['statement'] = '8150'
+        self.v = dict(service.book(self.data, '2025-07-01', strict=True), simulated=True)
+        self.settings['budget'] = 7990000000
+        answer = self.results('triage')[0]
+        self.assertEqual((answer['status'], answer['reason']), ('keep', 'evidence'))
+
     def test_invalid_inputs_and_no_budget(self):
         for fields in [dict(snapshot=[]), dict(price=0), dict(preference=dict(self.pref, slow=1)),
                        dict(preference=dict(goal='savings', slow=False, explicit=False)),

@@ -85,6 +85,9 @@ def recommend(view, row, settings, preference):
         return dict(context, status='keep', reason=reason, breakEven=even,
                     choice=_result(hold, total, target), previous=None)
 
+    if (view['totals']['statement_delta'] != '0' or
+            view['coverage']['represented'] < view['coverage']['days']):
+        return keep('evidence')
     if budget and total <= target:
         return keep('met')
     if key in settings['exclude']:
