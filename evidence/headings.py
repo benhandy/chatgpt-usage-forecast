@@ -13,15 +13,16 @@ from . import charges as c, export_profiles, operational, tables
 # Closed spelling variants only. In particular, a qualifier on a monetary
 # field is never removed to force a match on "amount" or "cost".
 _NAMES = {
-    'lineid': ('line identifier', 'id ligne', 'id de línea', 'zeilen id'),
-    'invoiceid': ('invoice identifier', 'billing document id', 'id de facture', 'id de factura'),
+    'lineid': ('line reference', 'linereference', 'entry id', 'entryid', 'ligne',
+               'ligne id', 'posición', 'línea', 'position', 'line identifier', 'id ligne', 'id de línea', 'zeilen id'),
+    'invoiceid': ('statement id', 'statementid', 'facture', 'factura', 'beleg', 'invoice identifier', 'billing document id', 'id de facture', 'id de factura'),
     'invoicenumber': ('invoice no', 'numéro de facture', 'número de factura', 'rechnungsnummer'),
     'servicedate': ('date of service', 'service day', 'date de service', 'fecha de servicio', 'leistungsdatum'),
     'postingdate': ('date posted', 'date de comptabilisation', 'fecha de contabilización', 'buchungsdatum'),
     'servicemonth': ('month of service', 'mois de service', 'mes de servicio', 'leistungsmonat'),
     'entity': ('legal entity', 'legalentity', 'entité juridique', 'entidad legal'),
-    'project': ('projet', 'proyecto', 'projekt'),
-    'linetype': ('entry type', 'transaction type', 'record type', 'row type', 'line category', 'line item type',
+    'project': ('project code', 'projectcode', 'project name', 'projectname', 'projet', 'proyecto', 'projekt'),
+    'linetype': ('entry type', 'entrytype', 'transactiontype', 'item type', 'itemtype', 'typ', 'transaction type', 'record type', 'row type', 'line category', 'line item type',
                  'type de ligne', 'tipo de línea', 'tipo', 'zeilentyp', 'buchungsart'),
     'description': ('descripción', 'libellé', 'beschreibung'),
     'status': ('état', 'estado', 'statut'),
@@ -82,9 +83,26 @@ def _rename(headers):
     aliases = dict(_ALIASES)
     if not fields.intersection(('account', 'accountid', 'billingaccountid')):
         aliases['account name'] = aliases['accountname'] = 'account'
+    if 'invoiceid' in fields or 'invoicenumber' in fields:
+        aliases.pop('statement id', None)
+        aliases.pop('statementid', None)
     if not fields.intersection(c.KIND):
         aliases.update(dict.fromkeys(('line label', 'label', 'line description'), 'description'))
     return [aliases.get(_words(h), h) for h in headers]
+
+
+def date_order(headers):
+    # Only supported service columns carry a date-order convention.
+    names, conventions = [], set()
+    for header in headers:
+        match = re.fullmatch(r'(.+?)\s*\((dd/mm/yyyy|dd[.]mm[.]yyyy|mm/dd/yyyy)\)', header.strip(), re.I)
+        if match and c.key(_rename([match[1]])[0]) in c.DATE:
+            names.append(match[1])
+            conventions.add('dmy' if match[2].lower().startswith('dd') else 'mdy')
+        else:
+            names.append(header)
+    c.require(len(conventions) <= 1, 'Check the date order across the service columns.')
+    return names, next(iter(conventions), None)
 
 
 def _billing(fields, amounts):
@@ -174,8 +192,12 @@ def _body(data, first, originals, fields, notes, named):
         marker = _PAGE.fullmatch(single)
         start = pos + int(bool(marker))
         end = start + len(originals)
-        if (end <= len(data) and data[start][1] == originals[0] and
-                (len(originals) == 1 or data[start+1][1] == originals[1])):
+        if (len(originals) == 2 and start < len(data) and data[start][1] == originals[-1]):
+            end = start + 1
+        elif not (end <= len(data) and data[start][1] == originals[0] and
+                  (len(originals) == 1 or data[start+1][1] == originals[1])):
+            end = None
+        if end is not None:
             c.require(output and end < len(data), f'Check the repeated header at row {row}.')
             page += 1
             if marker:
@@ -235,7 +257,8 @@ def prepare(sheet):
         op = operational.role(fields)
         if op in ('deployment', 'routing', 'quality'):
             return sheet, []
-        headers = cells if named else _rename(cells)
+        simple, order = date_order(cells)
+        headers = cells if named else _rename(simple)
         last = pos
         if not named and pos + 2 < len(sheet) and sheet[pos+1][0] == row + 1:
             pair = _combine(cells, sheet[pos+1][1])
@@ -251,6 +274,8 @@ def prepare(sheet):
             continue
         _prefix(sheet[:pos], amounts)
         notes = []
+        if order and not named:
+            notes.append('Header date convention · ' + ('day first' if order=='dmy' else 'month first'))
         if last != pos:
             notes.append(f'Read headings together on rows {row} and {sheet[last][0]}.')
         elif headers != cells:

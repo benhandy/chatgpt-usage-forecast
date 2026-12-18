@@ -44,3 +44,21 @@ class BillingBoundaries(TestCase):
             self.assertNotIn('total',v)
         blank,_ = review([q.replace(b'Z,',b',')])
         self.assertIn('withheld',str(blank['operation']['facts']))
+
+    def test_role_aliases_control_charges_even_with_usage(self):
+        for role in ['Entry type','entryType','item_type','Typ']:
+            text = f'Entry ID,{role},Amount,Currency,Input tokens\nA,Charge,20,USD,100\nB,Tax,2,USD,\n,Current charges total,22,USD,'
+            r,_ = review([text.encode()])
+            self.assertTrue(r['reconciled'])
+            self.assertEqual(r['total'],'22')
+            self.assertIn('tax', str(r['items']))
+            self.assertFalse(review([text.replace(role,'Other').encode()])[0]['ready'])
+
+    def test_order_from_header_and_repeated_control(self):
+        data = ('Línea,Tipo,Fecha de servicio (DD/MM/YYYY),Importe,Moneda\n'
+                ',Total,,20,USD\nA,Cargo,04/03/2026,20,USD\n,Total,,20,USD')
+        r,_ = review([data.encode()])
+        self.assertIn('Mar',r['caption'])
+        self.assertEqual(r['total'],'20')
+        self.assertTrue(r['reconciled'])
+        self.assertFalse(review([data.replace('20','21',1).encode()])[0]['ready'])

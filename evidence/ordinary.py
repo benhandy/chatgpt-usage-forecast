@@ -41,6 +41,13 @@ def _records(data, fields, role, profile):
     require(len(nonempty) == len(set(nonempty)), 'Use distinct column headers. Two names have the same meaning.')
     require(0 < len(data) <= 100_032, tables.SIZE)
     k = profile['kind'] if profile else c.first(fields, c.KIND)
+    # Unknown metadata is never authoritative. If it carries a control
+    # or unit instead of a harmless annotation, stop before adding rows.
+    known = (set(c.DATE + c.ID + c.END + c.CURRENCY + c.KIND + c.DIMENSIONS) |
+             set(c.COST) | {'unit','units','amountunit','costunit','moneyunit','currencyunit',
+                            'amountunits','costunits','moneyunits','currencyunits','note','notes',
+                            'internalnote','comment','comments','nota','notas','memo'})
+    inspect = [(i,f) for i,f in enumerate(fields) if f not in known and f]
     lines = []
     for row, cells in data:
         require(len(cells) <= len(fields) or not any(cells[len(fields):]),
@@ -56,6 +63,15 @@ def _records(data, fields, role, profile):
             # Only an explicit line label or a leading ledger field can be a
             # footer. Notes, names of contacts and arbitrary text have no weight.
             if not profile:
+                for col,field in inspect:
+                    text = record[field]
+                    if not text or len(text)>70:
+                        continue
+                    require(not re.fullmatch(
+                        r'(?i)(?:(?:grand|current charges|new charges|invoice|statement|net|sub|project) *)?total'
+                        r'|amount due|previous balance|payment applied|(?:usd? )?cents?|minor units?|micros?', text)
+                        or field in ('label','name','linelabel','linedescription','labeltext'),
+                        f'Check column {c.letter(col)} on row {row}. Label the units and summaries explicitly.')
                 labels = ('label','name','description','item','linelabel','linedescription','category')
                 leading = set(c.ID + c.DATE + c.KIND + ('provider','vendor'))
                 if not raw and not any(record.get(name) for name in c.ID + c.DATE):
@@ -172,6 +188,10 @@ def _parse(raw, choices, memory, item):
     if len(sheets) > 1 and not paired and not partitions:
         item['notes'].append('Only this sheet had a recognized table. Other sheets were excluded.'
                              if unique else 'You chose this sheet. Other sheets were excluded.')
+    order = {note for notes in prepared.values() for note in notes if note.startswith('Header date convention')}
+    if order:
+        require(len(order)==1, 'Check for competing date conventions across the workbook.')
+        choices = dict(choices,dates='dmy' if next(iter(order)).endswith('day first') else 'mdy')
     lines = _records(sheet[offset+1:], fields, role, profile)
     if role not in ('invoice','reported'):
         item['notes'].append('Separate evidence · adds no charges.')
@@ -192,6 +212,12 @@ def _parse(raw, choices, memory, item):
             item['notes'].append('To measure rollout, add eligible calls, switches and returns for the same deployment and period.')
         require(not cols, 'Keep charges in a separate table from deployment, routing or quality records.')
         return role, [d for row,d in lines]
+    if role == 'invoice' and len(lines) > 2 and lines[0][1]['type']=='total':
+        matches = [n for n,d in lines[1:] if d == lines[0][1]]
+        require(len(matches)==1, 'Check the opening amount against a single matching total below the lines.')
+        item['notes'].append(f'Row {lines[0][0]} repeats the control on row {matches[0]}. Checked once.')
+        lines = lines[1:]
+        prepared[index] = True
     if role == 'reported' and not profile and 'linetype' in fields and c.first(fields,c.ID) is not None:
         # Usage columns can accompany a real line ledger. Require explicit
         # charge kinds and identifiers, not just an amount on a meter report.
@@ -299,9 +325,9 @@ def _balance(result, group, code, ledger, gap, settled):
     result.update(caption=('in new charges' if settled else 'in charge lines') + ' · ' +
                   ledger['dates'] + ' · ' + code, printedDue=display(due))
     if gap:
-        which = next(k for _,k,_,d in reversed(group['checks']) if d)
-        label = 'amount due' if which == 'amount due' else 'charges'
-        expected = group['expected_due'] if which == 'amount due' else group['total']
+        which, printed = next((k,n) for _,k,n,d in reversed(group['checks']) if d)
+        label = 'amount due' if which == 'amount due' else 'subtotal' if 'subtotal' in which else 'charges'
+        expected = printed + gap
         explanation = ''
         if (label == 'amount due' and carry > 0 and 'previous balance' in account
                 and not {'payment','current payment'} & account.keys()):

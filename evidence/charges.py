@@ -106,7 +106,7 @@ def kind(s, cloud):
              'closingbalance','remainingbalance','outstandingbalance'):
         return 'amount due'
     if k in ('total','invoicetotal','statementtotal','grandtotal','newcharges','currentcharges',
-             'currentperiodcharges','nettotal','totalnewcharges','totalcurrentcharges','totalamount','totalbilled','totalcharges'):
+             'currentchargestotal','currentperiodcharges','nettotal','totalnewcharges','totalcurrentcharges','totalamount','totalbilled','totalcharges'):
         return 'total'
     if k.startswith('subtotal') or k.endswith('subtotal'):
         return 'subtotal'
