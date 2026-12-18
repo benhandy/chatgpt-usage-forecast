@@ -247,15 +247,88 @@ def _parse(raw, choices, memory, item, *, standalone=False):
     tables.checkpoint()
     candidates = []
     prepared = {}
+    identities = set()
     for idx, original in sheets:
         sheet, notes = headings.prepare(original)
         if match := _detect(sheet):
+            if len(sheets) > 1 and 'invoiceid' in match[1]:
+                # An alias useful for reading one export need not denote the
+                # same key in a different accounting system's summary.
+                source_row = sheet[match[0]][0]
+                source = next(row for n, row in original if n == source_row)
+                fields = {c.key(value) for value in source}
+                names = fields & {'statementid', 'billingdocumentid'}
+                identities.update(names or {'invoiceid'})
             candidates.append((idx,sheet,match))
             if notes:
                 prepared[idx] = notes
+        elif len(sheets) > 1 and (entry := statements.vertical(idx, sheet)):
+            candidates.append(entry)
         elif len(sheets)>1 and _may_hold_money(sheet):
             raise Invalid(f'Sheet {idx} may contain additional money. Check its headers or separate it.')
     require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
+    require(len(identities) <= 1, 'The sheets identify different documents. Check the invoice and statement IDs.')
+    groups = _separate(candidates) if len(candidates) > 1 else None
+    if groups:
+        # A file-level mapping is unsafe across independently scoped bills.
+        # Check the sections independently and retain qualified local facts.
+        item.update(role='Separate bills', notes=[])
+        sections, blocked, count = [], False, 0
+        for group in groups:
+            label = 'Sheets ' + ', '.join(str(entry[0]) for entry in group)
+            if len(group) == 1:
+                label = f'Sheet {group[0][0]}'
+            part = {}
+            try:
+                local = {x[0]: prepared[x[0]] for x in group if x[0] in prepared}
+                role, ledger = _section(raw, {}, {}, part, group, local, sheets, False, separate=True)
+                require(role == 'invoice' and len(ledger['groups']) == 1,
+                        'Keep each bill in one currency.')
+                count += ledger['count']
+                info = dict(facts=[])
+                _describe(info, ledger, False)
+                caption = info['caption']
+                if 'residual' in info:
+                    caption = 'Disputed · ' + ledger['dates']
+                    blocked = True
+                sections.append(dict(label=label, amount=info['title'], detail=caption))
+                item['notes'].extend([f"{label} · {info['title']} {caption}", *part['notes'], info['detail']])
+            except (Invalid, Question) as e:
+                reason = str(e) if isinstance(e, Invalid) else e.data['text']
+                item['notes'].append(f'{label} · {reason}')
+                blocked = True
+        if blocked:
+            raise Invalid('Some bills need a separate check. See the sheet numbers in How we read this.')
+        return 'separate', dict(count=count, sections=sections)
+    return _section(raw, choices, memory, item, candidates, prepared, sheets, standalone)
+
+
+def _separate(entries):
+    """Partition only on one explicit, complete invoice key. Never join by value."""
+    by_id = defaultdict(list)
+    common = None
+    for entry in entries:
+        _, sheet, (off, fields, role, profile, _) = entry
+        names = set(fields) & {'invoiceid','invoicenumber'}
+        if role != 'invoice' or profile or len(names) != 1:
+            return None
+        name = names.pop()
+        if fields.count(name) != 1 or common and common != name:
+            return None
+        common = name
+        col = fields.index(name)
+        values = {row[col].strip() if col < len(row) else '' for _, row in sheet[off+1:]}
+        if len(values) != 1 or '' in values:
+            return None
+        by_id[values.pop()].append(entry)
+    if len(by_id) <= 1:
+        return None
+    require(all(any(statements.section(e) == 'detail' for e in g) for g in by_id.values()),
+            'An invoice ID on a summary has no matching detail. Check the invoice IDs on both sheets.')
+    return list(by_id.values())
+
+
+def _section(raw, choices, memory, item, candidates, prepared, sheets, standalone, separate=False):
     candidates, partitions = statements.partitions(candidates) if len(candidates)>1 else (candidates,[])
     paired = statements.linked(candidates)
     if paired:
@@ -278,9 +351,8 @@ def _parse(raw, choices, memory, item, *, standalone=False):
     for idx,notes in prepared.items():
         item['notes'].extend(f'Sheet {idx} · {note}' for note in notes)
     if partitions:
-        item['notes'].append('Separate projects on sheets ' + ', '.join(map(str,partitions)) +
-                             ' share one invoice and have distinct line IDs.')
-    if len(sheets) > 1 and not paired and not partitions:
+        item['notes'].extend(statements.partition_notes(partitions))
+    if len(sheets) > 1 and not paired and not partitions and not separate:
         item['notes'].append('Only this sheet had a recognized table. Other sheets were excluded.'
                              if unique else 'You chose this sheet. Other sheets were excluded.')
     order = {note for notes in prepared.values() for note in notes if note.startswith('Header date convention')}
@@ -395,7 +467,13 @@ def _parse(raw, choices, memory, item, *, standalone=False):
     reused = match in LAYOUT and match in fields and 'amount' not in choices
     if reused:
         choices = dict(choices, amount=str(fields.index(match)))
-    ledger = c.summarize(lines, fields, cols, profile, choices, weights=weights)
+    independent = None
+    if paired:
+        idx, summary, (off, labels, _, _, _) = paired[1]
+        control = _records(summary[off+1:], labels, 'invoice', None)
+        independent = statements.control(paired[1], control, choices)
+    ledger = c.summarize(lines, fields, cols, profile, choices, weights=weights,
+                         independent_total=independent)
     if reused and any(diff for g in ledger['groups'].values() for _,_,_,diff in g['checks']):
         # A previous mapping is a convenience, never permission to ignore a new discrepancy.
         c.summarize(lines,fields,cols,profile,{k:v for k,v in choices.items() if k != 'amount'})
@@ -405,9 +483,7 @@ def _parse(raw, choices, memory, item, *, standalone=False):
     item['notes'].extend(ledger['notes'])
     if paired:
         require(role=='invoice', 'A reported price cannot establish the statement amount.')
-        idx, summary, (off, labels, _, _, _) = paired[1]
-        control = _records(summary[off+1:], labels, 'invoice', None)
-        statements.attach(ledger, paired[1], control, item['notes'])
+        statements.attach(ledger, paired[1], control, item['notes'], choices)
         detail_ids = partitions or [index]
         item['notes'].append('Counted details on sheet ' + ', '.join(map(str,detail_ids)) +
                              f'. Sheet {idx} contributes checks only.')
@@ -586,6 +662,13 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
                                        detail='Review the affected checks before assessing the rollout.',
                                        facts=[i['failure'] for i in result['items'] if i.get('failure')])
         result['detail'] = 'Your other files stay here while you check this one.' if len(files)>1 else ''
+        return result, None
+    if sources['separate']:
+        result.update(title='Separate bills.', detail='Each invoice was checked separately. No combined balance.',
+                      sections=[entry for group in sources['separate'] for entry in group['sections']])
+        if len(files) > 1:
+            result.update(ready=False, detail='Keep a workbook with separate bills on its own.')
+            result['items'][0]['error'] = result['detail']
         return result, None
     if len(bills) > 1:
         _compare(result, sorted(bills,key=lambda b: b['low'] or c.date.min))
