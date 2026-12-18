@@ -69,6 +69,15 @@ class Uploads:
             raise PreflightError('Save the JSON document as UTF-8 and try again.') from None
         if len(content) > 16_000_000:
             raise PreflightError('The file exceeds 16 MB. Use at most 16,000,000 bytes.')
+        if raw.startswith('workspace,'):
+            from .attribution import reporting
+            try:
+                raw = reporting(raw)
+            except ValueError as error:
+                raise PreflightError(str(error)) from None
+            content = raw.encode('utf-8')
+            if len(content) > 16_000_000:
+                raise PreflightError('The normalized report exceeds 16 MB. Split it into smaller periods.')
         self.expire()
         try:
             v = snapshot(content, utc().date().isoformat(), False)

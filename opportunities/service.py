@@ -178,6 +178,25 @@ def snapshot(raw, day, actors):
 
 
 def query(path, request, file=None, uploads=None):
+    if request.get('op') == 'link':
+        from .attribution import link
+        check(uploads is not None)
+        token, current = request['upload'], request['current']
+        uploads.read(token)
+        check(token in uploads.pending)
+        if current is not None:
+            check(current and current != token)
+            uploads.read(current)
+            check(current in uploads.active)
+        try:
+            return link(uploads, request)
+        except (TypeError, KeyError, ArithmeticError):
+            return {'hint':'Check the period and provider totals.'}
+        except ValueError as error:
+            return {'hint':str(error)}
+        finally:
+            if current is not None:
+                uploads.forget(token)
     if request.get('op') == 'preflight':
         check(uploads is not None and request.keys() == {'op','raw'})
         return uploads.preflight(request['raw'])
