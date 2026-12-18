@@ -41,6 +41,12 @@ class Reporting(unittest.TestCase):
             with self.assertRaises(PreflightError):
                 self.put(*case)
 
+    def test_alias_hint(self):
+        with self.assertRaises(PreflightError) as caught:
+            self.put(ROW.replace('Lab', 'Sensitive Label'))
+        self.assertIn('workspace ID', caught.exception.hint)
+        self.assertNotIn('Sensitive', caught.exception.hint)
+
     def test_movement(self):
         v = self.view(self.put(ROW))
         old = ROW.replace('01-10','01-03').replace('01-12','01-05').replace('10.125','12')

@@ -2,7 +2,7 @@
 import json
 import re
 
-from evidence.ingest import HEADER, loads
+from evidence.ingest import HEADER, loads, code
 
 
 class PreflightError(ValueError):
@@ -108,6 +108,16 @@ def _structure(raw):
 
 def hint(raw, error):
     reason = str(error)
+    if reason == 'Expected a short, non-sensitive identifier.':
+        data = loads(raw)
+        doc = data.get('evidence', data)
+        for name in ('workspace', 'source'):
+            try:
+                code(doc[name])
+            except ValueError:
+                return (f'Check the {name} ID. Use a non-sensitive alias of 1–64 characters. '
+                        'Start with a letter or digit. Use letters, digits, periods, dashes or '
+                        'underscores instead of spaces. Keep this alias consistent across exports.')
     if reason == 'Malformed JSON or duplicate keys.':
         return _syntax(raw)
     match = re.fullmatch(r'Row ([1-9][0-9]{0,5}): (.+)', reason)
