@@ -40,6 +40,8 @@ function reading(v, story) {
   const figure = compare && !same && !v.change ? gap : total;
   const caption = story?.caption || (credits ? "credits used" : !compare ? (v.kind === "manual" ? "spent" : "in recorded charges")
     : same ? "on budget" : under ? "under budget" : "over budget");
+  const relative = story && compare && !same && v.budget !== "0"
+    ? ` (${percentage(delta, v.budget)} ${under ? "below" : "above"})` : "";
   let detail = "";
   if (credits) {
     const peak = v.peak;
@@ -49,8 +51,8 @@ function reading(v, story) {
     detail += " A bill needs the plan’s rates and allowance.";
   }
   else if (v.change && gap != null)
-    detail = same ? "On budget." : `${gap} ${under ? "under" : "over"} the ${amount(v.budget)} budget.`;
-  else if (compare) detail = `${total} spent against a budget of ${amount(v.budget)}.`;
+    detail = same ? "On budget." : `${gap} ${under ? "under" : "over"} the ${amount(v.budget)} budget${relative}.`;
+  else if (compare) detail = `${total} spent against a budget of ${amount(v.budget)}${relative}.`;
   else if (partial && gap != null)
     detail = (same ? "Recorded charges alone match the budget."
       : `Recorded charges alone are ${gap} ${under ? "below" : "above"} the ${amount(v.budget)} budget.`)
@@ -157,15 +159,22 @@ const decimal = 'inputmode="decimal"';
 const budget = (value) => input("budget", "Budget (optional)", decimal, value);
 
 export function createDesk({ init, hasBill, restore, release }) {
-  let current, draft, previewToken, expiry, timer;
+  let current, draft, previewToken, expiry, timer, returnView;
   const active = () => current || hasBill();
   const resume = () => {
+    if (expiry && Date.now() >= expiry) return expire();
     draft = null;
     if (hasBill()) {
       surface(true);
       restore();
-    } else if (current) result();
-    else setup();
+    } else if (current) {
+      result();
+      if (returnView) {
+        returnView();
+        returnView = null;
+        $("showMath").focus({ preventScroll: true });
+      }
+    } else setup();
   };
   function discard() {
     releaseToken(previewToken);
@@ -174,7 +183,7 @@ export function createDesk({ init, hasBill, restore, release }) {
   function reset() {
     discard();
     clearTimeout(timer);
-    current = draft = expiry = null;
+    current = draft = expiry = returnView = null;
     release();
   }
   function clear(message) {
@@ -233,7 +242,7 @@ export function createDesk({ init, hasBill, restore, release }) {
     }
   }
   function openBill(upload, deadline) {
-    current = draft = null;
+    current = draft = returnView = null;
     clearTimeout(timer);
     expiry = null;
     if (upload) startTimer(deadline);
@@ -457,6 +466,7 @@ export function createDesk({ init, hasBill, restore, release }) {
       proof.hidden = !proof.hidden;
       $("showMath").setAttribute("aria-expanded", String(!proof.hidden));
     };
+    $("showMath").focus({ preventScroll: true });
     const foldedLabel = $("more")?.textContent;
     if ($("more")) $("more").onclick = () => {
       const hidden = !$("remaining").hidden;
@@ -482,21 +492,29 @@ export function createDesk({ init, hasBill, restore, release }) {
     });
     if (edit) $("edit").onclick = () => manual(opened ? v : draft, v);
     if (opened) {
-      $("change").onclick = () => setup();
+      $("change").onclick = () => {
+        returnView = rememberDetails();
+        setup();
+      };
       $("clear").onclick = confirmClear;
     } else $("openAnalysis").onclick = () => {
       const restore = rememberDetails();
       release();
       draft = null;
+      returnView = null;
       current = v;
       history.replaceState(null, "", "/workspace#analysis");
       result();
       restore();
+      $("showMath").focus({ preventScroll: true });
     };
   }
 
   function rememberDetails() {
-    const buttons = Array.from(document.querySelectorAll('.ledger .columns[aria-expanded=true]'), b => b.id);
+    // Remember disclosure ids only. Never carry a draft, note or label across views.
+    const buttons = Array.from(document.querySelectorAll(
+      '#showMath[aria-expanded=true], #more[aria-expanded=true], .ledger .columns[aria-expanded=true]'
+    ), b => b.id);
     return () => {
       const y = window.scrollY;
       buttons.forEach(id => $(id)?.click());
@@ -557,12 +575,8 @@ export function createDesk({ init, hasBill, restore, release }) {
           const next = { ...v, budget: delta.budget, difference: delta.difference };
           if (opened) current = next;
           else if (draft) draft.budget = delta.budget ?? "";
-          const expanded = !$("proof").hidden;
-          const allProviders = $("remaining") && !$("remaining").hidden;
           const restore = rememberDetails();
           report(next, opened);
-          if (expanded) $("showMath").click();
-          if (allProviders && $("remaining").hidden) $("more").click();
           restore();
           $("showMath").focus({ preventScroll: true });
         } catch {

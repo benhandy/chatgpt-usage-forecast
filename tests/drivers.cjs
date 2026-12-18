@@ -62,6 +62,12 @@ const header = "date,provider,amount,currency\n";
       assert.equal(await text("#dates0"), detail);
       assert.match(await text("#proof"), /Net change \+\$80/);
     }
+    await p.click("#change");
+    await load("#file", example("current").replace("USD", "GBP"));
+    await p.waitForSelector("#hint:visible");
+    await p.click("#resume");
+    assert.equal(await text("#dates0"), detail);
+    assert.match(await text("#proof"), /Net change \+\$80/);
     console.log("PASS · one-step matched evidence, signed offsets and reversible budget edits");
 
     await p.click("#ownerNote summary");
