@@ -77,8 +77,8 @@ def _invoice_columns(first):
 def extract(raw):
     if not raw[:256].lstrip(b' \r\n\t\xef\xbb\xbf').startswith((b'{', b'[')):
         return None
-    text = tables._decode(raw)
     try:
+        text = tables._decode(raw)
         records = list(tables._records(text, depth=8))
     except (ValueError, RecursionError):
         return None  # the ordinary decoder applies stricter limits

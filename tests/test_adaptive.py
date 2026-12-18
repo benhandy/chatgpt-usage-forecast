@@ -114,3 +114,6 @@ class SettlementTest(unittest.TestCase):
         raw = (b'[{"invoiceId":"one","currency":"USD","items":[{"name":"Gear","amount":5}]},'
                b'{"invoice":{"subtotal":5,"amountDue":5}}]')
         self.assertFalse(read(raw)['ready'])
+
+    def test_invalid_encoding_is_held(self):
+        self.assertFalse(read(b'{"invoice":"\x81"}')['ready'])
