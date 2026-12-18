@@ -104,7 +104,8 @@ function detail(v, row, m, signed) {
   const shareNote = share ? `<strong>${share} of current recorded charges</strong>` : "";
   const label = esc(row.name);
   let html = daily(now, label, m);
-  let check = "Match the daily totals to the statement before acting.";
+  let check = v.gaps ? "Incomplete period. These amounts cover recorded days only."
+    : "Match the daily totals to the statement before acting.";
   if (v.change) {
     const absent = !prior || !now;
     const pairs = row.pairs;
@@ -130,25 +131,29 @@ function ledger(v, list, m, signed) {
   const paired = !!v.change;
   const labels = paired ? ["Earlier", "Current", "Change"] : ["Share", "Recorded"];
   const money = x => x == null ? "Absent" : m(x);
+  // State a three-letter currency once in the heading. Keep it with each
+  // value in the accessible name so amounts line up at narrow widths.
+  const code = v.currency === "USD" ? "" : v.currency;
+  const compact = text => code ? text.replace(code + " ", "") : text;
   const cells = values => values.map((text, i) =>
-    `<span><i>${labels[i]} </i>${text}</span>`).join("");
+    `<span><i>${labels[i]} ${code && text.includes(code) ? code + " " : ""}</i>${compact(text)}</span>`).join("");
   const amounts = row => paired
     ? [money(row.prior), money(row.now), signed(row.delta)]
     : [percentage(row.amount, v.total) || "—", m(row.amount)];
   const totals = paired ? [m(v.earlier.total), m(v.total), signed(v.change.delta)]
     : [v.total === "0" ? "—" : "", m(v.total)];
-  const wide = [...list.flatMap(amounts), ...totals].some(x => x.length > 10);
+  const wide = [...list.flatMap(amounts), ...totals].some(x => compact(x).length > 10);
   const entries = list.map((row, i) => `<div class="provider">
     <button type="button" class="columns" id="provider${i}" aria-expanded="false" aria-controls="dates${i}">
       <span><bdi>${esc(row.name)}</bdi></span>${cells(amounts(row))}
     </button><div class="daily" id="dates${i}" hidden></div></div>`);
   const visible = paired ? Math.min(6, list.length) : 4;
   return `<section class="ledger${paired ? " paired" : ""}${wide ? " lengthy" : ""}" aria-label="Provider totals">
-    <div class="columns labels"><h2>Provider</h2>${labels.map(s => `<span>${s}</span>`).join("")}</div>
+    <div class="columns labels"><h2>Provider${code ? " · " + code : ""}</h2>${labels.map(s => `<span>${s}</span>`).join("")}</div>
     ${entries.slice(0, visible).join("")}
     ${entries.length > visible ? `<div id="remaining" hidden>${entries.slice(visible).join("")}</div>
       <button id="more" class="quiet" aria-controls="remaining" aria-expanded="false">Show ${entries.length - visible} more</button>` : ""}
-    <div class="columns sum"><strong>Total</strong>${cells(totals)}</div>
+    <div class="columns sum"><strong>${v.gaps ? "Partial total" : "Total"}</strong>${cells(totals)}</div>
     ${paired && list.some(r => r.prior === null || r.now === null) ? "<small>Absent means no matching name. The change column includes the amount recorded in just one export.</small>" : ""}
     </section>`;
 }

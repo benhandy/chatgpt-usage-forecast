@@ -258,7 +258,7 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
 .ledger.lengthy .columns:not(.labels) { grid-template-columns: 1fr; text-align: left; font-size: 15px }
 .ledger.lengthy .columns span:not(:first-child) { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap }
 .ledger.lengthy .columns span i { position: static; width: auto; height: auto; clip-path: none; font-style: normal; color: #595953 }
-.ledger.lengthy .labels span { display: none }
+.ledger.lengthy .columns.labels span { display: none }
 .ledger.lengthy .matched { display: block }
 @container (max-width:420px) {
   .ledger .columns { font-size: 16px; padding-block: 13px }
