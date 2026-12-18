@@ -19,7 +19,8 @@ function ask(item, name) {
     <p>${esc(q.why)}</p>
     ${q.options.map((option, index) =>
       `<button id="answer${index}" class="pick"><span>${esc(option.label)}
-        ${option.detail ? `<small>${esc(option.detail)}</small>` : ""}</span>
+        ${option.detail ? `<small>${option.detail.split(" · ").map(esc).map(part =>
+          `<span>${part}</span>`).join(" · ")}</small>` : ""}</span>
         <span aria-hidden="true">→</span></button>`).join("")}
   </section>`;
 }
@@ -51,8 +52,9 @@ function layoutTools(item, i) {
   const layout = item.layout;
   if (!layout) return "";
   const saved = remembered(layout);
-  const key = esc(layout.value);
+  const key = esc(layout.value.replace(/(.+)(amount|cost|price)$/, "$1 $2"));
   return `<div class="fileLayout"><small>${layout.reused ? "Used saved layout" : "Amount column"} · ${key}</small>
+    ${layout.reused ? quiet("editLayout" + i, "Change column") : ""}
     ${quiet("layout" + i, saved ? "Forget this layout" : "Remember this layout")}
     <small>Only the column rule is saved in this browser.</small></div>`;
 }
@@ -67,10 +69,11 @@ function heading(v) {
 
 function context(v) {
   const op = v.operation;
-  if (!op || (v.outcome && !op.critical)) return "";
+  const result = v.outcome?.bill.outcome;
+  if (!op || (result && (!op.critical || result.records.some(r => r.quality.status === "critical")))) return "";
   return `<section class="fileContext${op.critical ? " critical" : ""}">
     <h2>${esc(op.summary)}</h2>${op.detail !== v.detail ? `<p>${esc(op.detail)}</p>` : ""}
-    ${op.next && !op.next.startsWith("Add ") ? `<p>${esc(op.next)}</p>` : ""}
+    ${!op.critical && op.next && !op.next.startsWith("Add ") ? `<p>${esc(op.next)}</p>` : ""}
   </section>`;
 }
 
@@ -116,7 +119,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     deck.addEventListener("leaveBatch", () => {
       if (pending) $("stopBatch").click();
       else if (draft !== active || !active) cancel();
-      else change();
+      else { position = locationInView(); change(); }
     });
     deck.closest(".desk").onkeydown = event => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -134,10 +137,12 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const opened = active === state;
     const stage = opened ? "Analysis" : active ? "Preview changes" : "Preview";
     const previous = !v.ready && (active || prior?.state);
+    const status = previous ? (active ? "Previous analysis" : "Previous preview") +
+      (previous.v.outcome ? " · Whole workspace" : "") : stage;
     const index = v.items.findIndex(item => item.question);
     const question = index < 0 ? "" : ask(v.items[index], label(sources[index].file, index));
     const add = v.operation?.next?.startsWith("Add ") && !v.outcome ? v.operation.next : "Add files";
-    const read = proof(v, sources, log);
+    const read = previous ? proof(previous.v, previous.sources, previous.log) : proof(v, sources, log);
     const list = `<div class="fileSources">
       <ol>${v.items.map((item, i) => attachment(item, i, sources)).join("")}</ol>
       <input type="file" accept="${formats}" hidden id="addFiles" multiple>
@@ -153,18 +158,19 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       : "This session ends on reload or after an hour."}</p>
       ${opened ? `<div class="tools">${controls}</div>` : ""}`;
     const rollback = prior && !active ? quiet("restoreBatch", "Undo changes") : "";
+    const toolbar = opened ? "" : `<div class="tools fileConfirm">${rollback}${controls}</div>`;
     const body = `<div id="fileDeck">${question}${v.outcome ? "" : context(v)}
       ${previous ? `<small>${esc(v.detail)}</small>` : ""}
       <div id="fileAlert" role="alert" tabindex="-1"></div>
-      ${list}${opened ? "" : `<div class="tools">${rollback}${controls}</div>`}
+      ${list}${v.outcome ? "" : toolbar}
       <div id="layoutStatus" role="status"></div>
     </div>`;
     if (v.outcome) {
-      page(stage, `${context(v)}<div id="billResult">${renderOutcome(v)}</div>
+      page(stage, `${toolbar}${context(v)}<div id="billResult">${renderOutcome(v)}</div>
         <div class="fileEvidence"><div>${read}</div>${body}</div><div class="shelf">${foot}</div>`, "", false);
     } else {
       const lead = previous ? previous.v : v;
-      page(heading(lead), body, previous ? (active ? "Previous analysis" : "Previous preview") : stage, false, {
+      page(heading(lead), body, status, false, {
         lead: `${lead.detail ? `<p>${esc(lead.detail)}</p>` : ""}${read}`,
         foot,
       });
@@ -184,7 +190,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       $("clear").onclick = clear;
     }
     if (v.outcome) wireOutcome($("billResult"), v, next => check({...state, next}, "goal"));
-    const target = $("fileQuestion") || document.querySelector(".fileError, .outcomeVerdict h2, .desk h1");
+    const target = $("fileQuestion") || document.querySelector(".fileError, .outcomeVerdict h2") || document.querySelector(".desk h1");
     target.tabIndex = -1;
     target.focus({preventScroll:true});
     if (target.getBoundingClientRect().bottom > innerHeight)
@@ -196,10 +202,10 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const add = selected => {
       if (selected.length) check({...state, sources: [...sources, ...Array.from(selected, source)]});
     };
-    const modify = (i, replacement, entry) => {
+    const modify = (i, replacement, entry, action) => {
       const next = sources.slice();
       next.splice(i, 1, ...replacement);
-      check({...state, sources:next, log:entry ? [...log, `File ${i + 1} · ${entry}`] : log});
+      check({...state, sources:next, log:entry ? [...log, `File ${i + 1} · ${entry}`] : log}, action);
     };
     if (index >= 0) {
       const q = v.items[index].question, row = sources[index];
@@ -233,6 +239,8 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     };
     sources.forEach((row, i) => {
       const layout = v.items[i].layout;
+      if (layout?.reused) $("editLayout" + i).onclick = () =>
+        modify(i, [{...row, omit:layout.key}], "Reopened the saved column choice");
       if (layout) $("layout" + i).onclick = () => {
         const saved = remembered(layout);
         if (saved) forget(layout);
@@ -254,8 +262,11 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
         };
         replacement.click();
       };
-      if ($("undo" + i)) $("undo" + i).onclick = () =>
-        modify(i, [{...row, answers:row.answers.slice(0, -1)}], "Undid " + row.answers.at(-1).label);
+      if ($("undo" + i)) $("undo" + i).onclick = () => {
+        const last = row.answers.at(-1);
+        const omit = last.key === "amount" ? layout?.key : row.omit;
+        modify(i, [{...row, omit, answers:row.answers.slice(0, -1)}], "Undid " + last.label, "undo");
+      };
     });
   }
 
@@ -297,8 +308,13 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       sources.forEach(({answers}, i) => {
         if (answers.length) choices[i] = Object.fromEntries(answers.map(a => [a.key, a.value]));
       });
-      v = await review(sources.map(s => s.file), choices, candidate.next, request.signal);
-      if (goal && !v.outcome) throw Error("Check the goal and the original evidence, then retry.");
+      const omitted = sources.map(s => s.omit).filter(Boolean);
+      v = await review(sources.map(s => s.file), choices, candidate.next, request.signal, omitted);
+      if (goal) {
+        const unchanged = result => JSON.stringify({...result, outcome:undefined});
+        if (!v.outcome || unchanged(v) !== unchanged(candidate.v))
+          throw Error("Check the goal and the original evidence, then retry.");
+      }
     } catch (error) {
       if (!current()) return;
       done();
@@ -316,7 +332,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     }
     if (!current()) return;
     done();
-    if (!active && draft?.v.ready && !v.ready) prior = {state:draft, position:before};
+    if (action !== "undo" && !active && draft?.v.ready && !v.ready) prior = {state:draft, position:before};
     if (v.ready) prior = null;
     const state = { ...candidate, v };
     if (action === "accept") {
@@ -329,7 +345,8 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       if (!active) commit(resume);
       active = state;
       draw(state);
-      restore({...before, focus:"addMore"});
+      restore({...before, focus:v.outcome ? "main" : "addMore"});
+      if (v.outcome) document.querySelector(".outcomeVerdict h2")?.focus({preventScroll:true});
       return;
     }
     // Changing the next goal applies only to the analysis that owned the form.
@@ -340,7 +357,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       const heading = document.querySelector(".outcomeVerdict h2");
       heading?.focus();
       heading?.scrollIntoView({block:"nearest"});
-    } else if (before.open.includes("readFiles")) $("readFiles").open = true;
+    } else if (v.ready && before.open.includes("readFiles")) $("readFiles").open = true;
   }
 
   history.pushState(null, "");
