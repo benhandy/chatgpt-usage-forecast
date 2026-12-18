@@ -460,8 +460,13 @@ def _cell(cell, shared, styles, mac, default='0'):
     return value
 
 
-def _sheet(archive, name, budget, shared, styles, mac):
-    rows, last, found = [], 0, False
+class _Worksheet(list):
+    """Record a duplicated title without exposing or trusting the sheet name."""
+    title_echo = False
+
+
+def _sheet(archive, name, budget, shared, styles, mac, title):
+    rows, last, found = _Worksheet(), 0, False
     columns = {}
     for parent, node in _nodes(archive, name, 'worksheet'):
         if node.tag == 'col' and 'style' in node.attrib:
@@ -495,6 +500,7 @@ def _sheet(archive, name, budget, shared, styles, mac):
         budget.add(rows, number, cells)
         last = number
     _check(found)
+    rows.title_echo = bool(rows and rows[0] == (1, [title]))
     return rows
 
 
@@ -513,7 +519,7 @@ def _workbook(archive):
         _check(not item.flag_bits & 1 and item.compress_type in (0, 8), VALUES)
         _check(item.is_dir() or name.endswith(('.xml', '.rels')) or
                re.fullmatch(r'xl/media/[^/]+\.(?:png|jpeg|jpg|gif)', name, re.I), VALUES)
-    sheets, links, shared, mac = [], {}, [], False
+    sheets, titles, links, shared, mac = [], [], {}, [], False
     workbook = 'xl/workbook.xml'
     relationships = 'xl/_rels/workbook.xml.rels'
     for _, node in _nodes(archive, relationships, 'Relationships'):
@@ -541,6 +547,7 @@ def _workbook(archive):
             path = target[1:] if target.startswith('/') else 'xl/' + target
             _check(re.fullmatch(r'xl/worksheets/[^/]+\.xml', path) and path not in sheets)
             sheets.append(path)
+            titles.append(node.get('name', ''))
     _check(0 < len(sheets) <= 16, 'Export up to 16 worksheet tabs per file.')
     strings = 'xl/sharedStrings.xml'
     if strings in archive.namelist():
@@ -557,7 +564,7 @@ def _workbook(archive):
             for _ in _nodes(archive, name):
                 pass
     budget = _Budget()
-    result = [(i, _sheet(archive, name, budget, shared, styles, mac))
+    result = [(i, _sheet(archive, name, budget, shared, styles, mac, titles[i-1]))
               for i, name in enumerate(sheets, 1)]
     _check(any(rows for _, rows in result))
     return result
