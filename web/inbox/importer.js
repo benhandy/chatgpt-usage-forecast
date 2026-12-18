@@ -68,13 +68,15 @@ export function preview(pre) {
     );
   if (!pre.eligible && !notes.length)
     notes.push(
-      "No change shows a supported reduction after setup. Open the source to check eligibility and contract terms.",
+      "No supported reduction at the supplied rollout limits. Check other percentages in the analysis.",
     );
   const h = pre.highlights;
   const finding = h?.largest.length && !notes.length ?
     `<p><b>${h.largest.map(esc).join(" and ")}${h.tied>2?" and "+n(h.tied-2)+" others":""}</b>
     ${h.tied>1?"tied for the largest workflow":"led workflow costs"} at ${m(h.amount)}${h.tied>1?" each":""}.
-    ${h.candidate ? `Review costs and model tests for <b>${esc(h.candidate)}</b> before considering a switch.` : "Keep current models until cost and quality support a change."}</p>` : "";
+    ${pre.budget == null ? "Compare ways to lower the first bill." :
+      pre.amount > pre.budget ? `You’re ${m(pre.amount - pre.budget)} over budget. See which changes could close the gap.` :
+      "The recorded bill fits your budget."}</p>` : "";
   return `<h3 tabindex="-1">Preview · ${m(pre.amount)} recorded</h3>
     ${finding}
     <p>${esc(pre.currency)} · Recorded ${esc(pre.recorded)} · Revision ${n(pre.revision)}</p>
@@ -84,7 +86,7 @@ export function preview(pre) {
       Budget: pre.budget == null ? "Not supplied" : m(pre.budget),
       "Statement less charges":
         delta == null ? "No statement" : pre.currency + " " + delta,
-      "Records with a modeled reduction": n(pre.eligible) + " / " + n(pre.records),
+      "Lower cost at supplied limits": n(pre.eligible) + " / " + n(pre.records),
     })}
     <details><summary>Coverage and ownership</summary>
     ${rows({
