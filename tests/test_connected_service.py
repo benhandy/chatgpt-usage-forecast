@@ -124,3 +124,30 @@ class Service(TestCase):
         self.assertEqual(a['status'],'reported')
         self.assertNotIn('triage',json.dumps(a))
         self.assertNotIn('due',a['metrics'])
+
+    def test_replacement_during_accept(self):
+        from connected.registry import Registry
+        r = self.prepare()
+        grant = transfer(self.path,'issue',r['review_id'])
+        token = transfer(self.path,'pair',grant)['token']
+        orig = Registry.load
+        def replace_after_read(registry,name):
+            snapshot = orig(registry,name)
+            (self.root/'april.json').write_bytes(b'{}')
+            return snapshot
+        with patch.object(Registry,'load',replace_after_read), self.assertRaises(ValueError):
+            transfer(self.path,'accept',token)
+
+    def test_idempotent_pipe_does_not_exhaust_handles(self):
+        _, doc = package('april')
+        del self.policy['sources']['april']['file']
+        self.save()
+        raw = json.dumps(doc).encode()
+        r = ingest(self.path,'april',raw)
+        for _ in range(70):
+            self.assertEqual(r,ingest(self.path,'april',raw))
+        doc['revision'] = 2
+        doc['payload']['workspaces'].pop()
+        with self.assertRaises(ValueError):
+            ingest(self.path,'april',json.dumps(doc).encode())
+        self.assertEqual(r,self.get(r))

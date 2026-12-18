@@ -47,6 +47,8 @@ class Registry:
         self.path = Path(policy).absolute()
         raw = private_read(self.path, MAX_CONFIG)
         self.key = digest(raw)
+        self.pending = {}
+        self.deadline = None
         data = loads(raw)
         check(isinstance(data, dict) and set(data) == {'version', 'organization', 'sources'})
         check(type(data['version']) is int and data['version'] == 1)
@@ -89,4 +91,14 @@ class Registry:
               type(doc['revision']) is int and 1 <= doc['revision'] <= 2**53 - 1)
         day = date.fromisoformat(doc['through'])
         check(day.isoformat() == doc['through'] and doc['through'][:7] == rule['period'])
-        return doc, digest(raw)
+        signature = digest(raw)
+        if incoming is None:
+            self.pending[name] = signature
+        return doc, signature
+
+    def verify_reads(self):
+        """Last possible check of local input files before committing a review."""
+        for name, expected in self.pending.items():
+            path = self.path.with_name(self.sources[name]['file'])
+            check(digest(private_read(path, MAX_PACKAGE)) == expected)
+        check(digest(private_read(self.path, MAX_CONFIG)) == self.key)

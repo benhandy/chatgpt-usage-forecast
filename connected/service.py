@@ -40,6 +40,7 @@ def transaction(registry):
           fingerprint TEXT, through TEXT, expires INTEGER, summary TEXT);
         CREATE TABLE IF NOT EXISTS handles(id TEXT PRIMARY KEY, name TEXT, expires INTEGER,
           comparison TEXT, grant_hash TEXT UNIQUE, stage TEXT);
+        CREATE TABLE IF NOT EXISTS retries(id TEXT PRIMARY KEY, salt TEXT);
         CREATE TABLE IF NOT EXISTS audit(at INTEGER, event TEXT);
         BEGIN IMMEDIATE;
         """)
@@ -47,7 +48,10 @@ def transaction(registry):
         db.execute('DELETE FROM handles WHERE expires<=?', (now,))
         db.execute("UPDATE sources SET summary=NULL WHERE expires<=?", (now,))
         yield db, now
-        check(Registry(registry.path).key == registry.key)
+        db.execute('DELETE FROM retries WHERE id NOT IN (SELECT id FROM handles)')
+        registry.verify_reads()
+        if registry.deadline is not None:
+            check(time.time() < registry.deadline)
         db.commit()
     finally:
         db.close()
@@ -72,6 +76,9 @@ def snapshot(db, registry, name, now, incoming=None):
     if row and row['policy'] == registry.key and signature == row['fingerprint'] and row['summary']:
         return row
     summary = analyze(package, rule)
+    if incoming is not None and row and row['summary']:
+        # An incomplete replacement cannot displace a tested snapshot.
+        check(summary['status'] != 'partial' or summary['metrics'])
     encoded = json.dumps(summary, allow_nan=False)
     check(len(encoded) < 32000)
     db.execute('DELETE FROM handles WHERE name=?',(name,))
@@ -89,9 +96,20 @@ def describe(rule, name, row):
 
 def prepare(db, registry, now, name, comparison=None, incoming=None):
     row = snapshot(db, registry, name, now, incoming)
+    # The producer may lose the response after a successful atomic write.
+    # Retry the receipt, without storing the handle itself or extending its life.
+    if incoming is not None:
+        previous = db.execute('SELECT salt FROM retries JOIN handles USING(id) WHERE name=?',
+                              (name,)).fetchone()
+        salt = previous['salt'] if previous else secrets.token_hex(32)
+        token = fingerprint(salt + row['fingerprint'] + registry.key)[:32]
+        if previous:
+            return retrieve(db,registry,now,token,row)
+        db.execute('INSERT INTO retries VALUES (?,?)',(fingerprint(token),salt))
+    else:
+        token = secrets.token_hex(16)
     count = db.execute('SELECT COUNT(*) FROM handles').fetchone()[0]
     check(count < MAX_REVIEWS)
-    token = secrets.token_hex(16)
     db.execute('INSERT INTO handles VALUES (?,?,?,?,NULL,NULL)',
                (fingerprint(token),name,min(now+LIFETIME,row['expires']),comparison))
     audit(db, now, 'prepared')
@@ -106,6 +124,7 @@ def retrieve(db, registry, now, token, row=None):
 
 
 def projection(db, registry, now, handle, row=None):
+    registry.deadline = handle['expires']
     name = handle['name']
     if row is None:
         row = db.execute('SELECT * FROM sources WHERE name=?',(name,)).fetchone()
