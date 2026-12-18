@@ -99,3 +99,8 @@
   .desk:has(#fileDeck):has(.outcome) > :not(#billResult) { display: none !important }
   .desk:has(#fileDeck) .fileRow { break-inside: avoid }
 }
+
+#fileDeck .fileConfirm + .fileSources { margin-top: 20px; border-top: 1px solid var(--line) }
+.fileObservations { padding: 0; list-style: none; font-size: 15px; font-variant-numeric: tabular-nums }
+.fileObservations li { padding-block: 8px; border-bottom: 1px solid var(--line) }
+.fileObservations li:last-child { border: 0 }

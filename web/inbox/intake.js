@@ -74,12 +74,13 @@ function driver(v) {
     <p>${esc(d.reason)} ${esc(d.next)}</p></section>`;
 }
 
-function context(v) {
+function context(v, opened = false) {
   const op = v.operation;
   const result = v.outcome?.bill.outcome;
   if (!op || (result && (!op.critical || result.records.some(r => r.quality.status === "critical")))) return "";
   return `<section class="fileContext${op.critical ? " critical" : ""}">
     <h2>${esc(op.summary)}</h2>${op.detail !== v.detail ? `<p>${esc(op.detail)}</p>` : ""}
+    ${opened && !result && op.facts?.length ? `<ul class="fileObservations">${lines(op.facts)}</ul>` : ""}
     ${!op.critical && op.next && !op.next.startsWith("Add ") ? `<p>${esc(op.next)}</p>` : ""}
   </section>`;
 }
@@ -166,10 +167,10 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       ${opened ? `<div class="tools">${controls}</div>` : ""}`;
     const rollback = prior && !active ? quiet("restoreBatch", "Undo changes") : "";
     const toolbar = opened ? "" : `<div class="tools fileConfirm">${rollback}${controls}</div>`;
-    const body = `<div id="fileDeck">${question}${opened ? driver(v) : ""}${v.outcome ? "" : context(v)}
+    const body = `<div id="fileDeck">${question}${opened ? driver(v) : ""}${v.outcome ? "" : context(v,opened)}
       ${previous ? `<small>${esc(v.detail)}</small>` : ""}
       <div id="fileAlert" role="alert" tabindex="-1"></div>
-      ${list}${v.outcome ? "" : toolbar}
+      ${v.outcome || !ready ? "" : toolbar}${list}${v.outcome || ready ? "" : toolbar}
       <div id="layoutStatus" role="status"></div>
     </div>`;
     if (v.outcome) {
@@ -352,7 +353,13 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       if (!active) commit(resume);
       active = state;
       draw(state);
-      restore({...before, focus:v.outcome ? "main" : "addMore"});
+      restore({...before, focus:"main"});
+      if (!v.outcome) {
+        const headline = document.querySelector(".fileContext h2, .desk h1");
+        headline.tabIndex = -1;
+        headline.focus({preventScroll:true});
+        headline.scrollIntoView({block:"nearest"});
+      }
       if (v.outcome) document.querySelector(".outcomeVerdict h2")?.focus({preventScroll:true});
       return;
     }
