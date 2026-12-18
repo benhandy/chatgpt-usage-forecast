@@ -133,5 +133,5 @@ Line ID,Service date,Description,Quantity,Unit price,Amount
         view = ordinary.review([raw])[0]
         self.assertEqual((view['total'],view['due']), ('4.8','12.8'))
         self.assertFalse(ordinary.review([raw.replace(b'Tax,1.00', b'Tax,0.95')])[0]['ready'])
-        for desc in (b'Usage total', b'Balance Summary', b'Total credits'):
+        for desc in (b'Usage total', 'Storage – total'.encode(), 'Credit total'.encode(), b'Balance Summary', b'Total credits'):
             self.assertFalse(ordinary.review([BILL.replace(b'Inference', desc)])[0]['ready'])

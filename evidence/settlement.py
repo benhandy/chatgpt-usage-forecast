@@ -1,9 +1,10 @@
 """Check printed extensions and settlement independently, in integer trillionths."""
 from datetime import date
 import re
+import unicodedata
 
 from .charges import SUPPORTED, ZERO, THREE, Invalid, Question, require
-from .folio import field, key as label_key
+from .folio import field
 from .ingest import SCALE, display, money
 from .tables import Numeric, checkpoint
 
@@ -76,7 +77,7 @@ def _scope(doc, workspace):
         # The description can carry the row's financial role even when
         # all numeric columns happen to balance after a duplicate pair.
         description, loc = row['description']
-        label = label_key(description)
+        label = re.sub('[^a-z]', '', unicodedata.normalize('NFKD',description).casefold())
         require(not re.search('total|summar|disput|contest|payment|balanc', label) and
                 field(description) not in (*CONTROLS, 'dispute') and
                 not re.search(r'disput|contest|subtotal|opening balance|amount due|payment received',
@@ -157,7 +158,10 @@ def _check(doc, fields, values):
                 'Include the invoice total and show promotional credits as negative amounts.')
         calculated = printed_lines + adjustments.get('tax',0) + adjustments.get('promotion',0)
         if calculated != subtotal:
-            raise Mismatch('billed', 'Check the invoice total against subtotal, tax and credits.')
+            direction = 'higher' if subtotal > calculated else 'lower'
+            raise Mismatch('billed', f"{fields['billed'][1]}. The invoice total is "
+                           f'{show(abs(subtotal-calculated))} {direction} than {show(calculated)} '
+                           'after tax and credits. Check with the issuer.')
         for key, value in adjustments.items():
             label = {'billed':'Invoice total','tax':'Tax','promotion':'Promotional credit'}[key]
             notes.append(f'{fields[key][1]} · {label} {show(value)}')
