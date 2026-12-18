@@ -124,7 +124,7 @@ def kind(s, cloud):
             and not any(word in k for word in
                         ('budget','priorcharge','previousperiod','priorperiod','priorinvoice','listprice',
                          'usagecredit','unitprice','unitrate','ratecard','alreadynetted','alreadyapplied',
-                         'draft','provisional','unapproved','planned','cancelled','superseded','prepayment',
+                         'pending','unconfirmed','signunknown','draft','provisional','unapproved','planned','cancelled','superseded','prepayment',
                          'amountpayable','prepaidpurchase','topup','nettedcredit','includedcredit',
                          'includescredit','includingtax','includingcredit','amountremaining')),
             'Separate rates, plans and previously included amounts from signed charges.')

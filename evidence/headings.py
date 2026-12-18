@@ -37,7 +37,7 @@ _NAMES = {
     'project': ('project code', 'projectcode', 'project name', 'projectname', 'projet', 'proyecto', 'projekt'),
     'linetype': ('entry type', 'entrytype', 'transactiontype', 'item type', 'itemtype', 'typ', 'transaction type', 'record type', 'row type', 'line category', 'line item type',
                  'type de ligne', 'tipo de línea', 'tipo de linha', 'tipo di riga', 'tipo', 'zeilentyp', 'buchungsart'),
-    'description': ('descripción', 'libellé', 'beschreibung'),
+    'description': ('details', 'item description', 'service description', 'descripción', 'libellé', 'beschreibung'),
     'status': ('invoice status', 'invoicestatus', 'statement status', 'billing status', 'état', 'estado', 'statut'),
     'currency': ('curr', 'iso currency', 'iso currency code', 'currency iso code',
                  'devise', 'moneda', 'divisa', 'währung', 'moeda', 'valuta'),
@@ -85,7 +85,7 @@ _LABELS = {
 }
 _LABEL = {name: role for role, names in _LABELS.items() for name in names}
 _GROUPS = {'reference', 'details', 'identifiers', 'values', 'amounts', 'usage', 'dimensions',
-           'measures', 'metadata', 'billing details', 'line details'}
+           'entries', 'references', 'invoice summary', 'measures', 'metadata', 'billing details', 'line details'}
 _CONTEXT = set(c.ID + c.KIND + c.DATE + c.CURRENCY)
 _PAIRS = (_CONTEXT | set(c.END + c.INVOICE + c.DIMENSIONS) | c.INVOICE_ACCOUNT | c.ENTITY_KEYS |
           {'unitprice', 'unitrate', 'amountunit', 'costunit', 'issuer', 'issuerid', 'memo',
@@ -215,11 +215,15 @@ def _prefix(sheet, amounts):
 def _check_columns(headers, fields, amounts):
     """Do not resolve a competition by dropping an unfamiliar monetary basis."""
     for i, (heading, field) in enumerate(zip(headers, fields)):
-        if i in amounts or field in _OTHER_FIELDS:
+        if i in amounts or field in _OTHER_FIELDS or field in {
+                'feeincludedinamount','feesincludedinamount','taxincludedinamount',
+                'invoicetotal','totalinvoiced'}:
             continue
-        if _UNKNOWN_AMOUNT.search(_words(heading)) or field in {
+        if (_UNKNOWN_AMOUNT.search(_words(heading)) or re.search(
+                r'\b(?:fees?|tax|surcharge|adjustments?|discounts?|rebates?)\b', _words(heading))
+                or field in {
                 'credit','creditsapplied','discount','tax','vat','fee','fees','rebate','adjustment',
-                'payment','balance','previousbalance','amountdue','netdue','taxamount'}:
+                'payment','balance','previousbalance','amountdue','netdue','taxamount'}):
             raise tables.Invalid(f'Check the meaning and units of column {c.letter(i)} before adding charges.')
 
 
@@ -318,6 +322,28 @@ def _body(data, first, originals, fields, notes, named):
     return output
 
 
+def _repeated_total(fields, amounts, data, notes):
+    """Turn a repeated, exact control into one check, preserving the printed cell."""
+    controls = [i for i, name in enumerate(fields) if name in ('invoicetotal','totalinvoiced')]
+    if not controls:
+        return data
+    invalid = 'Check the repeated invoice total. Use one invoice, currency and printed amount.'
+    invoice, currency, kind = (c.first(fields, names) for names in (c.INVOICE, c.CURRENCY, c.KIND))
+    c.require(data and len(controls) == len(amounts) == 1 and None not in (invoice, currency, kind)
+              and next(iter(amounts.values())) in (('amount', ''), ('lineamount', ''), ('billedamount', ''))
+              and not set(fields) & {'unit','amountunit','moneyunit','currencyunit','units'}, invalid)
+    col = controls[0]
+    first = data[0][1]
+    for row, cells in data:
+        c.require(len(cells) == len(fields) and all(cells[i] and cells[i] == first[i]
+                  for i in (invoice, currency, col)) and c.kind(cells[kind], None) not in c.SUMMARY, invalid)
+    control = [''] * len(fields)
+    control[invoice], control[currency] = first[invoice], first[currency]
+    control[kind], control[next(iter(amounts))] = 'Invoice total', first[col]
+    notes.append(f'Invoice total in {c.letter(col)}{data[0][0]} checked once across {len(data)} lines.')
+    return data + [(data[0][0], control)]
+
+
 def prepare(sheet, *, multi=False):
     """Return a billing sheet and public notes, keeping the original coordinates."""
     for pos, (row, cells) in enumerate(sheet[:25]):
@@ -363,6 +389,10 @@ def prepare(sheet, *, multi=False):
             _check_columns(headers, keys, amounts)
         originals = [h for _, h in sheet[pos:last+1]]
         data = _body(sheet, last+1, originals, keys, notes, named)
+        if not named:
+            data = _repeated_total(keys, amounts, data, notes)
+            if set(keys) & {'feeincludedinamount','feesincludedinamount','taxincludedinamount'}:
+                notes.append('The heading says this component is already included. It adds no separate charge.')
         if notes:
             return sheet[:pos] + [(sheet[last][0], headers)] + data, notes
         return sheet, []
