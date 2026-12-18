@@ -77,7 +77,8 @@ def _scope(doc, workspace):
         fields[role] = value, loc
     if 'expected' in fields and fields['expected'][0] != str(len(doc.lines)):
         raise Mismatch('count', 'The number of lines differs from the stated count. Export all pages.')
-    require({'currency', 'subtotal'} <= fields.keys() and ('invoice' in fields or 'internal' in fields),
+    invoice_sum = doc.register and 'payable' in fields and not {'prior','paid'} & fields.keys()
+    require('currency' in fields and ('subtotal' in fields or invoice_sum) and ('invoice' in fields or 'internal' in fields),
             'Include the invoice number, currency and item subtotal.')
     require(fields['currency'][0] in SUPPORTED, 'Use one supported currency code.')
     require('internal' not in fields or 'invoice' not in fields,
@@ -111,7 +112,7 @@ def _scope(doc, workspace):
                 f'{loc}. Separate settlement and dispute records from itemized charges.')
         require(not re.search(r'void|cancelled|canceled|superseded|paidin|amountpaid|waived|reversed|estimate|draft|proforma|provisional', label),
                 f'{loc}. Confirm which lines are still active.')
-        if 'qty' not in row:
+        if 'qty' not in row and not doc.register:
             require(field(description) not in ADJUSTMENTS and label not in ('receipt','previousinvoicenumber'),
                     f'{loc}. Separate adjustments and references from item amounts.')
         if 'period' in fields and 'period' in row:
@@ -156,6 +157,8 @@ def _read(doc, fields, style):
         basis = row.get('basis', ('1',))[0]
         require(basis in ('1','1000','1000000'), 'Confirm the number of units covered by each price.')
         rows.append((qty, rate, amount, int(basis)))
+    if subtotal is None:
+        subtotal = sum(row[2] for row in rows)
     disputes = {(name, _number(raw, style)) for name, raw, _ in doc.disputes}
     by_id = {r['line'][0]: i for i,r in enumerate(doc.lines) if 'line' in r}
     for line, raw, loc in doc.dispute_ids:
@@ -183,12 +186,12 @@ def _check(doc, fields, values):
             checkpoint()
         row = doc.lines[i]
         kind = row.get('kind', ('',))[0]
-        require(not kind or (kind == 'credit' and amount <= 0) or (kind == 'charge' and amount >= 0),
+        require(not kind or (kind == 'credit' and amount <= 0) or (kind in ('charge','tax') and amount >= 0),
                 'Confirm the signs of charges and credits.')
         loc = row['amount'][1]
         if 'line' not in row:
             identity = tuple(row.get(k, ('',))[0].strip().casefold()
-                             for k in ('description', 'asset', 'period'))
+                             for k in ('description', 'asset', 'period', 'team', 'region'))
             fingerprint = identity, qty, rate, amount, basis
             require(fingerprint not in unkeyed,
                     f'{loc}. These lines look identical. Request distinct line IDs for separate purchases.')
@@ -253,7 +256,11 @@ def _check(doc, fields, values):
             notes.append(f'{fields[key][1]} · {label} {show(value)}')
     # An invoice may show just its own payable. It says nothing about
     # the account's opening balance or payment history. Never impute zero.
-    checks = [('subtotal', sum(r[2] for r in rows), printed_lines)]
+    checks = []
+    if 'subtotal' in fields:
+        checks.append(('subtotal', sum(r[2] for r in rows), printed_lines))
+    else:
+        notes.append(f'Item sum {show(printed_lines)} · No separate subtotal supplied.')
     if due is not None and (prior is None) == (paid is None):
         checks.append(('payable', subtotal if prior is None else subtotal + prior - paid, due))
     for role, actual, printed in checks:
@@ -266,7 +273,7 @@ def _check(doc, fields, values):
     for key, loc in matches.items():
         notes.insert(0, f'{loc} · {show(key[1])} disputed. Already counted once.')
     notes.extend(f'{loc} · dispute annotation only' for _,_,loc in (doc.disputes + doc.dispute_ids)[:100])
-    if len(checks) == 2:
+    if checks and checks[-1][0] == 'payable':
         formula = show(subtotal) if prior is None else f'{show(subtotal)} + ({show(prior)}) − ({show(paid)})'
         notes.insert(0, f'{formula} = {show(due)}')
     for role in ('invoice', 'internal', 'account', 'currency'):
@@ -320,7 +327,7 @@ def review(doc, choices, item, workspace):
     if ambiguous:
         notes.insert(0, 'Decimal convention confirmed for this file only.')
     amount_only = any(row[0] is None for row in rows)
-    limit = ' Only line amounts were supplied. Check unit prices separately.' if amount_only else ''
+    limit = ' Check unpriced lines with the issuer. Some unit prices were unavailable.' if amount_only else ''
     if missing:
         # A display-only finding, never a feed into agent metrics or analysis.
         request = 'Ask the issuer for the ' + ' and '.join(missing) + '.'
@@ -350,6 +357,8 @@ def review(doc, choices, item, workspace):
                           for label,amount in zip(LABELS,(subtotal,prior,-paid if paid is not None else None,due))
                           if amount is not None],
                   facts=['The balance is a statement amount. Payment is not authorized.'])
+    if doc.register:
+        notes.append('Posted credits and payments reduce the balance. Parentheses indicate negative amounts.')
     if prior is None:
         result['invoice_only'] = True
         result['caption'] = result['caption'].replace('statement balance', 'invoice amount due')

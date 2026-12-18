@@ -294,7 +294,7 @@ def _workspace(sheet, scope):
 
 
 def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, workspace_scope=None):
-    from . import regions, settlement, structured_bill
+    from . import posted_register, regions, settlement, structured_bill
     doc = structured_bill.extract(raw)
     if doc is None:
         sheets = tables.read(raw)
@@ -303,7 +303,7 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
             selected = choose(sheets, raw, choices, item)
             if selected:
                 return selected
-        doc = regions.extract(sheets)
+        doc = posted_register.extract(sheets) or regions.extract(sheets)
     if doc is not None:
         require(standalone, 'Review each itemized statement separately. No balances were combined.')
         require(crosswalk is None, 'Review this statement without a separate invoice mapping.')

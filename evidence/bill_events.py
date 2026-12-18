@@ -32,7 +32,8 @@ def _stream(records):
     if any(isinstance(v, dict) and (
             v.keys() >= {'category','payload'} or v.keys() >= {'section','content'}
             or v.keys() >= {'type','data'} or v.get('record') == 'balance'
-            or v.keys() >= {'type','amount'} and isinstance(v['type'], str) and folio.field(v['type']) in CONTROLS
+            or v.keys() >= {'type','amount'} and isinstance(v['type'], str)
+            and folio.field(v['type']) in CONTROLS and not any(folio.column(k) == 'period' for k in v)
             or set(v) == {'charge'} and isinstance(v['charge'], dict)) for _,v in records):
         return [(v, f'Record {n-1}') for n,v in records]
     return None
