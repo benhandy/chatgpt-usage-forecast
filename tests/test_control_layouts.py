@@ -51,3 +51,12 @@ class Controls(TestCase):
         for invalid in (control.replace(b'01,A', b',A'),control.replace(b'ABC',b'DEF'),
                         control.replace(b'01,A',b'1,A'),control.replace(b'Current charges',b'Amount due')):
             self.assertFalse(review([header+a+b+invalid])[0]['ready'])
+
+    def test_localized_identity_and_period(self):
+        for ref in ('Line ref','ID de ligne','ID riga','Positions-ID'):
+            raw = (ref+',Currency,Type,Amount\n1,USD,Service,50\n1,USD,Service,20').encode()
+            self.assertFalse(review([raw])[0]['ready'])
+        for month in ('Bill month','Mese di fatturazione','Mês de faturação'):
+            raw = (month+',Invoice ID,Type,Currency,Amount\n2025-06,A,Service,USD,20\n'
+                   '2025-05,A,Service,USD,30\n2025-06,A,Total,USD,50').encode()
+            self.assertFalse(review([raw])[0]['ready'])

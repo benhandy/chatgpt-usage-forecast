@@ -121,7 +121,7 @@ def check_fact(facts, field, value, where):
             f'{where} has a missing or conflicting {label}. Separate the statements.')
 
 
-def preamble(index, rows, fields):
+def preamble(index, rows, fields, *, standalone=False):
     facts = {}
     for row, cells in rows:
         if not cells:
@@ -135,7 +135,11 @@ def preamble(index, rows, fields):
         require(len(cells) >= 2 and not any(cells[2:]) and field in _KEYS,
                 f'Sheet {index}, row {row} has additional scope. Put the group on each line.')
         if field in _INVOICE:
-            require(field in fields and c.key(label) not in ('statementid','billingdocumentid'),
+            # A lone header key can describe one self-contained table only.
+            # It cannot bind another sheet or replace an explicit row key.
+            require((field in fields or (standalone and not _INVOICE.intersection(fields) and
+                                        not (facts.keys() & _INVOICE) - {field}))
+                    and c.key(label) not in ('statementid','billingdocumentid'),
                     f'Sheet {index}, row {row} has a competing document identifier.')
         check_fact(facts, field, cells[1], f'Sheet {index}, row {row}')
     return facts

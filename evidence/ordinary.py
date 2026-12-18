@@ -494,7 +494,7 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
         require(not cols, 'Keep charges in a separate table from deployment, routing or quality records.')
         return role, [d for row,d in lines]
     if not profile and offset:
-        facts = statements.preamble(index, sheet[:offset], fields)
+        facts = statements.preamble(index, sheet[:offset], fields, standalone=standalone and len(sheets) == 1)
         for field in fields:
             if statements.fact_name(field) in facts:
                 for row, d in lines:
