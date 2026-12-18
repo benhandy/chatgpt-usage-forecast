@@ -11,6 +11,26 @@ class Expired(ValueError):
     """The token no longer resolves to a validated source."""
 
 
+def highlights(view):
+    """Only validated workflow labels and aggregates, never accounts or case IDs."""
+    from collections import Counter
+    totals = Counter()
+    strongest = None
+    for row in view['rows']:
+        if row['workflow']:
+            totals[row['workflow']] += row['amount']
+        p = row.get('projection') if row['investigate'] else next(
+            (p for p in row['plans'] if p['action'] == 'route'), None)
+        if p and p['net'] > 0:
+            option = (-p['net'], row['workflow'], row['id'])
+            if strongest is None or option < strongest:
+                strongest = option
+    peak = max(totals.values(), default=0)
+    leaders = sorted(k for k,v in totals.items() if peak and v == peak)
+    return dict(largest=leaders[:2], tied=len(leaders), amount=peak,
+                candidate=strongest[1] if strongest else None)
+
+
 class Uploads:
     # The inbox opens a validated preview with list, then overview. Keep these
     # stages separate so a cancelled preview or failed solve cannot evict a
@@ -87,7 +107,7 @@ class Uploads:
             raise PreflightError(hint(raw, error)) from None
         key = secrets.token_urlsafe(32)
         self._store(self.pending, key, (monotonic(), content))
-        return dict(upload=key, records=len(v['rows']), budget=v['budget'],
+        return dict(upload=key, highlights=highlights(v), records=len(v['rows']), budget=v['budget'],
                     missing_owner=sum(not r['owner'] for r in v['rows']),
                     eligible=sum(r['pick'] is not None for r in v['rows']),
                     owned=sum(r['amount'] for r in v['rows'] if r['owner']),
