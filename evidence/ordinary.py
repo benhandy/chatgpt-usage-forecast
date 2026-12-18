@@ -294,11 +294,16 @@ def _workspace(sheet, scope):
 
 
 def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, workspace_scope=None):
-    from . import regions, settlement, structured_bill
+    from . import posted_register, regions, settlement, structured_bill
     doc = structured_bill.extract(raw)
     if doc is None:
         sheets = tables.read(raw)
-        doc = regions.extract(sheets)
+        if standalone and crosswalk is None and workspace_scope is None and regions.interest(sheets):
+            from .bundles import choose
+            selected = choose(sheets, raw, choices, item)
+            if selected:
+                return selected
+        doc = posted_register.extract(sheets) or regions.extract(sheets)
     if doc is not None:
         require(standalone, 'Review each itemized statement separately. No balances were combined.')
         require(crosswalk is None, 'Review this statement without a separate invoice mapping.')
@@ -712,8 +717,6 @@ def _balance(result, group, code, ledger, gap, settled, checks):
         # is unexplained. It is not a known error in the current charge total.
         diff = group['unallocated']
         result.update(due_authority='printed only', balance_difference=display(diff))
-        if not gap:
-            result['due'] = display(due)
         location = ledger.get('balance_location', f"Row {account['amount due'][0]}")
         result['facts'].append(f'{location} · printed due {fmt(due,code)}. '
                                f'Charge lines less printed due {fmt(diff,code)}. No opening balance or payments supplied.')
@@ -736,7 +739,13 @@ def _balance(result, group, code, ledger, gap, settled, checks):
         result.update(residual=display(gap), detail=(
             f'{start} differs from the printed {which} by {fmt(abs(gap),code)}. Check the statement.'))
         return
-    result['due'] = display(due)
+    if not settled and len(account) == 1:
+        result.update(due_authority='printed only', detail=(
+            'The lines match the printed amount due. No separate subtotal, opening balance or payments to check.'),
+            bridge=[dict(label='Charge lines', amount=fmt(group['total'], code)),
+                    dict(label='Printed due · unverified', amount=fmt(due, code))])
+        return
+    result["due"] = display(due)
     if 'current payment' in account and 'previous balance' in account:
         detail = f'{fmt(due,code)} due. The payment applies to this period. The prior balance is {fmt(account["previous balance"][1],code)}.'
     elif carry > 0 and 'previous balance' in account and 'payment' not in account:
@@ -883,6 +892,8 @@ def review(files, choices=None, memory=None, *, original=None, saved=None, cross
             if 'Separate evidence · adds no charges.' in item['notes']:
                 item.update(role='File', notes=[])
             item.setdefault('error', str(e))
+            if 'checked_lines' in item:
+                result.update(title='Charges checked.', detail=item.pop('checked_lines'))
             from .settlement import Mismatch
             if isinstance(e, Mismatch):
                 item.update(role='Invoice', notes=[str(e), 'No balance confirmed. Correct the source and replace this file.'])
@@ -906,7 +917,7 @@ def review(files, choices=None, memory=None, *, original=None, saved=None, cross
             result['operation'] = dict(critical=True, summary='A previously passing critical case now fails.',
                                        detail='Review the affected checks before assessing the rollout.',
                                        facts=[i['failure'] for i in result['items'] if i.get('failure')])
-        result['detail'] = 'Your other files stay here while you check this one.' if len(files)>1 else ''
+        result['detail'] = 'Your other files stay here while you check this one.' if len(files)>1 else result['detail']
         return result, None
     if sources['separate']:
         result.update(title='Separate bills.', detail='Each invoice was checked separately. No combined balance.',

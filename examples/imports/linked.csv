@@ -1,0 +1,19 @@
+Invoice
+Invoice number,DEMO-A
+Account number,LAB-A
+Currency,USD
+Description,Quantity,Unit price,Amount
+Inference,3,2.00,6.00
+Subtotal,6.00
+Discount,1.00
+Invoice total,5.00
+Amount due,5.00
+
+Invoice
+Invoice number,DEMO-B
+Account number,LAB-B
+Currency,USD
+Description,Quantity,Unit price,Amount
+Storage,4,2.00,8.00
+Subtotal,8.00
+Amount due,8.00

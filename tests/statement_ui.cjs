@@ -169,6 +169,30 @@ async function checkLayout(p, state) {
     assert.doesNotMatch(await p.innerText("main"), /private-marker/);
     console.log("PASS · nested invoice enters the ordinary review");
 
+    const bill = "Invoice\nInvoice number,A1\nAccount,C1\nCurrency,USD\nDescription,Qty,Rate,Amount\nUsage,1,4,4\nSubtotal,4\nAmount due,4\n";
+    await open(bill + "\n" + bill.replace("A1","A2").replace("C1","C2").replaceAll("4","6"));
+    await seen("#answer1");
+    await enter("#answer1");
+    await seen("#undo0");
+    assert.match(await text(), /USD 6.00/);
+    await enter("#undo0");
+    await seen("#answer0");
+    await enter("#answer0");
+    await seen("#undo0");
+    assert.match(await text(), /USD 4.00/);
+    await open(bill.replace("Amount due,4", "Payments,1\nAmount due,4"));
+    await seen(".fileError");
+    assert.match(await text(), /opening balance/);
+    assert.match(await text(), /USD 4.00 in new charges/);
+    assert(await p.isHidden("#openBatch"));
+    const chooser = p.waitForEvent("filechooser");
+    await enter("#replace0");
+    await (await chooser).setFiles(csv(bill));
+    await seen("#openBatch");
+    assert.match(await text(), /Replacement 1/);
+    assert.doesNotMatch(await text(), /private-marker/);
+    console.log("PASS · isolated invoice choice, undo and partial evidence");
+
     // Two tabs may show the same saved rule. A stale Forget cannot opt back in.
     await open("Line ID,List cost,Billed cost,Currency\n1,70,50,USD");
     await enter("#answer1");

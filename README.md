@@ -20,6 +20,8 @@ Open [Home](http://127.0.0.1:8765/home) and choose **Start an analysis**. [Works
 
 **Agent developers** · Run `python3 -m connected demo` on macOS or Linux. A separate local client discovers and calls three read-only tools over stdio. [Register a source or send an export](docs/connected-review.md) · [Protocol and client setup](docs/agent-protocol.md). The example requires no credentials, inference or network. Live hosts and provider accounts are unverified.
 
+**Two invoices in one export.** [Choose a bill](examples/imports/linked.csv) in Workspace. Check the first invoice’s $1 discount, then select Undo to inspect the second account. [How the reader verifies the numbers](docs/itemized.md).
+
 **One invoice across three sheets.** [Try the two-department workbook](examples/imports/departments.xlsx). See why $200 in new charges leaves $215 due, then inspect the checks behind both numbers. [Read the engineering report and reproduce three synthetic studies](docs/reconciliation.md).
 
 **Why is the amount due higher than this month’s spend?** Open the [fictional workbook](examples/imports/carryover.xlsx) in Workspace. Four charge lines add up to $7,110. An unpaid $340 brings the amount due to $7,450. [Check the two calculations](docs/ordinary.md#read-a-statement) or [inspect the independent synthetic benchmark](docs/billing-benchmark.md).

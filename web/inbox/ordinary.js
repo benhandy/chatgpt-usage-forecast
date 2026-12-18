@@ -88,7 +88,7 @@ export async function ordinary(files) {
   const head = await f.slice(0,16384).text();
   if (/\.json$/i.test(f.name))
     return (/^\s*\{/.test(head) && !/"(?:schema|terms|evidence)"\s*:/.test(head) &&
-      /"(?:invoice|statement|billing|invoice[ _]?(?:number|id)|amount[ _]?due)"\s*:/i.test(head)) ||
+      /"(?:invoice|statement|billing|bill|invoice[ _]?(?:number|no|id|header)|amount[ _]?due|balance[ _]?due|subtotal)"\s*:/i.test(head)) ||
       /^\s*\[/.test(head) || /^\s*\{\s*"rows"\s*:/.test(head) ||
       (/^\s*\{[^{}[\]]*\}/.test(head) && !/"schema"\s*:/.test(head));
   if (!/\.csv$/i.test(f.name)) return true;

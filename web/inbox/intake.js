@@ -6,10 +6,15 @@ import { review, remember, remembered, forget, forgetAll, renderOutcome, wireOut
 const formats = ".csv,.tsv,.xlsx,.json,.jsonl,.ndjson";
 const quiet = (id, text) => button(id, text, "quiet");
 const lines = list => (list || []).map(line => `<li>${esc(line)}</li>`).join("");
-const source = file => ({ file, answers: [], id: Symbol() });
+const source = file => ({ file, answers: [], id: Symbol(), replacements: 0 });
 function label(file, index) {
   const format = file.name.match(/\.(csv|tsv|xlsx|json|jsonl|ndjson|pdf|xls|xlsm|png|jpg|jpeg)$/i)?.[1];
   return `File ${index + 1}${format ? " · " + format.toUpperCase() : ""}`;
+}
+
+function sourceLabel(row, index) {
+  const name = label(row.file, index);
+  return row.replacements ? name + " · Replacement " + row.replacements : name;
 }
 
 function ask(item, name, primary) {
@@ -17,6 +22,7 @@ function ask(item, name, primary) {
   const detail = text => text ? `<small>${text.split(" · ").map(esc).map(part =>
     `<span>${part}</span>`).join(" · ")}</small>` : "";
   const guidance = {
+    invoice: "Find the account on your original bill. Match its first sheet and row before choosing.",
     association: "Use a reference supplied by the issuer. Your answer only compares these figures for review.",
     sheet: "Check which sheet lists the individual charges or records for this period.",
     amount: "Match a line against the invoice. Check the currency, units and whether discounts are included.",
@@ -40,6 +46,16 @@ function ask(item, name, primary) {
   </section>`;
 }
 
+// Locations stay alongside their calculations, including in print.
+function evidenceLines(item) {
+  if (item.role !== "Invoice") return lines(item.notes);
+  return (item.notes || []).map(note => {
+    const match = /^(Sheet \d+ · row \d+ · column [A-Z]+|Record [^·]+) · (.+)$/.exec(note);
+    return match ? `<li><span class="sourceLocation">${esc(match[1])}</span> ${esc(match[2])}</li>`
+      : `<li>${esc(note)}</li>`;
+  }).join("");
+}
+
 function proof(v, sources, log) {
   // Track the local source, not its position. A removed file can never
   // donate a choice to its replacement. Retain no previous File handles.
@@ -47,11 +63,11 @@ function proof(v, sources, log) {
   for (const {id, name, entry} of log) {
     const i = sources.findIndex(row => row.id === id);
     if (i < 0) past.push(name + " · " + entry);
-    else current.push(label(sources[i].file, i) + " · " + entry);
+    else current.push(sourceLabel(sources[i], i) + " · " + entry);
   }
   return `<details id="readFiles"><summary>How we read this</summary>
-    ${v.items.map((item, i) => `<h2>${label(sources[i].file, i)} · ${esc(item.role)}</h2>
-      <ul>${lines(item.notes)}</ul>`).join("")}
+    ${v.items.map((item, i) => `<h2>${sourceLabel(sources[i], i)} · ${esc(item.role)}</h2>
+      <ul>${evidenceLines(item)}</ul>`).join("")}
     ${current.length ? `<h2>Corrections</h2><ol>${lines(current)}</ol>` : ""}
     ${past.length ? `<details><summary>Earlier files · excluded</summary><ol>${lines(past)}</ol></details>` : ""}
     ${v.facts.length || v.operation?.facts?.length ?
@@ -61,7 +77,7 @@ function proof(v, sources, log) {
 }
 
 function attachment(item, i, sources) {
-  const record = sources[i], name = label(record.file, i);
+  const record = sources[i], name = sourceLabel(record, i);
   const action = (id, text) => `<button id="${id}${i}" class="quiet" aria-label="${text} ${name}">${text}</button>`;
   const choice = record.answers.at(-1);
   return `<li>
@@ -91,7 +107,7 @@ function heading(v) {
   if ("contested" in v) {
     const state = v.contested ? "Dispute open" : "Arithmetic checked";
     return `<span class="amount wide">${esc(v.title)}</span>
-      <span class="unit">statement balance</span><span class="filePeriod">${state} · No payment authorized</span>`;
+      <span class="unit">${v.invoice_only ? "invoice amount due" : "statement balance"}</span><span class="filePeriod">${state} · No payment authorized</span>`;
   }
   if (!v.caption || !v.caption.includes(" · ")) return `<span class="fileHeadline">${esc(v.title)}</span>${v.caption ? `<span class="filePeriod">${esc(v.caption)}</span>` : ""}`;
   const [basis, ...scope] = v.caption.split(" · ");
@@ -118,7 +134,7 @@ function statement(v) {
     shown.push({label:"Calculated " + last.label.split(" · printed ").at(-1), amount:last.calculated});
   }
   return `<section class="statement${"contested" in v ? " itemized" : ""}${v.residual ? " disputed" : ""}" aria-labelledby="statementTitle">
-    <h2 id="statementTitle">${v.residual ? "Check the difference" : "contested" in v ? "How the balance adds up" : "Statement breakdown"}</h2>
+    <h2 id="statementTitle">${v.residual ? "Check the difference" : v.invoice_only ? "How the amounts compare" : "contested" in v ? "How the balance adds up" : "Statement breakdown"}</h2>
     <dl>${shown.map(({label, amount}) => `<div>
       <dt>${esc(label)}</dt><dd>${esc(amount)}</dd></div>`).join("")}
     </dl>
@@ -214,7 +230,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const status = previous ? "Changes on hold" : stage;
     const index = v.items.findIndex(item => item.question);
     const primary = index >= 0 && !previous;
-    const name = index < 0 ? "" : label(sources[index].file, index);
+    const name = index < 0 ? "" : sourceLabel(sources[index], index);
     const question = index < 0 ? "" : ask(v.items[index], name, primary);
     const add = v.operation?.next?.startsWith("Add ") && !v.outcome ? v.operation.next : "Add files";
     const read = proof(v, sources, log);
@@ -298,7 +314,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const modify = (i, replacement, entry, action) => {
       const next = sources.slice();
       next.splice(i, 1, ...replacement);
-      const record = {id:sources[i].id, name:label(sources[i].file, i), entry};
+      const record = {id:sources[i].id, name:sourceLabel(sources[i], i), entry};
       check({...state, sources:next, log:[...log, record]}, action);
     };
     if (index >= 0) {
@@ -357,7 +373,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
         const replacement = $("replaceFile");
         replacement.onchange = () => {
           const file = replacement.files[0];
-          if (file && replacement.isConnected) modify(i, [source(file)], "Replaced", "replace");
+          if (file && replacement.isConnected) modify(i, [{...source(file), replacements:(row.replacements || 0) + 1}], "Replaced", "replace");
           replacement.value = "";
         };
         replacement.click();
