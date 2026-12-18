@@ -444,10 +444,12 @@ export function createDesk({ init, hasBill, restore, release }) {
       <div>${sample()}</div>` : actions(back());
     const sourceNote = opened ? "This session ends on reload or after an hour." : "Checked locally. Open to use these figures in this tab.";
     const guide = story && !opened && !v.gaps ? "<small>Open analysis to compare with an earlier charge CSV.</small>" : "";
-    const sheet = (story?.statement ?? breakdown(v)) + guide + comparison + earlier + (opened && story ? story.note : "") + replace;
+    const offer = earlier && !v.change && !v.gaps;
+    const sheet = (story?.statement ?? breakdown(v)) + guide + comparison +
+      (offer ? "" : earlier) + (opened && story ? story.note : "") + replace;
     page(title, sheet + (controls ? actions(controls) : ""),
       (opened ? "Analysis" : "Preview") + " · " + source[v.kind] + " · " + view.dates + (story ? " · " + v.currency : ""), true, {
-        lead: view.caution + view.lead + (story?.lead || "") + view.proof,
+        lead: view.caution + view.lead + (story?.lead || "") + view.proof + (offer ? earlier : ""),
         foot: `<p class="privacy">${sourceNote}</p>${foot}`,
       });
     $("showMath").onclick = () => {

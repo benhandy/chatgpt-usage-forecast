@@ -74,7 +74,11 @@ function finding(v, m) {
   let note = peers.length > 1
     ? `${peers.length} providers ${direction} by ${m(magnitude(focus.delta))} each.`
     : `${name} ${direction} ${m(magnitude(focus.delta))}.`;
-  if (opposite !== "0") note += ` ${down ? "Increases" : "Decreases"} offset ${m(opposite)}.`;
+  if (opposite !== "0") {
+    const offsets = rows.filter(r => r.delta !== "0" && negative(r.delta) !== down);
+    const offset = offsets.length === 1 ? esc(offsets[0].name) : offsets.length + " providers";
+    note += ` ${offset} ${down ? "rose" : "fell"} ${m(opposite)}${offsets.length > 1 ? " combined" : ""}.`;
+  }
   const matches = focus.pairs.filter(p => p.delta !== "0" && negative(p.delta) === down);
   const pair = largest(matches, "delta");
   return {
@@ -133,13 +137,13 @@ function ledger(v, list, m, signed) {
     : [percentage(row.amount, v.total) || "—", m(row.amount)];
   const totals = paired ? [m(v.earlier.total), m(v.total), signed(v.change.delta)]
     : [v.total === "0" ? "—" : "", m(v.total)];
-  const long = [...list.flatMap(amounts), ...totals].some(x => x.length > 10);
+  const wide = [...list.flatMap(amounts), ...totals].some(x => x.length > 10);
   const entries = list.map((row, i) => `<div class="provider">
     <button type="button" class="columns" id="provider${i}" aria-expanded="false" aria-controls="dates${i}">
       <span><bdi>${esc(row.name)}</bdi></span>${cells(amounts(row))}
     </button><div class="daily" id="dates${i}" hidden></div></div>`);
   const visible = paired ? Math.min(6, list.length) : 4;
-  return `<section class="ledger${paired ? " paired" : ""}${long ? " lengthy" : ""}" aria-label="Provider totals">
+  return `<section class="ledger${paired ? " paired" : ""}${wide ? " lengthy" : ""}" aria-label="Provider totals">
     <div class="columns labels"><h2>Provider</h2>${labels.map(s => `<span>${s}</span>`).join("")}</div>
     ${entries.slice(0, visible).join("")}
     ${entries.length > visible ? `<div id="remaining" hidden>${entries.slice(visible).join("")}</div>

@@ -291,3 +291,7 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
 #ownerNote textarea { display: block; width: 100%; font: inherit; background: transparent; color: inherit; line-height: 1.55; margin: 10px 0; padding: 12px; border: 1px solid var(--line); resize: vertical }
 #copyNote { margin-right: 12px; text-decoration: underline; text-underline-offset: 4px }
 @media print { #ownerNote { display: none !important } }
+.lead #reference .quiet { font-size: 15px }
+.lead #refEditor { max-width: 44ch }
+.lead #refEditor form { font-size: 16px }
+.ledger .columns > span:not(:first-child) { text-wrap: balance }
