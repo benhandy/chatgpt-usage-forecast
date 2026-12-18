@@ -151,3 +151,20 @@ class Service(TestCase):
         with self.assertRaises(ValueError):
             ingest(self.path,'april',json.dumps(doc).encode())
         self.assertEqual(r,self.get(r))
+
+class BillScope(TestCase):
+    def test_scope_is_not_overridden_by_exporter(self):
+        from connected.analysis import bill
+        from connected.registry import digest
+        from base64 import b64encode
+        rule, doc = package('bridge')
+        del rule['crosswalk']
+        for name in ('Workspace', 'Workspace ID', 'Workspace_ID', 'WorkspaceId', 'Workspace Name'):
+            for other in ('north', 'south', 'North', ''):
+                raw = (f'{name},Invoice ID,Line ID,Service date,Type,Amount,Currency\n'
+                       'north,7,1,2025-04-03,Service,9,USD\n'
+                       f'{other},7,2,2025-04-03,Service,2,USD\n'
+                       'north,7,,2025-04-03,Current charges,11,USD\n').encode()
+                doc['payload'].update(file=b64encode(raw).decode(),sha256=digest(raw))
+                result = bill(doc,rule)
+                self.assertEqual(bool(result['metrics']),other == 'north',name)

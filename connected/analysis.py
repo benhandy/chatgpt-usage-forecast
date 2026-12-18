@@ -30,8 +30,10 @@ def bill(package, rule):
     check(set(data) == {'file','sha256','workspace'} and [data['workspace']] == rule['workspaces'])
     raw = b64decode(data['file'], validate=True)
     check(len(raw) <= tables.MAX_BYTES and digest(raw) == data['sha256'])
+    check(all(item.get('workspace', data['workspace']) == data['workspace']
+              for item in rule.get('crosswalk', [])))
     with tables.limited():
-        view = ordinary.review([raw], crosswalk=rule.get('crosswalk'))[0]
+        view = ordinary.review([raw], crosswalk=rule.get('crosswalk'), workspace_scope=data['workspace'])[0]
     missing = dict(status='needs_evidence', headline='Check the bill', caption='No balance confirmed',
                    detail='The file needs a closer look before we can verify the total.',
                    action='Review the source in Workspace.', facts=[], rows=[], metrics={})

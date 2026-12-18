@@ -265,7 +265,30 @@ def _multiplicities(data, fields, cols):
 _PLAIN_AMOUNT = re.compile(r'-?(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,2})?')
 
 
-def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None):
+def _workspace(sheet, scope):
+    """The trusted exporter scopes unlabeled bills. Never override a stated scope."""
+    # Only an explicit tabular workspace key is supported in a scoped import.
+    # Decline vertical labels and unclear metadata even on a secondary sheet.
+    columns = set()
+    for number, cells in sheet:
+        if number % 1024 == 0:
+            tables.checkpoint()
+        for i, value in enumerate(cells):
+            if i in columns:
+                require(value.strip() == scope, 'Check the workspace on this bill.')
+                continue
+            if not value or value.isascii() and 'work' not in value.lower() and 'tenant' not in value.lower():
+                continue
+            name = c.key(value)
+            if 'workspace' in name or 'tenant' in name:
+                require(name in ('workspace', 'workspaceid', 'workspacename') and
+                        len(cells) >= 3 and any(c.key(x) in c.CURRENCY + c.KIND + c.ID for x in cells),
+                        'Check the workspace on this bill.')
+                columns.add(i)
+        require(all(i < len(cells) for i in columns), 'Check the workspace on this bill.')
+
+
+def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, workspace_scope=None):
     sheets = tables.read(raw)
     tables.checkpoint()
     candidates = []
@@ -277,7 +300,11 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None):
         require(standalone, 'Check the scoped invoice reference against a single workbook.')
         invoice_identity.validate(crosswalk)
     for idx, original in sheets:
+        if workspace_scope is not None:
+            _workspace(original, workspace_scope)
         sheet, notes = headings.prepare(original, multi=len(sheets) > 1)
+        if workspace_scope is not None and sheet != original:
+            _workspace(sheet, workspace_scope)
         if match := _detect(sheet):
             if len(sheets) > 1 and 'invoiceid' in match[1]:
                 # An alias useful for reading one export need not denote the
@@ -776,7 +803,7 @@ def _compare(result, bills):
     result['detail'] = f'{change} than the {parts[0]["title"]} statement for {a["dates"]}. Demand may differ.'
 
 
-def review(files, choices=None, memory=None, *, original=None, saved=None, crosswalk=None):
+def review(files, choices=None, memory=None, *, original=None, saved=None, crosswalk=None, workspace_scope=None):
     """Return only safe claims plus a private document for the existing comparison gate."""
     require(0 < len(files) <= 12 and sum(map(len,files)) <= tables.MAX_BYTES, 'Use up to 12 files, 16 MB combined.')
     choices, memory = choices or {}, memory or {}
@@ -794,7 +821,7 @@ def review(files, choices=None, memory=None, *, original=None, saved=None, cross
         seen[digest] = i
         try:
             tables.checkpoint()
-            role, parsed = _parse(raw, choices.get(str(i),{}), memory, item, standalone=len(files)==1, crosswalk=crosswalk)
+            role, parsed = _parse(raw, choices.get(str(i),{}), memory, item, standalone=len(files)==1, crosswalk=crosswalk, workspace_scope=workspace_scope)
             count += parsed['count'] if isinstance(parsed,dict) else len(parsed)
             require(count <= 100_000, 'Use at most 100,000 records across all attachments.')
             sources[role].append(parsed)
