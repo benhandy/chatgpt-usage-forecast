@@ -232,7 +232,8 @@ def _check(doc, fields, values):
     if receipts:
         if min(receipts) < 0 or sum(receipts) != paid:
             raise Mismatch('paid', 'The receipts differ from the payments on the statement. Check the payment records.')
-        notes.append(f'{len(receipts)} receipts match {show(paid)} paid. Counted once.')
+        subject = 'One receipt matches' if len(receipts) == 1 else f'{len(receipts)} receipts match'
+        notes.append(f'{subject} {show(paid)} paid. Counted once.')
         for (raw, loc), value in zip(doc.receipts[:100], receipts):
             notes.append(f'{loc} · Payment {show(value)}')
     if adjustments:
@@ -332,8 +333,9 @@ def review(doc, choices, item, workspace):
         raise Invalid(request)
     detail = f'{_show(subtotal,code)} in new charges. The lines and balance add up.' + limit
     if receipts:
+        subject = 'One receipt matches' if len(receipts) == 1 else f'{len(receipts)} receipts match'
         detail = (f'{_show(subtotal,code)} in new charges. '
-                  f'{len(receipts)} receipts match the payment total. We counted it once.')
+                  f'{subject} the payment total. We counted it once.' + limit)
     if prior is None:
         detail = f'The printed amount due matches new charges.{limit} No account history was checked.'
     if any('Worksheet precision:' in note for note in notes):
