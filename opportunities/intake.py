@@ -229,6 +229,7 @@ def charges(columns, rows, today, budget, details):
     return result
 
 
+MAX_CHARGE = 10**15 * SCALE - 1
 EVIDENCE = 'Reopen the original charge CSV to check the dates and provider totals.'
 
 
@@ -268,14 +269,21 @@ def window(data, today):
             offset = (closed(item['date'], today) - start).days
             require(0 <= offset < days and offset not in offsets
                     and type(item['count']) is int and 1 <= item['count'] <= MAX_ROWS, EVIDENCE)
-            count += item['count']
-            offsets[offset] = (item['date'], aggregate(item['amount']))
+            # Identical charges for this provider and day were rejected on import.
+            # The lowest possible n distinct values are 0, 1, ... n-1 trillionths.
+            n = item['count']
+            amount_today = aggregate(item['amount'])
+            spread = n * (n - 1) // 2
+            require(spread <= amount_today <= n * MAX_CHARGE - spread, EVIDENCE)
+            count += n
+            offsets[offset] = (item['date'], amount_today)
         represented.update(offsets)
+        count += max(tail, (rest + MAX_CHARGE - 1) // MAX_CHARGE)
         omitted += tail
         values = [value for _, value in offsets.values()]
         require(rest <= min(values) * tail and sum(values) + rest == amount, EVIDENCE)
         ledger[name] = (amount, offsets)
-    require(count + omitted <= MAX_ROWS and len(represented) + omitted >= days and
+    require(count <= MAX_ROWS and len(represented) + omitted >= days and
             sum(value for value, _ in ledger.values()) == aggregate(data['total']), EVIDENCE)
     return start, end, currency(data['currency']), ledger
 

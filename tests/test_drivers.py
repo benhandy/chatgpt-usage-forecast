@@ -94,3 +94,15 @@ class PeriodTests(TestCase):
         earlier = ledger('2024-01-01,A,1,USD\n2024-01-03,A,4,USD')
         current = ledger('2024-02-01,A,1,USD\n2024-02-03,A,4,USD')
         self.assertIn('missing dates', compare(current, earlier)['hint'])
+
+    def test_one_large_charge_or_duplicate_zero_cannot_hide_inside_a_day(self):
+        now = ledger('2024-03-08,A,0,USD')
+        previous = ledger('2024-03-01,A,0,USD')
+        row = now['providers'][0]
+        entry = row['entries'][0]
+        for value, count in (('0', 2), ('1000000000000000', 1), ('1999999999999999.999999999998', 2)):
+            entry['count'] = count
+            now['total'] = row['amount'] = entry['amount'] = value
+            self.assertIn('hint', compare(now, previous))
+        now['total'] = row['amount'] = entry['amount'] = '1999999999999999.999999999997'
+        self.assertEqual(compare(now, previous)['delta'], now['total'])
