@@ -2,7 +2,9 @@
 from datetime import datetime, timezone
 import re
 
-from .ingest import check, code, day
+from opportunities.engine import ATTESTATIONS, validate
+from .follow import KINDS, SCOPE
+from .ingest import COUNTS, check, code, day, normalize
 
 REQUESTS = ('requests', 'requestcount', 'calls', 'totalrequests', 'originalcalls')
 USAGE = {**dict.fromkeys(REQUESTS, 'requests'), 'tokens': 'tokens', 'totaltokens': 'tokens',
@@ -210,9 +212,160 @@ def _describe(tables):
                 next=action, facts=facts[1:], critical=critical)
 
 
+# A single UTC reporting window and one independently priced route are supported.
+# All scope columns must agree. A blank optional identifier only matches a blank.
+SCOPE_COLUMNS = ('rowid', 'periodstart', 'periodendexclusive', 'provider', 'product',
+                 'account', 'project', 'workflow', 'model')
+HEADER = ('workspace', 'source', 'revision', 'recorded', 'periodstart',
+          'periodendexclusive', 'currency', 'servicetotal')
+CHANGE = (*SCOPE_COLUMNS, 'deploymentid', 'newmodel')
+
+
+def _same(a, b, fields):
+    check(all(a[k] == b[k] for k in fields))
+
+
+def _services(rows, original, reconciled):
+    head = rows[0]
+    evidence = dict(schema='spend-1', source=head['source'], workspace=head['workspace'],
+                    revision=_count(head['revision']), recorded=head['recorded'],
+                    start=head['periodstart'], end=head['periodendexclusive'],
+                    currency=head['currency'], rows=[])
+    check(all(evidence[k] == original[k] for k in ('source', 'workspace', 'currency')))
+    check(evidence['start'] == original['end'] and evidence['revision'] > original['revision']
+          and evidence['recorded'] >= original['recorded'])
+    # The service-only statement is independent of the all-in invoice footer.
+    # A missing or disputed footer must also block economics in follow.compare.
+    if reconciled is True and head.get('servicetotal'):
+        evidence['statement'] = head['servicetotal']
+    by_id = {}
+    for row in rows:
+        _same(row, head, HEADER)
+        rid = row['rowid']
+        check(rid not in by_id)
+        by_id[rid] = row
+        item = dict(id=rid, amount=row['servicecost'])
+        for name in (*SCOPE, 'unit'):
+            if row.get(name):
+                item[name] = row[name]
+        for name in COUNTS:
+            value = row.get(name.replace('_', ''))
+            if value:
+                item[name] = _count(value)
+        evidence['rows'].append(item)
+    normalize(evidence)
+    return evidence, by_id
+
+
+def _lines(rows, services):
+    lines = []
+    used = set()
+    for row in rows:
+        rid = row['rowid']
+        _same(row, services[rid], (*SCOPE_COLUMNS, 'currency'))
+        key = code(row['lineid'])
+        kind = row['type'].lower()
+        check(kind in KINDS and key not in used)
+        used.add(key)
+        lines.append(dict(id=key, row=rid, kind=kind, amount=row['amount']))
+    return lines
+
+
+def _evaluation(rows, change, terms):
+    if not rows:
+        return None
+    head = rows[0]
+    check(len(rows) <= 5000)
+    context = dict(baseline=head['model'], candidate=head['newmodel'], workflow=head['workflow'],
+                   dataset=head['dataset'], region=head['region'], rubric=head['rubric'])
+    evaluation = dict(**context, tested=day(head['tested']), pairs=[])
+    confirmed = True
+    for row in rows:
+        _same(row, change, CHANGE)
+        _same(row, head, ('tested', 'dataset', 'region', 'rubric'))
+        # Scope and sampling declarations apply to every row. Never infer them
+        # from a large sample or a successful result. Retain unqualified losses.
+        confirmed &= all(row.get(key) and _flag(row[key]) for key in ATTESTATIONS)
+        evaluation['pairs'].append(dict(
+            id=row['caseid'], base=_pass(_field(row, BASE)),
+            candidate=_pass(_field(row, CANDIDATE)), critical=_flag(row['critical']),
+            baseMs=_count(row['baselinems']), candidateMs=_count(row['candidatems']),
+            fallbackMs=_count(row['fallbackms'])))
+    if confirmed:
+        evaluation['validation'] = dict(context, **dict.fromkeys(ATTESTATIONS, True))
+    validate(dict(terms, evaluation=evaluation))
+    return evaluation
+
+
+def _observed(tables, original, saved, service):
+    item, = saved['plan']['items']
+    change, = tables['deployment']
+    counts, = tables['routing']
+    rid = item['id']
+    old = next(row for row in original['evidence']['rows'] if row['id'] == rid)
+    terms = original['terms'][rid]
+    check(item['action'] == 'route' and terms['independent'])
+    check(service['rowid'] == rid and all(service.get(k) == old.get(k) for k in SCOPE))
+    _same(change, service, SCOPE_COLUMNS)
+    _same(counts, change, CHANGE)
+    check(_status(change) in DEPLOYED and change['newmodel'] == terms['evaluation']['candidate'])
+    selection = saved.get('selection', {})
+    check(_target(change) == selection.get('percent', terms['rollout']))
+    effective = _timestamp(change)
+    # The price engine resolves activation to whole UTC days. Never credit
+    # a full day to a partial day or a change predating a real approval.
+    check(effective.time().isoformat() == '00:00:00')
+    check(original['evidence']['source'] == 'synthetic-import' or effective.timestamp() >= saved['at'])
+    started = effective.date().isoformat()
+    check(change['periodstart'] <= started < change['periodendexclusive'])
+    eligible, switched = _counts(counts)
+    check(eligible == _count(service['eligible']) and switched > 0 and 100 * switched % eligible == 0)
+    returned = _count(_field(counts, ('returns', 'fallbacks', 'returnedcalls')))
+    check(returned <= switched and _count(counts['skipped']) == 0)
+    touched = _count(counts['protectedtouched'])
+    check(touched <= _count(service['protected']))
+    evaluation = _evaluation(tables.get('quality'), change, terms)
+    obs = dict(row=rid, action='route', started=started, active=_flag(change['active']),
+               baseline=change['model'], candidate=change['newmodel'],
+               percent=100 * switched // eligible, eligible=eligible, switched=switched,
+               skipped=0, returns=returned, protectedTouched=touched, lostTasks=None,
+               evaluation=evaluation, termsConfirmed=_flag(counts['termsconfirmed']),
+               remainingCovered=_flag(counts['remainingcovered']),
+               extraFee=_count(counts['extrafeemicros']) if counts.get('extrafeemicros') else None)
+    implemented = dict(row=rid, action='route', reference=code(change['deploymentid']))
+    return implemented, obs
+
+
 def assess(tables, original=None, saved=None, *, reconciled=None):
-    """Only caller-validated local history can supply the comparison receipt."""
+    """Return public row facts and an optional private input for follow.compare.
+
+    Only the local archive for the exact original can supply saved. A document
+    returned here is never authority and must run through the archived engine.
+    """
     public = _describe(tables)
     if not (original and saved and tables.get('invoice') and tables.get('usage')):
         return public, None
-    return public, None
+    try:
+        check(saved['policy'] == 'strict-v1')
+        evidence, services = _services(tables['usage'], original['evidence'], reconciled)
+        lines = _lines(tables['invoice'], services)
+        item, = saved['plan']['items']
+        service = services[item['id']]
+        check(any(line['row'] == item['id'] and line['kind'] == 'service' for line in lines))
+        doc = dict(schema='follow-2', receipt=saved['digest'], evidence=evidence,
+                   simulated=evidence['source'] == 'synthetic-import', lines=lines,
+                   implemented=[], observations=[])
+    except (ValueError, KeyError, OverflowError):
+        public['facts'].append('Check service IDs, scope, statement and dates against the original.')
+        return public, None
+    if tables.get('deployment') and tables.get('routing'):
+        try:
+            implemented, obs = _observed(tables, original, saved, service)
+        except (ValueError, KeyError, OverflowError, StopIteration):
+            public['facts'].append('The operational reports could not be linked to one approved rollout.')
+        else:
+            doc.update(implemented=[implemented], observations=[obs])
+            if tables.get('quality') and not public['critical']:
+                public.update(detail='Matched the rollout and call counts to a saved decision.',
+                              next='Review the comparison')
+    return public, doc

@@ -61,3 +61,139 @@ class FactsTest(TestCase):
         self.assertIn('10,000 requests', public['summary'])
         self.assertIn('870,000 tokens', public['summary'])
         self.assertNotIn('0.5', str(public))
+
+
+class ApprovalTest(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from evidence.board_examples import generate
+        from operations import utc
+        from opportunities import service
+        from shadow.archived import load
+
+        directory = TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.root = Path(directory.name)/'files'
+        generate(cls.root)
+        cls.path = cls.root/'private/forecast/imports.sqlite3'
+        src = cls.root/'original.json'
+        cls.original = service.source(src)
+        cls.view = service.snapshot(src.read_bytes(), utc().date().isoformat(), False)
+        cls.saved = load(cls.path, cls.view)
+
+    def tables(self, case='match'):
+        from evidence.tables import read
+        from evidence.charges import key
+
+        tables = {}
+        for file in sorted((self.root/case).iterdir()):
+            data = file.read_bytes()
+            self.assertNotIn(self.saved['digest'].encode(), data)
+            rows = read(data)[0][1]
+            headers = [key(k) for k in rows[0][1]]
+            kind = role(headers) or 'invoice'
+            tables[kind] = [dict(zip(headers, cells)) for _, cells in rows[1:]]
+        self.assertEqual(tables['invoice'].pop()['type'], 'Total')
+        return tables
+
+    def review(self, tables, *, reconciled=True, goal=None):
+        from opportunities.service import dispatch
+
+        public, doc = assess(tables, self.original, self.saved, reconciled=reconciled)
+        self.assertNotIn(self.saved['digest'], str(public))
+        self.assertNotIn('triage', str(public))
+        if doc is None:
+            return public, None, None
+        request = dict(op='archived-follow', scenario='upload', raw=json.dumps(doc),
+                       snapshot=[self.view['fingerprint'], self.view['current']],
+                       digest=self.saved['digest'])
+        if goal is not None:
+            request['next'] = goal
+        bill = dispatch(self.path, request, self.view, original=self.original)
+        self.assertIsNone(bill['verifiedSavings'])
+        return public, bill, bill['outcome']['records'][0]
+
+    def test_exact_reconstruction_and_verdict(self):
+        from evidence.outcome_examples import invoice
+
+        verdicts = {'match':'hold', 'partial':'pause', 'latency':'pause', 'ended':'review',
+                    'critical':'rollback', 'critical-dispute':'rollback', 'demand':'review'}
+        for case, expected in verdicts.items():
+            with self.subTest(case=case):
+                tables = self.tables(case)
+                _, doc = assess(tables, self.original, self.saved, reconciled=True)
+                reference = invoice(case, self.saved['digest'])
+                self.assertEqual(doc, reference)
+                _, bill, record = self.review(dict(reversed(list(tables.items()))))
+                self.assertEqual(record['verdict'], expected)
+                if case == 'match':
+                    self.assertEqual((bill['service'], bill['setup'], bill['actual']),
+                                     (797440000, 100000000, 897440000))
+                    self.assertEqual((record['estimated'], record['quality']['count']), (302560000, 600))
+                if case == 'partial':
+                    self.assertEqual((bill['actual'], bill['variance'], bill['outcome']['workspaceVariance']),
+                                     (998080000, 100640000, 98080000))
+                if case == 'demand':
+                    self.assertEqual(bill['rows'][0]['volumeAdjusted'], 600000000)
+                    self.assertIsNone(record['estimated'])
+
+    def test_goal_is_read_only(self):
+        tables = self.tables()
+        before = self.path.read_bytes()
+        for slow, expected in ((True, 78), (False, 75)):
+            goal = dict(goal='budget', budget=7500000000, slow=slow)
+            _, _, record = self.review(tables, goal=goal)
+            self.assertEqual(record['verdict'], 'expand')
+            f = record['future']
+            self.assertEqual(f['percent'], expected)
+            if not slow:
+                self.assertEqual((f['extra'], f['bill'], f['benefit']), (560, 7496000000, 41440000))
+        self.assertEqual(self.review(tables)[2]['verdict'], 'hold')
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_dispute_withholds_economics_and_retains_critical(self):
+        for reconciled in (None, False):
+            _, b, r = self.review(self.tables(), reconciled=reconciled)
+            self.assertIsNone(b['variance'])
+            self.assertIsNone(r['estimated'])
+            self.assertIsNone(r['future'])
+            public, _, r = self.review(self.tables('critical'), reconciled=reconciled)
+            self.assertTrue(public['critical'])
+            self.assertEqual(r['verdict'], 'rollback')
+
+    def test_no_live_advice_for_unrelated_or_malformed_evidence(self):
+        tables = self.tables('critical')
+        for key, column, change in [
+                ('invoice', 'provider', 'Unknown'), ('invoice', 'account', 'another'),
+                ('usage', 'owner', 'new'), ('usage', 'periodendexclusive', '2026-01-01'),
+                ('deployment', 'status', 'Rolled back'), ('deployment', 'effectiveat', '2026-12-01'),
+                ('routing', 'eligible', '7999'), ('routing', 'project', 'other'),
+                ('quality', 'deploymentid', 'other'), ('quality', 'caseid', 'post-1')]:
+            with self.subTest(column=column):
+                modified = [dict(tables[key][0], **{column:change}), *tables[key][1:]]
+                public, _, r = self.review({**tables, key:modified})
+                self.assertTrue(public['critical'])
+                if r:
+                    self.assertEqual(r['verdict'], 'review')
+        self.assertIsNone(assess(tables, self.original)[1])
+        for key in ('deployment', 'routing', 'usage'):
+            _, _, r = self.review({**tables, key:tables[key] * 2})
+            self.assertTrue(not r or r['verdict'] == 'review')
+
+    def test_incomplete_inputs_remain_uncertain(self):
+        tables = self.tables()
+        for key, column in [('usage', 'requests'), ('usage', 'protected'), ('invoice', 'lineid'),
+                            ('deployment', 'active'), ('routing', 'termsconfirmed'),
+                            ('routing', 'returns'), ('quality', 'fresh'), ('quality', 'fallbackms')]:
+            with self.subTest(key=key, column=column):
+                first = dict(tables[key][0])
+                del first[column]
+                _, _, r = self.review({**tables, key:[first, *tables[key][1:]]})
+                if r:
+                    self.assertIsNone(r['estimated'])
+                    self.assertIsNone(r['future'])
+        _, _, r = self.review({**tables, 'quality':[]})
+        self.assertEqual(r['verdict'], 'pause')
+        self.assertIsNone(r['estimated'])
