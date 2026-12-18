@@ -123,7 +123,7 @@ const { execFileSync } = require("node:child_process");
         buffer: Buffer.from(buffer),
       });
     const fixture = (name) =>
-      execFileSync("python3", ["-m", "evidence.follow", name]);
+      execFileSync("python3", ["-m", "evidence.follow", name, ...(name === "baseline" ? ["--strict"] : [])]);
     // Inspect either change from the same review, without approving the plan.
     await click("planPreview");
     const triageOnly = p.locator('[data-member="triage"]');

@@ -411,13 +411,14 @@ async function fallback(browser) {
 
     // Keep only one independent contract and give it distinct inputs. Neither
     // rendered results nor exports can pass by accidentally using the demo.
-    const data = JSON.parse(execFileSync("python3", ["-m", "evidence.follow", "baseline"]));
+    const data = JSON.parse(execFileSync("python3", ["-m", "evidence.follow", "baseline", "--strict"]));
     data.budget = 1000000000;
     const [row] = data.evidence.rows;
     Object.assign(data.evidence, { workspace: "PineLabs", statement: "1200", rows: [row] });
     Object.assign(row, { workflow: "Pine intake", model: "Lime" });
     data.terms = { triage: data.terms.triage };
     Object.assign(data.terms.triage.evaluation, { workflow: row.workflow, baseline: row.model, candidate: "Orange" });
+    Object.assign(data.terms.triage.evaluation.validation, { workflow: row.workflow, baseline: row.model, candidate: "Orange" });
     const file = JSON.stringify(data);
     const expireNext = () => p.route("**/opportunities", route =>
       route.fulfill({ status: 400, json: { expired: true } }), { times: 1 });

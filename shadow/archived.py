@@ -3,6 +3,7 @@ from contextlib import closing
 from pathlib import Path
 import sqlite3
 
+from opportunities.trial import recover
 from . import portfolio, registry
 from .policy import MAX_MONEY, check, replay, validate
 
@@ -79,8 +80,21 @@ def _read(db, view):
     for version, at, raw in events:
         receipt = registry.decode(raw, scope, 'active')
         spec = receipt['spec']
-        if spec['snapshot'] != view['fingerprint'] or spec['simulated'] != view['simulated']:
+        if spec['simulated'] != view['simulated']:
             continue
+        policy = view.get('policy', 'legacy-v1')
+        selection = view.get('selection')
+        if spec['snapshot'] != view['fingerprint']:
+            # Only a read-only lookup may cross from today's strict policy
+            # to the exact historical source or its one-action trial.
+            if selection or policy != 'strict-v1':
+                continue
+            if 'legacyFingerprint' in view and spec['snapshot'] == view['legacyFingerprint']:
+                policy = 'legacy-v1'
+            else:
+                selection = recover(view, spec)
+                if not selection:
+                    continue
         check(receipt['schema'] == portfolio.SCHEMA and receipt['mode'] == 'shadow')
         check(receipt['version'] == version and receipt['at'] == at)
         check(spec['pricing'] == 'portfolio-1' and spec['currency'] == 'USD')
@@ -95,7 +109,8 @@ def _read(db, view):
         for choice, item, member in zip(spec['plan']['items'], spec['items'],
                                         receipt['rules'], strict=True):
             _member(db, receipt, rows[choice['id']], choice, item, member)
-        return dict(version=version, at=at, digest=receipt['digest'],
+        return dict(version=version, at=at, digest=receipt['digest'], policy=policy,
+                    **({'selection': selection} if selection else {}),
                     **{k:spec[k] for k in ('strategy', 'plan', 'constraints', 'pricing', 'current')})
     return None
 

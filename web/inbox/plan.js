@@ -44,6 +44,7 @@ export function workspace(v) {
       snapshot: [v.fingerprint, v.current],
       constraints: ctx.settings,
       upload: ctx.upload,
+      selection: v.selection,
       ...(op === "plan" ? {} : { strategy: ctx.strategy }),
       ...fields,
     });
@@ -552,14 +553,19 @@ export async function overview(c, root, refresh) {
     s.exclude.length ? n(s.exclude.length) + " protected workflows" : "",
     c.strategy !== "fewest" || r.status === "infeasible" ? strategyLabel(c) : "",
   ].filter(Boolean);
+  const ledger = !v.simulated && !v.selection;
   root.className = "statement";
   root.innerHTML = `<div class="mast">
     <div class="kicker">${when(v)} · ${c.upload ? esc(v.currency) : "Closed period"}</div>
     ${c.upload ? "" : `<h1>${opening(c)}</h1>${p?.items.length ? "<p>Simulation only. No savings verified.</p>" : ""}`}
     ${recordedBill(c)}
-    ${limits.length ? `<p>${limits.join(" · ")}</p>` : ""}
+    ${!ledger && limits.length ? `<p>${limits.join(" · ")}</p>` : ""}
     ${s.reserve > s.budget ? '<p class="warning">Reserve exceeds the budget. Reduce the reserve or increase the budget in Plan settings.</p>' : ""}
     </div>
+    ${ledger ? `<section id="work" aria-label="Workflow costs"></section><h2 class="planTitle">Budget plan</h2>
+      <p>Separate from the workflow estimate above. This plan ${p?.items.length ? "combines only the eligible actions listed here." : "doesn’t include any changes."}</p>` : ""}
+    ${ledger && limits.length ? `<p>${limits.join(" · ")}</p>`:""}
+    ${v.selection ? `<h2>Single change · ${v.selection.percent}%</h2><button id="backReview" class="link">Return to all workflows</button>` : ""}
     ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2>${evidenceIssue(v, r.status)}<p><a href="#archive">Compare a past approval →</a></p><div id="bundle" tabindex="-1" aria-live="polite">Checking saved decisions…</div></article>`}
     <div class="mastActions">
       <button id="editGoal" class="link">Plan settings</button>
@@ -570,6 +576,12 @@ export async function overview(c, root, refresh) {
  <p>${esc(v.source)} · ${v.start} to ${v.end} (end excluded, UTC) · recorded ${v.recorded}</p></details>
  ${v.rows.length ? `<a href="#opportunities?row=${c.ref(v.rows[0])}">All workflow decisions →</a>` : ""}</div>`;
   $("editGoal").onclick = () => edit(c, refresh);
+  if (v.selection) $("backReview").onclick = e => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    c.reopen(() => button.isConnected).catch(() => { button.disabled = false; });
+  };
+  if (ledger) c.work(c, $("work"));
   if (p) {
     bindLine(root.querySelector(".rollout"), c);
     if (r.included) {

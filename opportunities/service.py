@@ -21,7 +21,7 @@ def micros(value):
     return amount
 
 
-def analyze(row, t, book, current, alone):
+def analyze(row, t, book, current, alone, *, strict):
     blocked = []
     if (row['provider'], row['product']) not in GATEWAYS:
         blocked.append('No trusted gateway for this product')
@@ -47,7 +47,7 @@ def analyze(row, t, book, current, alone):
         blocked.append('Partial settlement window')
     if not blocked:
         t=dict(t,days=book['coverage']['days'])
-        result=evaluate(row,t,current)
+        result=evaluate(row,t,current,strict=strict)
         before=result['plans'][0]['before']
         if before==row['amount']:
             picked=result['pick']
@@ -57,10 +57,11 @@ def analyze(row, t, book, current, alone):
                         candidate=t['evaluation']['candidate'] if t['evaluation'] else None,
                         assumptions={k:v for k,v in t.items() if k!='evaluation'})
         blocked.append('Price does not reproduce the full bill')
-    return dict(pick=None, reasons=blocked, plans=[], quality=None)
+    return dict(pick=None, reasons=blocked, plans=[], quality=None, projection=None, investigate=False)
 
 
-def book(data, current, actors=False):
+def book(data, current, actors=False, *, strict=False):
+    """Retain the original pure benchmark. Both external entry points set policy by source."""
     check(isinstance(data,dict) and data.keys()=={'evidence','terms','budget'})
     meta=normalize(data['evidence'])
     terms, budget=data['terms'], data['budget']
@@ -72,25 +73,30 @@ def book(data, current, actors=False):
     def account(r):
         return r['provider'],r['product'],r['account']
     counts=Counter(map(account,meta['rows']))
-    fingerprint=digest(['inbox-1',meta,terms,budget])
+    original=digest(['inbox-1',meta,terms,budget])
+    policy='strict-v1' if strict else 'legacy-v1'
+    fingerprint=digest([policy,original]) if strict else original
     for r in meta['rows']:
         r['amount']=micros(r['amount'])
         if not actors:
             r.pop('actor')
-        r.update(analyze(r,terms.get(r['id']),meta,current,counts[account(r)]==1))
+        r.update(analyze(r,terms.get(r['id']),meta,current,counts[account(r)]==1,strict=strict))
         r['scope']=digest([meta['workspace'],meta['source'],meta['currency'],account(r),r['project'],r['workflow'],r['model']])
-        for group in [*r['plans'],r.get('bridge',{}),r.get('sensitivity',{})]:
+        for group in [*r['plans'],r['projection'] or {},r.get('bridge',{}),r.get('sensitivity',{})]:
             check(all(abs(n)<=MAX for n in group.values() if type(n) is int),
                   'Derived value exceeds exact display precision.')
     meta['rows'].sort(key=lambda r: (-(r['pick'] or {}).get('net',0),-r['amount'],r['id']))
     benefit=sum(r['pick']['net'] for r in meta['rows'] if r['pick'])
-    return dict(meta, fingerprint=fingerprint, current=current, amount=amount, budget=budget,
+    # The old digest can identify a read-only archived receipt. Never use it for a quote.
+    if strict:
+        meta['legacyFingerprint']=original
+    return dict(meta, policy=policy, fingerprint=fingerprint, current=current, amount=amount, budget=budget,
                 benefit=benefit, residual=None if budget is None else max(0,amount-benefit-budget))
 
 
 def offer(r, fingerprint):
     p=r['pick']
-    check(p is not None, 'No supported change. Check evidence and terms.')
+    check(p is not None and p in r['plans'], 'No supported change. Check evidence and terms.')
     return dict(scope=r['scope'], evidence=fingerprint, owner=r['owner'], model=r['model'],
                 candidate=r['candidate'] if p['routed'] else '', calls=r['requests'],
                 protected=r['protected'], routable=p['routed'], duplicates=p['skipped'], overlap=0,
@@ -99,7 +105,8 @@ def offer(r, fingerprint):
 
 def handle(path, request, data, simulated):
     op=request['op']
-    v=book(data, data['evidence']['end'] if simulated else utc().date().isoformat(),op=='actors')
+    v=book(data, data['evidence']['end'] if simulated else utc().date().isoformat(),
+           op=='actors',strict=not simulated)
     return dispatch(path,request,dict(v,simulated=simulated))
 
 
@@ -107,6 +114,14 @@ def dispatch(path,request,v):
     op=request['op']
     if not v['simulated']:
         check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
+    if op == 'trial':
+        from .trial import curve
+        return curve(v,request)
+    if 'selection' in request:
+        from .trial import archive, select
+        request = dict(request)
+        project = archive if op in ('archive', 'archived-follow') else select
+        v = project(v,request.pop('selection'))
     if op in ('archive', 'archived-follow'):
         from shadow.archived import load
         from evidence.follow import compare
@@ -173,11 +188,33 @@ def decode(raw):
 def snapshot(raw, day, actors):
     # Only validated, read-only views. Re-read bounded input before every operation.
     data=decode(raw)
-    view=book(data, data['evidence']['end'] if raw is None else day,actors)
+    view=book(data, data['evidence']['end'] if raw is None else day,actors,strict=raw is not None)
     return dict(view,simulated=raw is None)
 
 
 def query(path, request, file=None, uploads=None):
+    if request == {'op':'workflow-example'}:
+        from evidence.follow import pair
+        return pair(strict=True)[0]
+    if request.get('op') == 'link':
+        from .attribution import link
+        check(uploads is not None)
+        token, current = request['upload'], request['current']
+        uploads.read(token)
+        check(token in uploads.pending)
+        if current is not None:
+            check(current and current != token)
+            uploads.read(current)
+            check(current in uploads.active)
+        try:
+            return link(uploads, request)
+        except (TypeError, KeyError, ArithmeticError):
+            return {'hint':'Check the period and provider totals.'}
+        except ValueError as error:
+            return {'hint':str(error)}
+        finally:
+            if current is not None:
+                uploads.forget(token)
     if request.get('op') == 'preflight':
         check(uploads is not None and request.keys() == {'op','raw'})
         return uploads.preflight(request['raw'])

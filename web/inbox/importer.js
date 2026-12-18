@@ -70,7 +70,13 @@ export function preview(pre) {
     notes.push(
       "No change shows a supported reduction after setup. Open the source to check eligibility and contract terms.",
     );
+  const h = pre.highlights;
+  const finding = h?.largest.length && !notes.length ?
+    `<p><b>${h.largest.map(esc).join(" and ")}${h.tied>2?" and "+n(h.tied-2)+" others":""}</b>
+    ${h.tied>1?"tied for the largest workflow":"led workflow costs"} at ${m(h.amount)}${h.tied>1?" each":""}.
+    ${h.candidate ? `Check <b>${esc(h.candidate)}</b> first for a possible model change. Review the tests before acting.` : "Keep current models until cost and quality support a change."}</p>` : "";
   return `<h3 tabindex="-1">Preview · ${m(pre.amount)} recorded</h3>
+    ${finding}
     <p>${esc(pre.currency)} · Recorded ${esc(pre.recorded)} · Revision ${n(pre.revision)}</p>
     ${notes.length ? `<div class="notice"><strong>${pre.eligible ? "Check the evidence" : "Exploration only"}</strong>${notes.map((note) => `<p>${note}</p>`).join("")}</div>` : ""}
     ${rows({

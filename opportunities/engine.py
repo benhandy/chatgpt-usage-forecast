@@ -1,7 +1,21 @@
 """Counterfactual replay of an attested independent contract. Money is in micro-USD."""
 from datetime import date
+from math import expm1, log
+
 from decisions.quality import compare
 from lab.contracts import Terms
+
+
+CONTEXT = ('dataset', 'rubric', 'region', 'workflow', 'baseline', 'candidate')
+ATTESTATIONS = {
+    'prespecified': 'Lock the candidate, sampling plan and scoring criteria before testing',
+    'representative': 'Sample representative eligible work',
+    'independent': 'Use distinct, independently sampled business outcomes',
+    'fresh': 'Validate once on a new sample unused for candidate selection',
+}
+# For zero losses, a one-sided 95% upper confidence limit <= 1% first
+# occurs at n=299 (20 * 99**n <= 100**n). Never gate on a rounded limit.
+MIN_PASSES = 299
 
 
 def price(row, t, action):
@@ -26,30 +40,60 @@ def price(row, t, action):
                 breakEvenFee=before-after)
 
 
-def quality(row,t,as_of):
+def quality(row,t,as_of, *, strict=True):
     e=t['evaluation']
     def run(key,model):
         return dict(dataset=e['dataset'], evaluator=e['rubric'], workload=e['workflow'],model=model,
                     cases={p['id']:dict(passed=p[key],critical=p['critical'],ms=p[key+'Ms'] + (p['fallbackMs'] if key=='candidate' else 0))
                            for p in e['pairs']})
     q=compare(run('base',e['baseline']),run('candidate',e['candidate']))
+    # Preserve the original comparison and its reason order for legacy replay.
     reasons=q['reasons']
+    cases = q.pop('cases')
+    lost = sum(c['before'] and not c['after'] for c in cases)
+    gained = sum(c['after'] and not c['before'] for c in cases)
+    critical = sum(c['critical'] for c in cases)
+    applicability = []
     measured = sum(p['fallbackMs']>0 for p in e['pairs'])
     if measured * 10000 != t['fallbackBps'] * len(e['pairs']):
+        # A price mismatch blocks a quote. It does not change which
+        # held-out cases were sampled or the measured regression rate.
         reasons.append('Fallback rate differs from paired evidence')
     if e['baseline']!=row['model'] or e['workflow']!=row['workflow'] or e['candidate']==row['model']:
-        reasons.append('Model or workflow mismatch')
+        applicability.append('Model or workflow mismatch')
     if t['region']!=e['region']:
-        reasons.append('Residency mismatch')
+        applicability.append('Residency mismatch')
     if not 0 <= (date.fromisoformat(as_of)-date.fromisoformat(e['tested'])).days <= 30:
-        reasons.append('Evaluation outside 30-day window')
+        applicability.append('Evaluation outside 30-day window')
+    reasons.extend(applicability)
     if (q['base']-q['passed'])*100 > 2*q['count']:
         reasons.append('More than two percentage points lost')
-    return {k:v for k,v in q.items() if k!='cases'}
+    # Independent sampling is an operator attestation. Unique opaque pair
+    # identifiers alone cannot establish independent business outcomes.
+    validation = e.get('validation')
+    if validation is None:
+        applicability.append('Provide a prespecified, independent, representative validation on fresh cases')
+    else:
+        for field in CONTEXT:
+            if validation[field] != e[field]:
+                applicability.append(f'Validation {field} mismatch')
+        applicability.extend(note for flag, note in ATTESTATIONS.items() if not validation[flag])
+    qualified = not applicability and q['count'] >= 40
+    n = q['base']
+    bound = -expm1(log(.05) / n) if qualified and n and not lost else None
+    failures = list(reasons)
+    if lost:
+        failures.append('Previously passing cases failed')
+    if n < MIN_PASSES:
+        failures.append(f'Need at least {MIN_PASSES} baseline passes')
+    failures.extend(reason for reason in applicability if reason not in failures)
+    return dict(q, lost=lost, gained=gained, fallbackCount=measured, criticalCount=critical,
+                qualified=qualified, bound=bound, legacyPass=not reasons, strictPass=not failures,
+                strictReasons=failures, reasons=failures if strict else reasons)
 
 
-def evaluate(row,t,as_of):
-    q = quality(row,t,as_of) if t.get('evaluation') and t["evaluation"]["pairs"] else None
+def evaluate(row,t,as_of, *, strict=True):
+    q = quality(row,t,as_of,strict=strict) if t.get('evaluation') and t["evaluation"]["pairs"] else None
     reasons = list(q['reasons']) if q else ['No paired model evaluation']
     clean = row['duplicates'] and t['attested']
     route = row['eligible'] and not reasons
@@ -65,7 +109,12 @@ def evaluate(row,t,as_of):
     best = max(plans,key=lambda p:p['net'])
     if best['net']<=0:
         reasons.append('No positive invoice benefit after fees' if len(plans)>1 else 'No eligible change')
-    return dict(pick=best if best['net']>0 else None, plans=plans, quality=q, reasons=reasons)
+    # An economics-only estimate never enters the planner or the quote path.
+    projection = price(row,t,'route') if strict and row['eligible'] and not route else None
+    investigate = bool(projection and q and q['legacyPass'] and not q['lost'] and
+                       q['base'] >= MIN_PASSES and 'validation' not in t['evaluation'])
+    return dict(pick=best if best['net']>0 else None, plans=plans, quality=q, reasons=reasons,
+                projection=projection, investigate=investigate)
 
 
 def bridge(row, t, actual):
@@ -118,10 +167,16 @@ def validate(t):
     e = t['evaluation']
     if e is None:
         return
-    labels = {'baseline','candidate','region','dataset','rubric','workflow'}
-    require(isinstance(e,dict) and set(e)==labels|{'tested','pairs'})
-    for key in labels:
+    fields = set(CONTEXT) | {'tested', 'pairs'}
+    require(isinstance(e,dict) and fields <= e.keys() <= fields | {'validation'})
+    for key in CONTEXT:
         label(e[key])
+    if 'validation' in e:
+        proof = e['validation']
+        require(isinstance(proof,dict) and proof.keys() == set(CONTEXT) | ATTESTATIONS.keys())
+        for key in CONTEXT:
+            label(proof[key])
+        require(all(type(proof[key]) is bool for key in ATTESTATIONS))
     require(isinstance(e['tested'],str) and re.fullmatch(r'\d{4}-\d\d-\d\d',e['tested']))
     date.fromisoformat(e['tested'])
     require(isinstance(e['pairs'],list) and len(e['pairs'])<=5000)

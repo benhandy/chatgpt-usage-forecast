@@ -200,7 +200,19 @@ def example(scenario='matched', ids=('triage',)):
     return dict(schema='follow-1', simulated=True, evidence=evidence, lines=lines, implemented=[])
 
 
-def pair():
+def synthetic_validation(evaluation, key):
+    """New fictional validation for exercising strict review. Never alter the legacy sample."""
+    trial = dict(evaluation, dataset='synthetic-' + key, pairs=[
+        dict(id=f'{key}-{i}', base=True, candidate=True, critical=False,
+             baseMs=300+i%39, candidateMs=220+i%51, fallbackMs=100 if i%20 == 0 else 0)
+        for i in range(600)])
+    trial['validation'] = dict(
+        prespecified=True, independent=True, representative=True, fresh=True,
+        **{name: trial[name] for name in ('workflow','baseline','candidate','region','dataset','rubric')})
+    return trial
+
+
+def pair(*, strict=False):
     """Generate two new three-day fictional input files on the real UTC clock."""
     from opportunities.fixtures import demo
 
@@ -213,6 +225,10 @@ def pair():
                                 start=str(left), end=str(right), recorded=f'{right}T00:00:00Z')
     for terms in base['terms'].values():
         terms['evaluation']['tested'] = str(start)
+    if strict:
+        for key in ('triage', 'extract'):
+            terms = base['terms'][key]
+            terms['evaluation'] = synthetic_validation(terms['evaluation'], key)
     return base, later
 
 
@@ -221,6 +237,7 @@ if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description='Print synthetic evidence only.')
     parser.add_argument('sample', choices=('demo', 'baseline', 'later'), default='demo', nargs='?')
-    name = parser.parse_args().sample
-    output = example() if name == 'demo' else pair()[int(name == 'later')]
+    parser.add_argument('--strict', action='store_true', help='Generate new fictional validation for the baseline.')
+    args = parser.parse_args()
+    output = example() if args.sample == 'demo' else pair(strict=args.strict)[int(args.sample == 'later')]
     print(json.dumps(output, indent=2))

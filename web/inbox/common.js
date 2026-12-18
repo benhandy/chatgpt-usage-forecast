@@ -54,7 +54,7 @@ export function period(start, end) {
     : stamp(first) + " – " + stamp(last);
 }
 export const when = (v) =>
-  `${esc(v.workspace)} &nbsp; / &nbsp; ${period(v.start, v.end)} &nbsp; / &nbsp; ${v.simulated ? "Demo data" : v.source === "synthetic-import" ? "Local import · synthetic example" : "Local import"}`;
+  `${esc(v.workspace)} &nbsp; / &nbsp; ${period(v.start, v.end)} &nbsp; / &nbsp; ${v.simulated ? "Demo data · Legacy screen allows some new failures" : v.source === "synthetic-import" ? "Local import · synthetic example" : "Local import"}`;
 export const action = {
   route: "Switch eligible calls",
   clean: "Remove duplicates",
@@ -94,8 +94,9 @@ export const bars = (before, after, m) =>
         `<div><span>${k}</span><svg width="100%" height="13" aria-hidden="true"><rect width="${(100 * v) / Math.max(1, before, after)}%" height="13" rx="2"/></svg><b>${m(v)}</b></div>`,
     )
     .join("")}</div>`;
-let fileToken = null;
-export function useSource(token) {
+let fileToken = null, choice;
+export function useSource(token, selection) {
+  choice = selection;
   fileToken = token;
 }
 export function ref(v, r) {
@@ -108,9 +109,11 @@ export async function api(payload) {
   if (
     fileToken &&
     payload.op !== "list" &&
-    !["risk", "study", "preflight", "forget"].includes(payload.op)
+    !["risk", "study", "preflight", "forget", "link", "workflow-example"].includes(payload.op)
   )
     payload = { upload: fileToken, ...payload };
+  if (choice && !["list","link","preflight","trial","forget","risk","study"].includes(payload.op))
+    payload = { selection: choice, ...payload };
   // An explicit example must not resolve to a configured operator file.
   const sample = example && !payload.upload;
   const response = await fetch(sample ? "/example-data" : "/opportunities", {

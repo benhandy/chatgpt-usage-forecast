@@ -58,8 +58,11 @@ class Inbox(unittest.TestCase):
             book(self.data,'2025-07-01')
 
     def test_aging_snapshot_invalidates_previous_approval(self):
+        from evidence.follow import synthetic_validation
         from unittest.mock import patch
         from datetime import datetime, timezone
+        terms=self.data['terms']['triage']
+        terms['evaluation']=synthetic_validation(terms['evaluation'], 'triage')
         def call(op,**kw):
             return handle(self.db,dict(op=op,id='triage',**kw),self.data,False)
         with patch('opportunities.service.utc') as now:
