@@ -264,7 +264,8 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
         ...cli.rows[0],
         id: i === 0 ? "Atlas" : "r" + i,
         model: i === 0 ? null : "Atlas",
-        workflow: i === 0 ? "=SUM(1,1)" : "Example " + i,
+        reasons: i === 0 ? ["=SUM(1,1)"] : [],
+        workflow: i === 0 ? "=PRIVATE(1,1)" : "Example " + i,
         team: "Support",
         unit: "Tokens",
       })),
@@ -272,6 +273,7 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await p.route("**/opportunities", (route) => {
       const op = route.request().postDataJSON().op;
       if (op === "list") return route.fulfill({ json: sample });
+      if (op === "advice") return route.fulfill({json:{decisions:[], limited:true}});
       if (op === "state")
         return route.fulfill({
           json: { receipt: null, status: "none", history: [], version: 0 },
@@ -301,7 +303,9 @@ for item in ('$861','$7,940','$7,300','$7,079','$492','310','setup','realized'):
     await see("Search limit reached");
     assert.equal(await p.locator("#planPreview, #startGuide").count(), 0);
     await click("Brief & export ↗");
-    assert.ok((await snap("Save CSV")).includes("'=SUM(1,1)"));
+    const safe = await snap("Save CSV");
+    assert.ok(safe.includes("'=SUM(1,1)"));
+    assert.ok(!safe.includes("=PRIVATE(1,1)"));
     await p.keyboard.press("Escape");
     await nav("All workflow decisions →");
     await p.getByRole("link", { name: "Next", exact: true }).click();
