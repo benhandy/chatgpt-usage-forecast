@@ -1,0 +1,7 @@
+Service date,Vendor,Project,Model,Line ID,Type,Quantity,Cost,Currency,Contact
+2026-11-01,Violet,Search,Orchid,L1,Service,8000,6740,USD,private@example.invalid
+2026-11-02,Violet,Support,Atlas,L2,Service,10000,1200,USD,private@example.invalid
+,,,,,Subtotal,,7940,USD,
+2026-11-30,Violet,,,L3,Credit,,-100,USD,
+2026-11-30,Violet,,,L4,Tax,,40,USD,
+,,,,,Total,,7880,USD,

@@ -16,6 +16,8 @@ python3 dashboard.py --demo
 
 Open [Home](http://127.0.0.1:8765/home) and choose **Start an analysis**. [Workspace](http://127.0.0.1:8765/workspace) opens empty. Enter one total or try the [sample charge CSV](web/inbox/charges.csv). Choose **Compare with a budget** and enter `250`. You should see **$2.25 under budget**. Select the number to [check the arithmetic](docs/workspace.md#check-the-sample-bill). The local Python server checks your input. Use de-identified data. [Formats, limits, retention and recovery](docs/workspace.md).
 
+**Have a spreadsheet already?** [Bring ordinary exports](docs/ordinary.md). Drop an itemized Excel or CSV bill into Workspace. Check the printed total, try a different cost column, then add deployment and routing records. [Walk through a fictional approval and five ordinary files](docs/operational.md) to compare the next invoice and test a new budget.
+
 **Did the rollout work?** [Check the next invoice](docs/outcomes.md). The same $897.44 bill can mean hold steady or review a rollback. See how one new critical failure changes the answer, then test the smallest increase that fits next period’s budget.
 
 **How many calls should move?** [Try a recommendation that changes with your budget](docs/rollout-advice.md). In a fictional support workflow, moving 68% of eligible calls meets a $7,640 budget. If only three quarters of the rollout happens, plan for 91%. See the next smaller choice, inspect quality checks and review an exact local simulation.

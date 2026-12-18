@@ -2,9 +2,13 @@
 
 Start with `python3 dashboard.py --demo`. The printed address opens [Home](http://127.0.0.1:8765/home). The name of the flag comes from the local sandbox. You can start with your own de-identified file. Home requests only static assets. An empty [Workspace](http://127.0.0.1:8765/workspace) waits for your input.
 
+## Bring the files you have
+
+[Drop Excel, CSV, TSV or flat JSON exports](ordinary.md) to check itemized bills, inspect column choices and add supporting evidence. The newer intake has its own limits and optional browser-local layout memory. To compare against a saved approval, try [separate operational records](operational.md). The daily CSV and manual paths below retain their original rules.
+
 ## Check the sample bill
 
-1. Save the [synthetic CSV](../web/inbox/charges.csv) and select **Choose a file**. The preview shows $247.75 across September 1–3, 2025. Provider A contributes $152.75 and Provider B contributes $95.
+1. Save the [synthetic CSV](../web/inbox/charges.csv) and select **Choose files**. The preview shows $247.75 across September 1–3, 2025. Provider A contributes $152.75 and Provider B contributes $95.
 2. Select **Compare with a budget**, enter `250` for those dates and choose **Compare**. Select **$2.25** or **Check the math** to inspect the addition and subtraction. You can also use Tab and Enter.
 3. Choose **Open analysis** to make the preview active. **Change budget** lets you edit or remove the comparison without choosing the file again. Only the recorded total and the new budget are needed for the calculation. The comparison leaves planner targets, invoices and provider limits untouched.
 
@@ -61,7 +65,7 @@ The [calculation](../opportunities/drivers.py) uses integer trillionths. For eac
 | [Opportunity scenario](opportunities.md) | Reprice supported independent contracts, inspect quality, protect calls and rehearse changes. A [second comparable invoice](follow.md) supports a follow-up comparison. |
 | No data | [Try the fictional example](http://127.0.0.1:8765/demo#allowance). Each fixture has its own clock, units and database context. |
 
-**How to prepare a CSV.** Choose UTF-8 with comma separators. Save one header and one record per line, at most 100,000 records, 512 characters per line and 16,000,000 bytes per file. Remove extra columns, blank rows, formulas and private fields first.
+**How to prepare the narrow daily CSV.** Choose UTF-8 with comma separators. Save one header and one record per line, at most 100,000 records, 512 characters per line and 16,000,000 bytes per file. Remove extra columns, blank rows, formulas and private fields first.
 
 - For charges use only `date,provider,amount,currency` in any order. Also recognized are `charge date`, `service date`, `vendor`, `provider name`, `cost`, `charge` and `currency code`. Match unfamiliar headings by column letter. A recognized heading stays fixed. Ambiguous or unsafe fields can require editing the spreadsheet. For credits use only `date,credits`.
 - Use completed UTC days in YYYY-MM-DD format. Charge coverage runs from the first to the last supplied date inclusive. Never fill a missing day with zero unless verified. Detailed JSON instead uses an exclusive end.
