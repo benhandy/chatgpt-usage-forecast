@@ -717,8 +717,6 @@ def _balance(result, group, code, ledger, gap, settled, checks):
         # is unexplained. It is not a known error in the current charge total.
         diff = group['unallocated']
         result.update(due_authority='printed only', balance_difference=display(diff))
-        if not gap:
-            result['due'] = display(due)
         location = ledger.get('balance_location', f"Row {account['amount due'][0]}")
         result['facts'].append(f'{location} · printed due {fmt(due,code)}. '
                                f'Charge lines less printed due {fmt(diff,code)}. No opening balance or payments supplied.')
@@ -741,7 +739,8 @@ def _balance(result, group, code, ledger, gap, settled, checks):
         result.update(residual=display(gap), detail=(
             f'{start} differs from the printed {which} by {fmt(abs(gap),code)}. Check the statement.'))
         return
-    result['due'] = display(due)
+    if settled:
+        result['due'] = display(due)
     if 'current payment' in account and 'previous balance' in account:
         detail = f'{fmt(due,code)} due. The payment applies to this period. The prior balance is {fmt(account["previous balance"][1],code)}.'
     elif carry > 0 and 'previous balance' in account and 'payment' not in account:
