@@ -3,6 +3,7 @@ from datetime import date
 import re
 
 from .charges import SUPPORTED, ZERO, THREE, Invalid, Question, require
+from .folio import field, key
 from .ingest import SCALE, display, money
 from .tables import Numeric, checkpoint
 
@@ -72,6 +73,15 @@ def _scope(doc, workspace):
     for row in doc.lines:
         require({'amount','qty','rate','description'} <= row.keys(),
                 'Include quantity, unit price, description and amount on each line.')
+        # The description can carry the row's financial role even when
+        # all numeric columns happen to balance after a duplicate pair.
+        description, loc = row['description']
+        label = key(description)
+        require(field(description) not in (*CONTROLS, 'dispute') and
+                not re.search(r'disput|contest|subtotal|opening balance|amount due|payment received',
+                              description, re.I) and
+                label not in {'total','grandtotal','summary','invoicetotal','payment','balance','balanceforward'},
+                f'{loc}. Separate settlement and dispute records from itemized charges.')
         if 'line' in row:
             require(row['line'][0] not in seen, 'Check repeated line identifiers before combining charges.')
             seen.add(row['line'][0])

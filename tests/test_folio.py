@@ -122,3 +122,8 @@ Line ID,Service date,Description,Quantity,Unit price,Amount
         pair = b'Description,Qty,Rate,Amount\nUsage,1,5,5\nCredit,1,-5,-5\n'
         raw = BILL.replace(b'Subtotal,', b'Account Summary\n' + pair + b'Subtotal,')
         self.assertFalse(ordinary.review([raw])[0]['ready'])
+
+    def test_item_descriptions_cannot_reclassify_controls(self):
+        for label in (b'Subtotal', b'Payment received', b'Disputed item (included in subtotal)', b'Total'):
+            with self.subTest(label=label):
+                self.assertFalse(ordinary.review([BILL.replace(b'Inference',label)])[0]['ready'])
