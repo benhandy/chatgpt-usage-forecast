@@ -112,7 +112,7 @@ export async function api(payload) {
     !["risk", "study", "preflight", "forget", "link", "workflow-example"].includes(payload.op)
   )
     payload = { upload: fileToken, ...payload };
-  if (choice && !["list","link","preflight","trial","forget","risk","study"].includes(payload.op))
+  if (choice && !["list","link","preflight","trial","advice","forget","risk","study"].includes(payload.op))
     payload = { selection: choice, ...payload };
   // An explicit example must not resolve to a configured operator file.
   const sample = example && !payload.upload;

@@ -1,7 +1,7 @@
 import { $, esc, tab, modal, save } from "/decisions/ui.js";
 import { action, label, n, period, when } from "./common.js";
 import { strategyLabel, stresses } from "./compare.js";
-import { recordedEvidence, sourceAmount } from "./plan.js";
+import { recordedEvidence, sourceAmount, decisionText } from "./plan.js";
 import { rollout } from "./rollout.js";
 import { invoiceIssue, variance } from "./bill.js";
 const csvCell = (x) => {
@@ -136,6 +136,7 @@ export function finance(c) {
       ${c.archive?.policy==="legacy-v1"?"<p>Historical screening allowed some new failures.</p>":""}
       ${issues.length ? `<p>${issues.join(" ")}</p>` : ""}
       <div class="summary${stats.some(([, amount]) => amount.length > 10) ? " wideAmounts" : ""}">${stats.map(([k, x]) => `<div><span>${k}</span><b>${x}</b></div>`).join("")}</div>
+      ${v.recommendation && !c.archive ? `<p>${decisionText(v,m)}</p>` : ""}
       ${simulation(c, context)}
       ${invoice(c)}
       ${source(v, p, coverage)}

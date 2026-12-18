@@ -24,7 +24,7 @@ async function inbox(v, root, r) {
     chosen = new Map(ctx.plan?.items.map((a) => [a.id, a.net])),
     offset = Math.floor(v.rows.indexOf(r) / 15) * 15;
   root.innerHTML = `<div class="kicker">${when(v)}</div><h1>Workflow decisions</h1>
- <p class="lede">Each amount is the largest reduction for that workflow alone. Compare it with the <a href="#opportunities">selected plan</a>. <a href="#usage">Return to Explore →</a></p>
+ <p class="lede">These standalone amounts compare actions at the supplied rollout limits. Compare it with the <a href="#opportunities">selected plan</a>. <a href="#usage">Return to Explore →</a></p>
  <div class="split"><div><div class="row caption"><h2>Opportunities</h2><span>${eligible.length} of ${n(v.rows.length)} supported</span></div>
  ${v.rows
    .slice(offset, offset + 15)
@@ -169,6 +169,10 @@ async function init(upload = null, present = () => true, deadline, options = {})
   if (!valid()) throw Error();
   const next = workspace(v);
   next.upload = upload || undefined;
+  if (settings && previous) {
+    next.pref = previous.pref;
+    next.preview = previous.preview;
+  }
   next.ref = (r) => ref(v, r);
   next.evidence = (r) => evidence(v, r, next.plan, rollout(next));
   next.explore = previous?.explore || {};
@@ -177,14 +181,18 @@ async function init(upload = null, present = () => true, deadline, options = {})
   next.update = (token, valid, limit, identical) => init(token, () => valid() && ctx === next,
     Math.min(limit, deadline), {linked, earlier:identical ? next.earlier : null,
       previous:identical ? next : null, ledger:identical ? next.ledger : undefined});
-  next.reopen = async (valid = () => true) => init(upload, valid, deadline, {
-    linked, previous:next, settings:options.originalSettings, earlier:next.earlier, ledger:next.ledger,
-  });
-  next.select = async (selection, valid) => {
-    const source = next.settings;
-    const single = {...source, exclude:[]};
-    await init(upload, () => valid() && next === ctx && source === next.settings, deadline, {
-      linked, selection, previous:next, settings:single, originalSettings:source, earlier:next.earlier, ledger:next.ledger,
+  next.reopen = async (valid = () => true, edit = false) => {
+    await init(upload, valid, deadline, {
+      linked, previous:next, settings:options.originalSettings, earlier:next.earlier, ledger:next.ledger,
+    });
+    if (edit) ctx.editBudget();
+  };
+  next.select = async (intent, valid) => {
+    const source = next.settings, preference = next.pref;
+    const {proof} = next.advice.get(intent.id);
+    const selection = {...intent, basis:{constraints:source, preference, proof}};
+    await init(upload, () => valid() && next === ctx && source === next.settings && preference === next.pref, deadline, {
+      linked, selection, previous:next, settings:source, originalSettings:source, earlier:next.earlier, ledger:next.ledger,
     });
     if (ctx?.v.selection) {
       if ($("planPreview")) $("planPreview").click();
