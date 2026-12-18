@@ -28,9 +28,9 @@ function ask(item, name) {
 function proof(v, sources, log) {
   return `<details id="readFiles"><summary>How we read this</summary>
     <ul>${lines(v.facts)}${lines(v.operation?.facts)}</ul>
-    ${v.items.map((item, i) => `<h3>${label(sources[i].file, i)} · ${esc(item.role)}</h3>
+    ${v.items.map((item, i) => `<h2>${label(sources[i].file, i)} · ${esc(item.role)}</h2>
       <ul>${lines(item.notes)}</ul>`).join("")}
-    ${log.length ? `<h3>Corrections</h3><ol>${lines(log)}</ol>` : ""}
+    ${log.length ? `<h2>Corrections</h2><ol>${lines(log)}</ol>` : ""}
     <div class="resetLayouts">${quiet("forgetLayouts", "Forget all saved layouts")}</div>
   </details>`;
 }
