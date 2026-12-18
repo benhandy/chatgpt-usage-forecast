@@ -54,6 +54,7 @@ const header = "date,provider,amount,currency\n";
     assert.equal(await p.evaluate(() => document.activeElement.id), "inspect");
     await p.click("#showMath");
     assert.match(await text("#proof"), /\$522 \+ \$100 − \$20 = \$602/);
+    assert.match(await text("#proof"), /15\.3% above the earlier total/);
     await p.click("#provider0");
     const detail = await text("#dates0");
     for (const [limit, verdict] of [["580", "$22 over"], ["625", "$23 under"], ["602", "On budget"]]) {
@@ -98,6 +99,37 @@ const header = "date,provider,amount,currency\n";
     console.log("PASS · preview-only notes, optional names, denied clipboard and incomplete periods");
 
     const bill = (date, a, b) => header + `${date},East,${a},USD\n${date},West,${b},USD`;
+    const many = header + Array.from({ length: 8 }, (_, i) =>
+      `2025-02-03,Vendor${i},${i + 1},USD`).join("\n");
+    await p.goto(base + "/workspace");
+    await load("#file", many);
+    await p.click("#more");
+    await p.click("#provider5");
+    await budget("20");
+    assert.ok(await p.isVisible("#dates5"));
+    await p.click("#openAnalysis");
+    assert.ok(await p.isVisible("#dates5"));
+    await p.click("#change");
+    await p.click("#resume");
+    assert.ok(await p.isVisible("#dates5"));
+    await p.click("#more");
+    await budget("19");
+    assert.ok(await p.isHidden("#remaining"));
+    await open(bill("2025-01-08", "10431.44", 5000));
+    await pair(bill("2025-01-01", "9862.76", 4900));
+    for (const width of [320, 360, 851, 1440]) {
+      await p.setViewportSize({ width, height: 840 });
+      const splits = await p.locator(".ledger .columns > span:not(:first-child)").evaluateAll(cells =>
+        cells.filter(cell => {
+          const value = cell.lastChild;
+          if (value.nodeType !== Node.TEXT_NODE) return false;
+          const range = document.createRange();
+          range.selectNodeContents(value);
+          return range.getClientRects().length > 1;
+        }).map(cell => cell.textContent));
+      assert.deepEqual(splits, [], "Split money at " + width);
+    }
+    console.log("PASS · expanded long tails and legible amounts at narrow layout thresholds");
     for (const [a, b, total, movement] of [
       [10, 30, "unchanged", /East rose \$10.*West fell \$10/],
       [10, 40, "down $10", /West fell \$20.*East rose \$10/],
