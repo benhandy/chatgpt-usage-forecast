@@ -131,3 +131,19 @@ cannot establish an outstanding account balance. On ordinary charge lists
 without a separate subtotal or account evidence, a printed balance stays
 unverified even when it matches the lines. Consumers must keep printedDue
 separate from due and inspect the scope and reconciliation status.
+
+### Applied payments and credits
+
+In itemized tables, **Payment applied to this invoice** and **Credit applied
+to this invoice** are positive deductions from current charges. A printed
+amount due must confirm the result. This checks only the invoice, without
+inferring an opening balance. Generic **Paid** or **Payment received** still
+needs account history. Do not mix the two scopes. **Credit applied to
+account** requires both opening balance and payments. A separate credit
+alongside a negative item, discount or promotional credit needs review.
+A receipt schedule corroborates a payment and is never subtracted again.
+
+**Subtotal before tax** and **Total including tax** require a separate
+tax amount and printed total. The new controls reject mixed item and
+summary tax evidence. They do not infer tax rates or allocate account
+payments. These labels apply to itemized tables, not arbitrary JSON events.

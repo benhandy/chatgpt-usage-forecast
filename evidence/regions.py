@@ -7,7 +7,22 @@ from .folio import Document, column, field, key
 from .tables import checkpoint
 
 _CONTROLS = {'prior', 'paid', 'subtotal', 'payable'}
-_MONEY = _CONTROLS | {'billed', 'tax', 'promotion', 'shipping', 'discount'}
+# Keep these labels local to itemized controls. Generic paid-to-date
+# fields have no evidence of allocation to this particular invoice.
+_SCOPED = {
+    'subtotalbeforetax': 'pretax',
+    'pretaxsubtotal': 'pretax',
+    'totalincludingtax': 'tax_inclusive',
+    'paymentappliedtothisinvoice': 'invoice_payment',
+    'paymentsappliedtothisinvoice': 'invoice_payment',
+    'paidonthisinvoice': 'invoice_payment',
+    'amountpaidonthisinvoice': 'invoice_payment',
+    'creditappliedtothisinvoice': 'invoice_credit',
+    'creditsappliedtothisinvoice': 'invoice_credit',
+    'creditappliedtoaccount': 'account_credit',
+    'creditsappliedtoaccount': 'account_credit',
+}
+_MONEY = _CONTROLS | set(_SCOPED.values()) | {'billed', 'tax', 'promotion', 'shipping', 'discount'}
 _DETAIL = {'description', 'line', 'qty', 'rate', 'basis', 'amount'}
 _SCOPE = {'issuer', 'customer', 'invoice', 'account', 'internal', 'workspace', 'currency',
           'period', 'asset', 'reference'}
@@ -32,7 +47,7 @@ _JOIN = 'Export one invoice with its own header, item table and settlement.'
 
 def _control(label):
     # The same words in item headings denote line amounts.
-    return {'net': 'subtotal', 'netamount': 'subtotal', 'total': 'billed'}.get(key(label)) or field(label)
+    return _SCOPED.get(key(label)) or {'net': 'subtotal', 'netamount': 'subtotal', 'total': 'billed'}.get(key(label)) or field(label)
 
 
 def interest(sheets):
@@ -42,6 +57,7 @@ def interest(sheets):
     identity = False
     items = False
     closing = False
+    scoped = False
     for _, rows in sheets:
         for _, cells in rows[:24]:
             keys = [field(v) for v in cells]
@@ -67,12 +83,14 @@ def interest(sheets):
                     items = True
             if len(cells) >= 2 and _control(cells[0]) in _MONEY:
                 closing = True
+                scoped |= key(cells[0]) in _SCOPED
         # A long item table may precede all the closing controls.
         for _, cells in rows[-8:]:
             if cells:
                 roles.add(field(cells[0]))
                 if _control(cells[0]) in _MONEY:
                     closing = True
+                    scoped |= key(cells[0]) in _SCOPED
     # Dated ledgers carry signed payments, fixed fees and service coverage.
     # Keep their existing authority and period checks in ordinary._section.
     if dated:
@@ -80,6 +98,8 @@ def interest(sheets):
     # Invoice-only and partial balances need a separate identity, item
     # table and printed control, all on the same sheet.
     if len(sheets) == 1 and identity and items and closing and 'currency' in roles:
+        return True
+    if closing and {'invoice', 'internal'} & roles and scoped:
         return True
     return bool({'prior', 'paid', 'payable'} <= roles and
                 ('rate' in roles or 'qty' in roles or {'issuer', 'customer'} <= roles))
@@ -235,7 +255,7 @@ def _sheet(doc, sheet, rows):
         if (active and indices == active[0] and (not active[2] or first == 'work')
                 and any(ch.isdigit() for ch in values[active[1].index('amount') + int(active[2])])):
             # Distinguish a new metadata block from a row of the same width.
-            if _control(first) in _CONTROLS | {'dispute','billed'}:
+            if _control(first) in _CONTROLS | set(_SCOPED.values()) | {'dispute','billed'}:
                 raise Invalid(error)
             _line(doc, ((role, value, _location(sheet, number, i))
                         for role, (i, value) in zip(active[1], data[int(active[2]):])))
@@ -365,6 +385,27 @@ def extract(sheets):
             raise Invalid(_JOIN)
         components.append(parts)
     detail, owners, controls = map(sum, zip(*components))
+    names = {role for role, _, _ in doc.fields}
+    if names.intersection(_SCOPED.values()):
+        if len(components) != owners:
+            raise Invalid(_JOIN)
+        if 'tax' in names:
+            for line in doc.lines:
+                checkpoint()
+                description, loc = line['description']
+                if re.search(r'\b(?:tax|vat|gst|hst)\b', description, re.I):
+                    raise Invalid(f'{loc}. Check whether this line already includes the separate tax.')
+        if names & {'invoice_payment', 'invoice_credit'}:
+            for _, rows in sheets:
+                for _, cells in rows:
+                    checkpoint()
+                    if any(key(v) == 'closingbalance' for v in cells):
+                        raise Invalid('Separate the account closing balance from this invoice.')
+    if names & {'pretax', 'tax_inclusive'}:
+        if 'tax' not in names or not names & {'billed', 'tax_inclusive'}:
+            raise Invalid('Export the separate tax amount and the total including tax.')
+        aliases = {'pretax': 'subtotal', 'tax_inclusive': 'billed'}
+        doc.fields = [(aliases.get(k, k), value, loc) for k, value, loc in doc.fields]
     if controls > 1:
         raise Invalid(_JOIN)
     if owners > 1 or detail > 1 or doc.receipts:

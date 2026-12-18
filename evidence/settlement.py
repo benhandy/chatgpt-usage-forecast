@@ -10,6 +10,7 @@ from .ingest import SCALE, display, money
 from .tables import Numeric, SheetNumber, checkpoint
 
 CONTROLS = ('subtotal', 'prior', 'paid', 'payable')
+ALLOCATIONS = {'invoice_payment', 'invoice_credit', 'account_credit'}
 LABELS = ('New charges', 'Opening balance', 'Payments subtracted', 'Printed due')
 ADJUSTMENTS = {'billed':'Invoice total', 'tax':'Tax', 'promotion':'Promotional credit',
                'shipping':'Shipping', 'discount':'Discount subtracted'}
@@ -71,10 +72,16 @@ def _scope(doc, workspace):
             continue
         if role in fields:
             previous, source = fields[role]
-            if previous != value or role in (*CONTROLS, *ADJUSTMENTS):
+            if previous != value or role in (*CONTROLS, *ADJUSTMENTS, *ALLOCATIONS):
                 label = role.replace('_', ' ')
                 raise Mismatch(role, f'Check the {label} at {source} and {loc}. Ask the issuer for one consistent statement.')
         fields[role] = value, loc
+    if {'invoice_payment', 'invoice_credit'} & fields.keys():
+        require(not {'prior', 'paid', 'account_credit'} & fields.keys(),
+                'Separate this invoice’s payments and credits from account activity.')
+    if 'account_credit' in fields:
+        require('prior' in fields and 'paid' in fields,
+                'Include the opening balance and payments for this account credit.')
     if 'expected' in fields and fields['expected'][0] != str(len(doc.lines)):
         raise Mismatch('count', 'The number of lines differs from the stated count. Export all pages.')
     invoice_sum = doc.register and 'payable' in fields and not {'prior','paid'} & fields.keys()
@@ -147,6 +154,9 @@ def _read(doc, fields, style):
 
     subtotal, prior, paid, due = [cash(fields[k][0]) if k in fields else None
                                  for k in CONTROLS]
+    if 'invoice_payment' in fields:
+        paid = cash(fields['invoice_payment'][0])
+    credit = next((cash(fields[k][0]) for k in ('invoice_credit','account_credit') if k in fields), None)
     rows = []
     for i, row in enumerate(doc.lines):
         if i % 128 == 0:
@@ -166,11 +176,11 @@ def _read(doc, fields, style):
         disputes.add((by_id[line], _number(raw, style)))
     adjustments = {k:cash(fields[k][0]) for k in ADJUSTMENTS if k in fields}
     receipts = [_number(value, style) for value, _ in doc.receipts]
-    return adjustments.get('billed',subtotal), prior, paid, due, rows, disputes, subtotal, adjustments, receipts
+    return adjustments.get('billed',subtotal), prior, paid, due, rows, disputes, subtotal, adjustments, receipts, credit
 
 
 def _check(doc, fields, values):
-    subtotal, prior, paid, due, rows, disputes, printed_lines, adjustments, receipts = values
+    subtotal, prior, paid, due, rows, disputes, printed_lines, adjustments, receipts, credit = values
     code = fields['currency'][0]
 
     def show(n):
@@ -178,7 +188,7 @@ def _check(doc, fields, values):
 
     notes = []
     adjusted = [(v, loc) for k, (v, loc) in fields.items()
-                if (k in CONTROLS or k in ADJUSTMENTS) and _worksheet_tail(v)]
+                if (k in CONTROLS or k in ADJUSTMENTS or k in ALLOCATIONS) and _worksheet_tail(v)]
     matches = {}
     unkeyed = set()
     for i, (qty, rate, amount, basis) in enumerate(rows):
@@ -232,6 +242,10 @@ def _check(doc, fields, values):
             'Ask the issuer for one annotation per disputed line.')
     require(matches.keys() == disputes, 'Match each dispute to one signed line amount and description.')
     require(paid is None or paid >= 0, 'Confirm whether this payment is a reversal.')
+    if credit is not None:
+        require(credit >= 0 and adjustments.get('tax', 0) >= 0, 'Supply applied credits as positive deductions.')
+        require(not any(r[2] < 0 for r in rows) and not {'discount','promotion'} & fields.keys(),
+                'Confirm that this credit is separate from reductions already in the invoice.')
     if receipts:
         if min(receipts) < 0 or sum(receipts) != paid:
             raise Mismatch('paid', 'The receipts differ from the payments on the statement. Check the payment records.')
@@ -261,8 +275,20 @@ def _check(doc, fields, values):
         checks.append(('subtotal', sum(r[2] for r in rows), printed_lines))
     else:
         notes.append(f'Item sum {show(printed_lines)} · No separate subtotal supplied.')
-    if due is not None and (prior is None) == (paid is None):
-        checks.append(('payable', subtotal if prior is None else subtotal + prior - paid, due))
+    # The invoice equation contains no account opening term. A plain
+    # account payment still needs its corresponding opening balance.
+    invoice_payment = 'invoice_payment' in fields
+    if due is not None and (invoice_payment or (prior is None) == (paid is None)):
+        expected = subtotal
+        formula = show(subtotal)
+        if prior is not None:
+            expected += prior
+            formula += f' + ({show(prior)})'
+        for deduction in (paid, credit):
+            if deduction is not None:
+                expected -= deduction
+                formula += f' − ({show(deduction)})'
+        checks.append(('payable', expected, due))
     for role, actual, printed in checks:
         if actual != printed:
             direction = 'higher' if printed > actual else 'lower'
@@ -274,7 +300,9 @@ def _check(doc, fields, values):
         notes.insert(0, f'{loc} · {show(key[1])} disputed. Already counted once.')
     notes.extend(f'{loc} · dispute annotation only' for _,_,loc in (doc.disputes + doc.dispute_ids)[:100])
     if checks and checks[-1][0] == 'payable':
-        formula = show(subtotal) if prior is None else f'{show(subtotal)} + ({show(prior)}) − ({show(paid)})'
+        for role in sorted(ALLOCATIONS & fields.keys()):
+            label = role.replace('_', ' ').capitalize()
+            notes.append(f'{fields[role][1]} · {label} applied {show(paid if role == "invoice_payment" else credit)}')
         notes.insert(0, f'{formula} = {show(due)}')
     for role in ('invoice', 'internal', 'account', 'currency'):
         sources = [loc for k, _, loc in doc.fields if k == role]
@@ -322,7 +350,7 @@ def review(doc, choices, item, workspace):
     require(style in readings, FORMAT)
     values = readings[style]
     notes = _check(doc, fields, values)
-    subtotal, prior, paid, due, rows, disputes, printed_lines, adjustments, receipts = values
+    subtotal, prior, paid, due, rows, disputes, printed_lines, adjustments, receipts, credit = values
     item.update(role='Invoice', notes=notes)
     if ambiguous:
         notes.insert(0, 'Decimal convention confirmed for this file only.')
@@ -345,6 +373,17 @@ def review(doc, choices, item, workspace):
                   f'{subject} the payment total. We counted it once.' + limit)
     if prior is None:
         detail = f'The printed amount due matches new charges.{limit} No account history was checked.'
+    if ALLOCATIONS & fields.keys():
+        parts = [f'{_show(subtotal,code)} in new charges.']
+        if prior is not None:
+            parts.append(f'Opening balance {_show(prior,code)}.')
+        if paid is not None:
+            parts.append(f'{_show(paid,code)} paid.')
+        if credit is not None:
+            parts.append(f'{_show(credit,code)} in separate credits applied.')
+        detail = ' '.join(parts) + limit
+        if prior is None:
+            detail += ' This balance covers only this invoice.'
     if any('Worksheet precision:' in note for note in notes):
         detail += ' Check the worksheet rounding in the evidence.'
     if disputes:
@@ -357,10 +396,13 @@ def review(doc, choices, item, workspace):
                           for label,amount in zip(LABELS,(subtotal,prior,-paid if paid is not None else None,due))
                           if amount is not None],
                   facts=['The balance is a statement amount. Payment is not authorized.'])
+    if credit is not None:
+        result['bridge'].insert(-1, dict(label='Credits subtracted', amount=_show(-credit, code)))
     if doc.register:
         notes.append('Posted credits and payments reduce the balance. Parentheses indicate negative amounts.')
     if prior is None:
         result['invoice_only'] = True
+        result['facts'] = ['Only this invoice was checked. Payment is not authorized.']
         result['caption'] = result['caption'].replace('statement balance', 'invoice amount due')
     if 'due_date' in fields:
         notes.append(f"{fields['due_date'][1]} · Due date {fields['due_date'][0]}")
