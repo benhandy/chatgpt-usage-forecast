@@ -383,6 +383,8 @@ def summarize(lines, fields, cols, profile, choice):
     scoped = {tuple(d.get(f) for f in dimensions) for d in rows if d['type'] in ('service','fixed')}
     if not any(any(s[:9]) for s in scoped):
         scoped.clear()
+    require(profile or not {'invoiceid','invoicenumber'} <= set(fields),
+            'Use one invoice identifier column to separate statements and revisions.')
     invoices = {d.get('invoiceid') or d.get('invoicenumber') for _,d in lines} - {None, ''}
     require(profile or len(invoices)<=1, 'Use one invoice identifier per table. Separate revised statements.')
     return dict(rows=rows, groups=groups, invoices=invoices, grain=grain, low=low, high=high, dates=period(low, high), dated=dated,

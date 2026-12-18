@@ -149,23 +149,30 @@ def _parse(raw, choices, memory, item):
                 item['notes'].append(item['locator'])
             item['notes'].append('To measure rollout, add eligible calls, switches and returns for the same deployment and period.')
         return role, [d for row,d in lines]
-    # Currency units are semantic. Never derive a scale from the magnitude.
-    unit_fields = set(fields) & {'amountunit','costunit','moneyunit','currencyunit','unit','units'}
-    for unit_field in unit_fields:
-        units = {c.key(d[unit_field]) for _,d in lines if d.get(unit_field)}
-        if not units:
+    # An explicit monetary unit applies to the entire selected column.
+    # Never assume that a blank unit inherits the one above it.
+    unit_fields = set(fields) & {'amountunit','costunit','moneyunit','currencyunit','amountunits',
+                                 'costunits','moneyunits','currencyunits','unit','units'}
+    monetary = []
+    for unit_field in sorted(unit_fields):
+        units = {c.key(d[unit_field]) for _,d in lines}
+        if unit_field in ('unit','units') and all(
+                u.isdigit() or u in {'','request','requests','tokens','token','seat','seats','credits',
+                                     'credit','calls','call','gb','hours','hour','each','count','units',
+                                     '1ktokens','1mtokens','1000tokens','1000000tokens'} for u in units):
             continue
-        if unit_field in ('unit','units') and not units.intersection(
-                {'minor','minorunits','cents','cent','micros','millis','pence','micro','microdollars'}):
-            continue
-        require(len(units)==1 and next(iter(units)) in ('minor','minorunits','cent','cents','major','majorunits'),
-                'Specify one supported amount unit. Keep usage counts separate from prices.')
-        unit = next(iter(units))
+        require(len(units)==1 and next(iter(units)) in
+                ('minor','minorunit','minorunits','cent','cents','major','majorunit','majorunits'),
+                'Specify one amount unit on every row. Use major units, minor units or cents.')
+        monetary.append(next(iter(units)))
+    require(len(monetary) <= 1, 'Use a single amount unit column.')
+    if monetary:
+        unit = monetary[0]
         for column, (label, suffix) in list(cols.items()):
             if unit.startswith('major'):
                 require(not suffix.startswith(('minor','cent')), 'Conflicting amount units.')
             else:
-                require(suffix in ('','cent','cents','minor','minorunits'), 'Conflicting currency or units.')
+                require(not suffix or suffix.startswith(unit[:4]), 'Conflicting currency or units.')
                 cols[column] = (label,unit)
     for i in cols:
         require(not any(ch in sheet[offset][1][i] for ch in '$€£¥%'),

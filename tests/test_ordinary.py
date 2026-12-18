@@ -138,3 +138,18 @@ class Ordinary(TestCase):
         r,_ = review([b'Case ID,Baseline pass,Candidate pass,Critical\nprivate-case,true,false,true'])
         self.assertIn('quality row 2',r['operation']['detail'])
         self.assertNotIn('private-case',str(r))
+
+    def test_minor_units_cannot_bleed_across_rows_or_labels(self):
+        data = b'Type,Amount,Unit,Currency\nService,1245,minor unit,USD\nTotal,1245,minor unit,USD'
+        self.assertEqual(review([data])[0]['total'],'12.45')
+        for u in (b'US cents', b'USD cents', b''):
+            self.assertFalse(review([data.replace(b'minor unit',u,1)])[0]['ready'])
+        self.assertFalse(review([b'Type,Amount,Currency,Invoice ID,Invoice Number\nService,10,USD,X,A\nService,5,USD,X,B\nTotal,15,USD,X,A'])[0]['ready'])
+
+    def test_quality_revisions_preserve_hazard_only(self):
+        data = b'Case ID,Baseline pass,Candidate pass,Critical\nc1,true,false,true'
+        for other in (data.replace(b',',b'\t'),data.replace(b'true,false',b'false,true')):
+            op = review([data,other])[0]['operation']
+            self.assertTrue(op['critical'])
+            self.assertIn('counts are withheld',str(op))
+            self.assertNotIn('2 valid pairs',str(op))
