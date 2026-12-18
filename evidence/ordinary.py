@@ -76,11 +76,8 @@ def _records(data, fields, role, profile):
                 require(c.key(raw) not in blocked and c.key(record.get('status','')) not in blocked,
                         f'Row {row} may be provisional or canceled. Export final charges only.')
                 if category in c.SUMMARY:
-                    scope = ('rowid','project','projectid','account','accountid','provider','vendor',
-                             'workflow','model','workspace','periodstart','periodendexclusive')
-                    require(not any(record.get(k) and c.key(record[k]) not in
-                                    ('total','subtotal','grandtotal','statementtotal') for k in scope),
-                            f'Row {row} has its own scope. Use a separate whole-statement total.')
+                    require(not any(record.get(k) for k in ('rowid','periodstart','periodendexclusive')),
+                            f'Check the scope of summary row {row}. Export separate statements.')
                 elif record.get('type','').lower() != category:
                     record['?'] = ''
             record['type'] = category
@@ -226,7 +223,7 @@ def _describe(result, ledger, reported):
                   caption=('billed' if settled else 'reported cost' if reported else 'in imported lines')
                           + ' · ' + ledger['dates'] + ' · ' + code)
     if gap:
-        which = 'total' if g['statement'] is not None and n != g['statement'] else 'subtotal'
+        which = next(k for row,k,printed,diff in reversed(g['checks']) if diff)
         result['detail'] = f'Lines are {fmt(abs(gap),code)} {"above" if gap > 0 else "below"} the printed {which}. Check the invoice.'
         result['residual'] = display(gap)
     elif reported:

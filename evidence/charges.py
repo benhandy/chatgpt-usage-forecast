@@ -323,6 +323,30 @@ def distinct(lines, fields, identifier):
     return entries, repeats
 
 
+# A project or provider control checks only its own rows. A global statement
+# may follow it. Group by the requested dimensions, never by display labels.
+DIMENSIONS = ('provider','vendor','account','accountid','billingaccountid','workspace','workspaceid',
+              'project','projectid','workflow','workflowid','model','modelid','product','subscriptionid',
+              'organizationid','region','team','department','costcenter','entity','entityid')
+
+
+def control_scopes(lines, fields):
+    available = set(DIMENSIONS).intersection(fields)
+    result = {}
+    shapes = set()
+    for row,d in lines:
+        if d['type'] not in SUMMARY:
+            continue
+        keys = tuple(sorted(k for k in available if d.get(k) and
+                            key(d[k]) not in ('total','subtotal','grandtotal','statementtotal')))
+        if keys:
+            shapes.add(keys)
+            require(len(shapes) <= 8 and len(result) < 100,
+                    'Separate the report into fewer subtotal groups.')
+            result[row] = keys
+    return result, shapes
+
+
 def summarize(lines, fields, cols, profile, choice):
     currency = profile['currency'] if profile else first(fields, CURRENCY)
     identifier = profile['id'] if profile else first(fields, ID)
@@ -340,11 +364,21 @@ def summarize(lines, fields, cols, profile, choice):
              (' · currency ' + letter(currency) if currency is not None else '')]
     groups = {}
     rows = []
+    scopes, shapes = control_scopes(lines, fields)
+    running, closed = {}, set()
     for (row, d), (code, n) in zip(lines, values):
         k = d['type']
         g = groups.setdefault(code, dict(total=0, parts={}, checks=[], statement=None, trace=[], leader=None, services=0, unscoped=0))
         if k in SUMMARY:
             require(not profile and g['parts'], f'Check summary row {row}. Put totals below the line items.')
+            if row in scopes:
+                keys = scopes[row]
+                bucket = (code, keys, tuple(d[x] for x in keys))
+                require(bucket in running and bucket not in closed,
+                        f'Row {row} needs a distinct group of charges above its subtotal.')
+                closed.add(bucket)
+                g['checks'].append((row,'group subtotal',n,running[bucket] - n))
+                continue
             if k == 'total':
                 require(g['statement'] is None, 'Use one statement total per currency and table.')
                 g['statement'] = n
@@ -352,6 +386,10 @@ def summarize(lines, fields, cols, profile, choice):
             continue
         require(g['statement'] is None, f'Row {row} follows a statement total. Separate the invoices.')
         line = d.get(fields[identifier]) if identifier is not None else None
+        for keys in shapes:
+            bucket = (code, keys, tuple(d.get(x) for x in keys))
+            require(bucket not in closed, f'Row {row} follows a subtotal for the same group.')
+            running[bucket] = running.get(bucket, 0) + n
         g['total'] += n
         g['parts'][k] = g['parts'].get(k, 0) + n
         if k == 'service':
@@ -380,10 +418,7 @@ def summarize(lines, fields, cols, profile, choice):
             notes.append(f'Row {row} · {k} {fmt(n,code)} excluded · ' +
                          (f'difference {fmt(diff,code)}' if diff else 'exact match'))
         notes.append(f'{code} · {fmt(g["total"],code)} in lines · no rounding')
-    dimensions = ('provider','vendor','account','accountid','billingaccountid','workspace','workspaceid',
-                  'project','projectid','workflow','workflowid','model','modelid','product','subscriptionid',
-                  'organizationid','region','team','department','costcenter')
-    scoped = {tuple(d.get(f) for f in dimensions) for d in rows if d['type'] in ('service','fixed')}
+    scoped = {tuple(d.get(f) for f in DIMENSIONS) for d in rows if d['type'] in ('service','fixed')}
     if not any(any(s[:9]) for s in scoped):
         scoped.clear()
     require(profile or not {'invoiceid','invoicenumber'} <= set(fields),
