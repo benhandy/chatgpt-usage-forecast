@@ -339,7 +339,11 @@ export function createDesk({ init, hasBill, restore, release }) {
           if (!status.isConnected) return;
           return intake(files, {
             page, valid: () => expiry && Date.now() < expiry,
-            exit: () => active() ? resume() : setup(),
+            exit() {
+              if (active()) return resume();
+              setup();
+              $("choose").focus({preventScroll:true});
+            },
             clear: confirmClear, change: setup, replacing: !!active(),
             commit(open) {
               release();

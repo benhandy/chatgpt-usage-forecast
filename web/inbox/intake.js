@@ -40,9 +40,9 @@ function attachment(item, i, sources) {
   const action = (id, text) => `<button id="${id}${i}" class="quiet" aria-label="${text} ${name}">${text}</button>`;
   const choice = record.answers.at(-1);
   return `<li>
+    ${item.error ? `<p class="fileError" tabindex="-1">${esc(item.error)}</p>` : ""}
     <div class="fileRow"><div><strong>${esc(item.role)}</strong><small>${name}</small></div>
       <div>${action("replace", "Replace")}${sources.length > 1 ? action("remove", "Remove") : ""}</div></div>
-    ${item.error ? `<p class="fileError" tabindex="-1">${esc(item.error)}</p>` : ""}
     ${choice ? `<div class="fileChoice"><span>${esc(choice.label)}</span>${action("undo", "Undo")}</div>` : ""}
     ${layoutTools(item, i)}
   </li>`;
@@ -198,7 +198,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       $("clear").onclick = clear;
     }
     if (v.outcome) wireOutcome($("billResult"), v, next => check({...state, next}, "goal"));
-    const target = $("fileQuestion") || document.querySelector(".fileError, .outcomeVerdict h2") || document.querySelector(".desk h1");
+    const target = $("fileQuestion") || document.querySelector(".fileError, .desk:has(.outcome) > h1, .outcomeVerdict h2") || document.querySelector(".desk h1");
     target.tabIndex = -1;
     target.focus({preventScroll:true});
     if (target.getBoundingClientRect().bottom > innerHeight)

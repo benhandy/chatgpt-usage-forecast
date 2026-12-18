@@ -74,10 +74,15 @@ export async function ordinary(files) {
   if (first.startsWith("workspace,") && first.includes("end_exclusive")) return false;
   if (/[;\t\0]/.test(first)) return true;
   const fields = first.toLowerCase().split(",").map(k => k.replace(/[^a-z]/g,""));
+  if (fields.length === 4 && fields.some(k=>["date","servicedate","chargedate"].includes(k))
+      && fields.some(k=>["provider","vendor","providername"].includes(k))
+      && fields.some(k=>["currency","currencycode"].includes(k))
+      && fields.some(k=>["amount","cost","charge"].includes(k))
+      && !/[0-9]\/[0-9]|(?:^|,)-[0-9]/m.test(head)) return false;
   if (fields.length === 4 && fields.includes("date") && fields.includes("amount") &&
       fields.includes("currency") && fields.includes("cost") && !/,\s*\d+(?:\.\d+)?,\d/.test(head)) return false;
-  return fields.length > 4 || fields.some(k =>
+  return fields.length > 4 || (fields.length === 1 && head.includes("\n"))
+    || (fields.length !== 4 && fields.includes("currency") && !fields.includes("credits")) || fields.some(k =>
     /^(?:type|linetype|lineid|chargeid|service|servicedate|amountcents|amountminor|netcost|billedcost|listcost|requests|tokens|deploymentid|switched|caseid|baselinepass|periodstart|month|status)$/.test(k))
-    || (fields.length === 3 && fields.some(k=>["amount","cost"].includes(k)) && fields.includes("currency"))
     || (fields.length === 4 && fields.includes("amount") && fields.includes("cost"));
 }

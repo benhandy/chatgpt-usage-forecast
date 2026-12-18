@@ -111,6 +111,15 @@ def _parse(raw, choices, memory, item):
     lines = _records(sheet[offset+1:], fields, role, profile)
     if role not in ('invoice','reported'):
         item['notes'].append('Separate evidence · adds no charges.')
+        if role == 'deployment' and len(lines) == 1:
+            row, data = lines[0]
+            positions = [f'{label} {c.letter(fields.index(field))}' for field,label in
+                         (('project','project'),('model','original model'),('newmodel','destination model'))
+                         if data.get(field)]
+            if positions:
+                item['locator'] = f'Deployment row {row} · ' + ' · '.join(positions) + '.'
+                item['notes'].append(item['locator'])
+            item['notes'].append('To measure rollout, add eligible calls, switches and returns for the same deployment and period.')
         return role, [d for row,d in lines]
     for i in cols:
         require(not any(ch in sheet[offset][1][i] for ch in '$€£¥%'),
@@ -276,6 +285,11 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
     if len(bills) == 1 and len(bills[0]['groups']) == 1:
         attachments['invoice'] = bills[0]['rows']
     op, follow = operational.assess(attachments, original, saved, reconciled=result.get('reconciled'))
+    if len(attachments.get('deployment',[])) == 1 and 'routing' not in attachments:
+        locator = next((x['locator'] for x in result['items'] if 'locator' in x), None)
+        if locator:
+            op['facts'].append(locator)
+        op['facts'].append('Use the same deployment ID and period for eligible calls, switches and returns.')
     result['operation'] = op
     if not bills and not costs:
         result.update(title='Records only.', detail='No charges included.')
