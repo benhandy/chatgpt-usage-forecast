@@ -112,3 +112,18 @@ class WorkbookTables(unittest.TestCase):
                        strings='<sst><si><t>' + 'x' * 4096 + '</t></si></sst>')
         with self.assertRaises(tables.Invalid):
             tables.read(raw)
+
+    def test_reject_excessive_sizes_before_expanding_archive(self):
+        raw = bytearray(workbook(''))
+        start = raw.index(b'PK\x01\x02')
+        raw[start + 24:start + 28] = (64_000_001).to_bytes(4, 'little')
+        with self.assertRaisesRegex(tables.Invalid, 'Split'):
+            tables.read(bytes(raw))
+
+    def test_block_untrusted_parts_even_when_no_sheet_references_them(self):
+        for name, xml in [('xl/macrosheets/sheet1.xml', '<worksheet/>'),
+                          ('xl/externalLinks/data.xml', '<worksheet/>'),
+                          ('metadata.xml', '<?xml version="1.0" encoding="utf-7"?><x/>'),
+                          ('metadata.xml', '<x>' + ''.join(f'<a{i}/>' for i in range(4100)) + '</x>')]:
+            with self.subTest(name=name), self.assertRaises(tables.Invalid):
+                tables.read(workbook('', extra={name: xml}))

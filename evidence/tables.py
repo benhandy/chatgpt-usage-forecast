@@ -38,7 +38,8 @@ def _validate(value):
     _check(len(value) <= MAX_LENGTH, 'Shorten long cells or remove unrelated text columns.')
     _check(not CONTROL.search(value), 'Remove hidden control characters and export as UTF-8.')
     if value.lstrip().startswith(('=', '@', '+', '-')):
-        _check(re.fullmatch(r'[+-](?:[\d., %$€£¥\u00a0]+)?', value.strip()), VALUES)
+        signed = r'[+-](?:[A-Z]{3} ?)?[0-9., %$€£¥\u00a0\u202f]+(?:[A-Z]{3}|[Ee][+-]?[0-9]+)?'
+        _check(value.strip() == '-' or re.fullmatch(signed, value.strip()), VALUES)
 
 
 class _Budget:
@@ -209,13 +210,21 @@ def _nodes(archive, name, root_tag=None):
         data = source.read(info.file_size + 1)
     _check(len(data) == info.file_size and b'<!' not in data and b'\0' not in data, VALUES)
     # Only UTF-8 XML. Limit namespace expansion and tokens before parsing.
-    _check(not re.search(rb'<[^>]{16384}', data), SIZE)
-    stack, count, kept = [], 0, 0
+    _check(not re.search(rb'<[^<>]{16384}', data), SIZE)
+    if data.startswith((b'<?xml', b'\xef\xbb\xbf<?xml')):
+        declaration = data[:16384].partition(b'?>')[0]
+        encoding = re.search(rb'''encoding\s*=\s*['"]([^'"]+)''', declaration)
+        _check(not encoding or encoding[1].lower() in (b'utf-8', b'utf8'))
+    stack, count, kept, names = [], 0, 0, set()
     stream = ET.iterparse(io.BytesIO(data), events=('start', 'end', 'start-ns'))
     for event, node in stream:
         if event == 'start-ns':
             _check(len(node[1]) <= 256, SIZE)
         elif event == 'start':
+            # ElementTree retains distinct expanded names for the entire parse.
+            names.add(node.tag)
+            names.update(node.attrib)
+            _check(len(names) <= 4096 and len(node.attrib) <= 128, SIZE)
             tag = node.tag.rsplit('}', 1)[-1]
             if not stack and root_tag:
                 _check(tag == root_tag)
@@ -261,7 +270,9 @@ def _styles(archive):
     styles = []
     for parent, node in _nodes(archive, 'xl/styles.xml', 'styleSheet'):
         if node.tag == 'numFmt' and parent == 'numFmts':
-            code = re.sub(r'"[^"]*"|\[[^]]*\]|\\.', '', node.get('formatCode', ''))
+            code = node.get('formatCode', '')
+            _check(len(code) <= 1024, SIZE)
+            code = re.sub(r'"[^"]*"|\[[^][]*\]|\\.', '', code)
             if re.search('[yd]', code, re.I):
                 dates.add(_index(node.get('numFmtId'), 65536))
         elif node.tag == 'xf' and parent == 'cellXfs':
@@ -344,6 +355,8 @@ def _workbook(archive):
         _check(name.casefold() not in names and item.orig_filename == name and
                not name.startswith('/') and '\\' not in name and '..' not in name.split('/'))
         names.add(name.casefold())
+        _check(not name.casefold().startswith(('xl/macrosheets/', 'xl/externallinks/',
+                                              'xl/embeddings/', 'xl/activex/')), VALUES)
         _check(not item.flag_bits & 1 and item.compress_type in (0, 8), VALUES)
         _check(item.is_dir() or name.endswith(('.xml', '.rels')) or
                re.fullmatch(r'xl/media/[^/]+\.(?:png|jpeg|jpg|gif)', name, re.I), VALUES)
