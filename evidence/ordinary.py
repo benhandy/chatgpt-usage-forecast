@@ -459,7 +459,9 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
             'Separate estimated costs from payments and balances.')
     if (len(cols)==2 and {label for label,_ in cols.values()}=={'netamount','listprice'}
             and not set(fields) & {'discount','tax','rebate','adjustment','fee','credit'}
-            and all(d['type'] in ('service','fixed') for _,d in lines)):
+            and (all(d['type'] in ('service','fixed') for _,d in lines)
+                 or all(d['type'] == 'credit' and d.get('originalinvoiceid') and d.get('invoiceid')
+                        and d['originalinvoiceid'] != d['invoiceid'] for _,d in lines))):
         cols = {i:spec for i,spec in cols.items() if spec[0]=='netamount'}
         item['notes'].append('The net amount is the line cost. List price is a reference only.')
     layout = None if offset or unit_fields or prepared or paired or partitions else _layout(fields, cols, lines, index, header, role)
@@ -548,7 +550,8 @@ def _describe(result, ledger, reported):
     if gap:
         result['discrepancies'] = [
             dict(label=ledger.get('control_locations',{}).get(idx,f'Row {row}') + f' · printed {k}',
-                 amount=fmt(printed,code))
+                 amount=fmt(printed,code), calculated=fmt(printed+diff,code),
+                 difference=fmt(abs(diff),code), relation='above' if diff > 0 else 'below')
             for idx,(row,k,printed,diff) in enumerate(g['checks']) if diff]
     if settled and g['services'] >= 2 and 0 < g['leader'][0] <= g['parts']['service']:
         top, row = g['leader']
