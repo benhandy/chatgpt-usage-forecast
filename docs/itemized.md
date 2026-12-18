@@ -119,3 +119,15 @@ for suite in bill_events item_links record_tables; do
   python3 -B -m unittest discover -s tests -p "test_${suite}.py"
 done
 ```
+
+### Posted registers
+
+A single table can repeat one invoice, account, monthly period and currency
+across service rows and closing controls. Include the team on service rows,
+both quantity and rate when supplied, and consistent line identifiers if
+using a line ID column. Signed payments reduce the balance. When no account
+movements are shown the item sum can check a printed invoice total, but
+cannot establish an outstanding account balance. On ordinary charge lists
+without a separate subtotal or account evidence, a printed balance stays
+unverified even when it matches the lines. Consumers must keep printedDue
+separate from due and inspect the scope and reconciliation status.
