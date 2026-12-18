@@ -180,6 +180,7 @@ def _body(data, first, originals, fields, notes, named):
             expected = int(m[2]) if m[2] else None
     section = None
     matched = True
+    words = {}
     pos, checkpoint = first, 0
     while pos < len(data):
         if pos >= checkpoint:
@@ -223,8 +224,12 @@ def _body(data, first, originals, fields, notes, named):
                 if i < len(cells) and _NUMBER.fullmatch(cells[i].strip()):
                     raise tables.Invalid(f'Identify the numbers in column {c.letter(i)} before adding charges.')
             state = cells[status] if status is not None and status < len(cells) else ''
-            word = _words(label)
-            c.require(word not in _BLOCKED and _words(state) not in _BLOCKED,
+            word = words.get(label)
+            if word is None:
+                word = _words(label)
+                if len(words) < 128 and len(label) <= 64:
+                    words[label] = word
+            c.require(word not in _BLOCKED and (not state or _words(state) not in _BLOCKED),
                       f'Row {row} may be provisional or canceled. Export final charges only.')
             if word in _LABEL:
                 cells = cells.copy()

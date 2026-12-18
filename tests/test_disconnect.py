@@ -26,3 +26,15 @@ class DisconnectTests(TestCase):
         with tables.watching(lambda: False):
             with self.assertRaises(TimeoutError), tables.limited(seconds=-1):
                 tables.checkpoint()
+
+
+class DecodeTests(TestCase):
+    def test_lexically_equal_text_keeps_distinct_cell_types(self):
+        ledger = b'[{"Amount":"1.234"},{"Amount":1.234},{"Amount":"1.234"}]'
+        rows = tables.read(ledger)[0][1]
+        self.assertEqual([type(row[0]) for _, row in rows[1:]], [str, tables.Numeric, str])
+
+    def test_reused_strings_still_count_against_row_budget(self):
+        with tables.limited():
+            with self.assertRaises(tables.Invalid):
+                tables.read(b'header,x\n' + b'hello,world\n' * 100032)

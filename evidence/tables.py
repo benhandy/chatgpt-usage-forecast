@@ -88,6 +88,7 @@ class _Budget:
     """Count implied empty columns and repeated references to shared strings too."""
     def __init__(self):
         self.rows = self.cells = self.chars = 0
+        self._text = {}
 
     def add(self, output, number, cells):
         self.rows += 1
@@ -103,7 +104,17 @@ class _Budget:
             _check(min(limits[1:]) >= 0, SIZE)
         _check(self.rows <= MAX_ROWS and self.cells <= MAX_CELLS and
                len(cells) <= MAX_COLUMNS and self.chars <= 32_000_000, SIZE)
-        for value in cells:
+        # Count all occurrences against the expansion budget, even when
+        # the text was validated before. Never coalesce Numeric and str.
+        pool = self._text
+        for i, value in enumerate(cells):
+            if type(value) is str and len(value) <= 64:
+                previous = pool.get(value)
+                if previous is not None:
+                    cells[i] = previous
+                    continue
+                if len(pool) < 2048:
+                    pool[value] = value
             _validate(value)
         if any(value.strip() for value in cells):
             output.append((number, cells))
