@@ -71,7 +71,7 @@ function movement(v, earlier, m) {
   }).filter(g=>g.delta).sort((a,b)=>b.delta-a.delta);
   const highlight = [...new Set([parts[0],parts.at(-1)])].filter(Boolean);
   const excerpt = highlight.map(g=>esc(g.name)+" "+signed(g.delta,m)).join(" · ");
-  return `<details class="movement"><summary>${signed(earlier.delta,m)} vs ${m(earlier.total)} · ${excerpt || "Check matched records"}${earlier.unmatched?" · Partial match":""}</summary>
+  return `<details class="movement"><summary>${signed(earlier.delta,m)} vs ${m(earlier.total)} · ${excerpt || "Check matched records"}${earlier.unmatched?" · Matched records only for workflow changes":""}</summary>
     <p>${period(earlier.start,earlier.end)} to ${period(v.start,v.end)} · ${earlier.statements?"Both statements match":"Recorded amounts only"}. Whole bill.</p>
     <div class="movements">${parts.map(g=>`<div>${esc(g.name)} <b>${signed(g.delta,m)}</b></div>`).join("")}
     ${earlier.unmatched ? `<div>Current only <b>+${m(earlier.added)}</b></div><div>Earlier only <b>−${m(earlier.removed)}</b></div>` : ""}
@@ -124,6 +124,7 @@ export function work(c, root) {
     const best = ranked[0];
     const ties = ranked.filter(r => alternative(r).net===alternative(best).net).length;
     const groups = state.by==="workflow" ? works : split(rows,deployed,earlier);
+    root.classList.toggle("partial",!!earlier?.unmatched);
     if (state.order==="delta" && earlier)
       groups.sort((a,b)=> (b.delta??-Infinity)-(a.delta??-Infinity));
     const unassigned = total(rows.filter(r=>!r.workflow));
@@ -156,7 +157,7 @@ export function work(c, root) {
         </div>
         ${earlier?`<label>Rank by <select id="workRank"><option value="amount">Spend</option><option value="delta" ${state.order==="delta"?"selected":""}>Increase</option></select></label>`:""}
       </div>
-      <div class="workCols workLabels"><span>${state.by==="workflow"?"Workflow":"Deployed model"}</span><span>Spend</span><span>${earlier?"Change":"Share"}</span><span>Next step</span></div>
+      <div class="workCols workLabels"><span>${state.by==="workflow"?"Workflow":"Deployed model"}</span><span>Spend</span><span>${earlier?(earlier.unmatched?"Matched change":"Change"):"Share"}</span><span>Next step</span></div>
       ${groups.slice(offset,offset+10).map((g,i)=>{
         const isOpen = index===i+offset;
         const first = g.rows[0];

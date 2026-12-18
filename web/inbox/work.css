@@ -41,6 +41,7 @@
   .workDetail { padding:12px; margin-inline:-6px; }
   .workHead label, .workTools label { max-width:100%; }
   #work label select { min-width:0; }
+  #work.partial:has(#workRank) .workLine>span:nth-child(3)::before { content:"Matched · "; }
   .workLine { padding:11px 0; }
   .workHead { margin-top:18px; }
 }
