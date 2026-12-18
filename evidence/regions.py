@@ -131,6 +131,32 @@ _ITEM_COLUMNS = {
 }
 
 
+_ITEM_HINTS = {
+    'usagedescription': 'description', 'servicename': 'description',
+    'offering': 'description', 'chargedescription': 'description',
+    'usagequantity': 'qty', 'quantityused': 'qty', 'unitsconsumed': 'qty',
+    'consumed': 'qty', 'seatsorunits': 'qty',
+    'effectiverate': 'rate', 'rateperunit': 'rate', 'unitcost': 'rate',
+    'extendedamount': 'amount', 'lineamount': 'amount', 'billedamount': 'amount',
+    'netamount': 'amount', 'linetotal': 'amount',
+    'disputestatus': 'status', 'status': 'status',
+    'chargetype': 'category', 'category': 'category', 'billingcategory': 'category',
+    'department': 'department', 'costcenter': 'allocation',
+    'project': 'allocation', 'team': 'allocation', 'allocation': 'allocation',
+}
+
+
+def _contextualize(cells, roles):
+    # Ambiguous terms like "consumed" only make sense in a priced table.
+    hints = [_ITEM_HINTS.get(key(v), role) for v, role in zip(cells, roles)]
+    if {'description', 'qty', 'rate'} <= set(hints):
+        for i, value in enumerate(cells):
+            if key(value) in ('total', 'charge') and 'amount' not in hints:
+                hints[i] = 'amount'
+        if 'amount' in hints:
+            roles[:] = hints
+
+
 def _header(cells):
     roles = [_ITEM_COLUMNS.get(key(v)) or column(v) for v in cells]
     labels = [x.lower() for x in cells]
@@ -147,7 +173,8 @@ def _header(cells):
             roles[labels.index(rate)] = 'rate'
     if 'rate' in roles and 'qty' in roles and 'subtotal' in roles:
         roles[roles.index('subtotal')] = 'amount'
-    if (set(roles) <= _DETAIL | _SCOPE | {'department', 'gl_account', 'service_date'} and len(roles) == len(set(roles))
+    _contextualize(cells, roles)
+    if (set(roles) <= _DETAIL | _SCOPE | {'status', 'category', 'allocation', 'department', 'gl_account', 'service_date'} and len(roles) == len(set(roles))
             and 'amount' in roles and {'description', 'line'} & set(roles)):
         return roles
     return None
@@ -165,6 +192,22 @@ def _line(doc, entries):
         if role in _SCOPE and role not in ('period','asset'):
             doc.fields.append((role, value, loc))
         record[role] = (value, loc)
+    if 'category' in record:
+        value, loc = record['category']
+        if value.casefold() not in {'service', 'usage', 'subscription', 'charge'}:
+            raise Invalid(f'{loc}. Confirm the item type before including it in charges.')
+    if 'status' in record:
+        value, loc = record['status']
+        status = ' '.join(value.casefold().split())
+        if status in {'disputed, included in amount due', 'disputed in full (included in total)',
+                      'disputed (included in total)'}:
+            amount = record['amount'][0]
+            if 'line' in record:
+                doc.dispute_ids.append((record['line'][0], amount, loc))
+            else:
+                doc.disputes.append((record['description'][0], amount, loc))
+        elif status not in {'undisputed', 'not disputed'}:
+            raise Invalid(f'{loc}. Confirm whether the charge is disputed and included in the total.')
     doc.lines.append(record)
 
 
@@ -385,6 +428,12 @@ def extract(sheets):
             raise Invalid(_JOIN)
         components.append(parts)
     detail, owners, controls = map(sum, zip(*components))
+    if any('status' in line for line in doc.lines):
+        # A second annotation could contradict a row marked undisputed.
+        marked = sum('status' in line and line['status'][0].casefold().startswith('disputed')
+                     for line in doc.lines)
+        if marked != len(doc.disputes) + len(doc.dispute_ids):
+            raise Invalid('Check the dispute annotations against the item statuses.')
     names = {role for role, _, _ in doc.fields}
     if names.intersection(_SCOPED.values()):
         if len(components) != owners:
