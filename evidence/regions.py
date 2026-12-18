@@ -2,10 +2,11 @@
 import re
 
 from .charges import Invalid
-from .folio import Document, column, field
+from .folio import Document, column, field, key
 from .tables import checkpoint
 
 _CONTROLS = {'prior', 'paid', 'subtotal', 'payable'}
+_MONEY = _CONTROLS | {'billed', 'tax', 'promotion', 'shipping', 'discount'}
 _DETAIL = {'description', 'line', 'qty', 'rate', 'basis', 'amount'}
 _SCOPE = {'issuer', 'customer', 'invoice', 'account', 'internal', 'workspace', 'currency',
           'period', 'asset', 'reference'}
@@ -14,16 +15,26 @@ _LABELS = {('record type', 'label', 'value'), ('header', 'value'),
            ('field', 'value'), ('label', 'value')}
 _TITLE = re.compile(r'(?:(?:[a-z]+ ){0,4}(?:invoice|billing)|master folio|'
                     r'usage details?|consumption|job details|months billed individually|invoice details|line items)', re.I)
+_BUSINESS = re.compile(r"(?:[a-z]+ ){1,5}(?:services|solutions|systems|industries|llc|inc|ltd|corp)\.?")
 _UNSAFE = re.compile(r'draft|provisional|cancel|supersed|void|pro ?forma|estimate|'
                      r'budget|forecast|sample|example|previous|original|other|'
-                     r'amend|revis|replace|credit|disput|cents|thousand|million|micro', re.I)
+                     r'amend|revis|replace|credit|disput|cents|thousand|million|micro|'
+                     r'partial|refund|revers|exclud|duplicate|unpaid|overdue|quote', re.I)
 _JOIN = 'Export one invoice with its own header, item table and settlement.'
+
+
+def _control(label):
+    # The same words in item headings denote line amounts.
+    return {'net': 'subtotal', 'netamount': 'subtotal', 'total': 'billed'}.get(key(label)) or field(label)
 
 
 def interest(sheets):
     """Keep single flat exports on their existing path, even for very large tables."""
     roles = set()
     dated = False
+    identity = False
+    items = False
+    closing = False
     for _, rows in sheets:
         for _, cells in rows[:24]:
             keys = [field(v) for v in cells]
@@ -32,18 +43,34 @@ def interest(sheets):
                 return True
             if len(cells) > 1 and (keys[0] or all(keys[1:])):
                 roles.update(keys)
+                headings = keys if all(keys) else keys[::2]
+                if all(headings) and {'invoice', 'internal'}.intersection(headings):
+                    identity = True
             if any(x.lower() in _METER for x in cells):
                 roles.add('rate')
             if not all(keys):
-                roles.update(column(v) for v in cells)
+                columns = {column(v) for v in cells}
+                roles.update(columns)
+                if 'amount' in columns and _header([v for _, v in _data(cells)]):
+                    items = True
+            if len(cells) >= 2 and _control(cells[0]) in _MONEY:
+                closing = True
         # A long item table may precede all the closing controls.
         for _, cells in rows[-8:]:
             if cells:
                 roles.add(field(cells[0]))
+                if _control(cells[0]) in _MONEY:
+                    closing = True
     # Dated ledgers carry signed payments, fixed fees and service coverage.
     # Keep their existing authority and period checks in ordinary._section.
-    return bool(not dated and {'prior', 'paid', 'payable'} <= roles and
-                ('rate' in roles or 'payable' in roles and 'qty' in roles or {'issuer', 'customer'} <= roles))
+    if dated:
+        return False
+    # Invoice-only and partial balances need a separate identity, item
+    # table and printed control, all on the same sheet.
+    if len(sheets) == 1 and identity and items and closing and 'currency' in roles:
+        return True
+    return bool({'prior', 'paid', 'payable'} <= roles and
+                ('rate' in roles or 'qty' in roles or {'issuer', 'customer'} <= roles))
 
 
 def _location(sheet, row, index):
@@ -67,6 +94,13 @@ _METER = {'hours':'hourly rate', 'mins':'rate per minute', 'seconds':'rate per s
 def _header(cells):
     roles = [column(v) for v in cells]
     labels = [x.lower() for x in cells]
+    for i, label in enumerate(labels):
+        if label == 'name':
+            roles[i] = 'description'
+        elif label == 'hours' and 'rate' in labels:
+            roles[i] = 'qty'
+    if labels.count('sku') == 1 and roles.count('description') == 2:
+        roles[labels.index('sku')] = 'asset'
     for unit, rate in _METER.items():
         if labels.count(unit) == labels.count(rate) == 1:
             roles[labels.index(unit)] = 'qty'
@@ -168,10 +202,14 @@ def _sheet(doc, sheet, rows):
             active = (indices, roles, tagged)
             pending = True
             continue
+        # In amount-only tables the first control can align exactly with
+        # an item. End the table before evaluating that key/value pair.
+        if active and len(data) == 2 and _control(first) in _MONEY:
+            active = None
         if (active and indices == active[0] and (not active[2] or first == 'work')
                 and any(ch.isdigit() for ch in values[active[1].index('amount') + int(active[2])])):
             # Distinguish a new metadata block from a row of the same width.
-            if field(first) in _CONTROLS | {'dispute'}:
+            if _control(first) in _MONEY | {'dispute'}:
                 raise Invalid(error)
             _line(doc, ((role, value, _location(sheet, number, i))
                         for role, (i, value) in zip(active[1], data[int(active[2]):])))
@@ -192,9 +230,15 @@ def _sheet(doc, sheet, rows):
         if len(data) == 1 and _TITLE.fullmatch(first) and not _UNSAFE.search(first):
             continue
 
+        # A leading business caption is decorative, never evidence of an
+        # issuer or an account. Limit it to the immediate invoice preamble.
+        if (offset == 1 and len(data) == 1 and _BUSINESS.fullmatch(first)
+                and not _UNSAFE.search(first) and offset < len(rows)
+                and field(_data(rows[offset][1])[0][1]) in ('invoice', 'internal')):
+            continue
         if first in ('header', 'control') and len(data) == 3:
             data = data[1:]
-        keys = [field(v) for _, v in data]
+        keys = [_control(v) for _, v in data]
         if keys[0] == 'dispute' and len(data) == 3:
             doc.disputes.append((data[1][1], data[2][1], _location(sheet, number, data[2][0])))
             continue
@@ -223,7 +267,7 @@ def _sheet(doc, sheet, rows):
     if pages and any(pair != (i, len(pages)) for i, pair in enumerate(pages, 1)):
         raise Invalid('Include every numbered page once, in order.')
     roles = {role for role, _, _ in doc.fields[fields:]}
-    return (len(doc.lines) > lines, 'invoice' in roles, bool(roles & _CONTROLS))
+    return (len(doc.lines) > lines, bool(roles & {'invoice', 'internal'}), bool(roles & _MONEY))
 
 
 def extract(sheets):
