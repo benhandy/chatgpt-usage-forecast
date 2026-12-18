@@ -79,6 +79,7 @@ class StatementTests(TestCase):
             r=check(x,y)
             self.assertEqual((r['total'],r['due']),('105','126'))
             self.assertIn('matched by invoice',str(r['items']))
+            self.assertNotIn('earlier bill',r['detail'])
         for j,change in ((0,'X'),(1,'2026-10'),(4,'CAD')):
             label = [*summary[-1][1]]
             label[j] = change

@@ -98,8 +98,8 @@ def _records(data, fields, role, profile):
                 if checks:
                     require(len(checks)==1 and (not raw or c.kind(raw,None) in checks),
                             f'Row {row} contains conflicting summary and line labels.')
-                    raw = next(iter(checks))
-            category = c.kind(raw, profile)
+            # A normalized role is not a second piece of source evidence.
+            category = next(iter(checks)) if not profile and checks else c.kind(raw, profile)
             if not profile:
                 blocked = {'void','voided','pending','cancelled','canceled','proforma','superseded',
                            'provisional','deleted','reversed','previouscharges','estimate','estimated','draft','planned','forecast','projected'}

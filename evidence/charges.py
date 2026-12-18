@@ -94,12 +94,12 @@ def kind(s, cloud):
     if k in ('previousbalance','priorbalance','openingbalance','balanceforward','balancebroughtforward',
              'balancecarriedforward','balancefrompreviousinvoice','unpaidbalance','beginningbalance'):
         return 'previous balance'
-    if k in ('paymentonpreviousbalance','paymentonpriorbalance','priorpayment','paymentappliedtopreviousbalance',
+    if k in ('paymentonpreviousbalance','paymentonpriorbalance','paymentappliedtopreviousbalance',
              'paymentappliedtopriorbalance','paymentagainstpreviousbalance','priorbalancepayment'):
         return 'prior payment'
     if k in ('paymentappliedtocurrentinvoice','paymentoncurrentinvoice','currentpayment'):
         return 'current payment'
-    if k in ('payment','payments','paymentreceived','paymentsreceived','paymentapplied',
+    if k in ('payment','priorpayment','payments','paymentreceived','paymentsreceived','paymentapplied',
              'paymentsapplied','amountpaid','paid'):
         return 'payment'
     if k in ('totaldue','amountdue','balancedue','amountpayable','totalpayable','totalamountdue',
