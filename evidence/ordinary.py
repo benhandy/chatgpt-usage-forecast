@@ -44,11 +44,20 @@ def _records(data, fields, role, profile):
         record = {key: cells[i].strip() if i < len(cells) else '' for i,key in enumerate(fields) if key}
         if role in ('invoice','reported'):
             raw = record[fields[k]] if k is not None else ''
-            # A summary can also appear as a label in the first cell.
+            # Only an explicit line label or a leading ledger field can be a
+            # footer. Notes, names of contacts and arbitrary text have no weight.
             if not profile:
-                checks = {c.kind(text, None) for text in cells if 'total' in text.lower() and
-                          c.key(text) in ('subtotal','total','grandtotal','invoicetotal','statementtotal',
-                                          'totalamount','totaldue','totalcharges','totalbilled','nettotal')}
+                labels = ('label','name','description','item','linelabel','linedescription','category')
+                leading = set(c.ID + c.DATE + c.KIND + ('provider','vendor'))
+                checks = set()
+                for j, text in enumerate(cells[:len(fields)]):
+                    if fields[j] not in labels and not (j == 0 and fields[j] in leading):
+                        continue
+                    if not any(hint in text.lower() for hint in ('total','due','balance')):
+                        continue
+                    label = c.kind(text,None)
+                    if label in c.SUMMARY:
+                        checks.add(label)
                 if checks:
                     require(len(checks)==1 and (not raw or c.kind(raw,None) in checks),
                             f'Row {row} contains conflicting summary and line labels.')

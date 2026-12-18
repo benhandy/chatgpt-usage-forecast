@@ -71,3 +71,11 @@ class Ordinary(TestCase):
             first = b'Type,Period,Provider,'+field+b',Amount,Currency\nService,2026-10,P,a,1,USD\nTotal,,,,1,USD'
             second = first.replace(b'2026-10',b'2026-11').replace(b',a,',b',b,')
             self.assertNotIn('total',review([first,second])[0])
+
+    def test_notes_are_never_accounting_labels(self):
+        r,_ = review([b'Line ID,Amount,Currency,Notes\na,9.12,USD,One\nb,9.12,USD,Total'])
+        self.assertEqual(r['total'],'18.24')
+        self.assertFalse(r['reconciled'])
+        for label in (b'Amount due',b'Subtotal for November'):
+            r,_ = review([b'Type,Description,Amount,Currency\nService,usage,9.12,USD\n,'+label+b',9.12,USD'])
+            self.assertEqual(r['total'],'9.12')
