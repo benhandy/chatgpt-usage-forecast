@@ -14,3 +14,24 @@ class ImportGuards(unittest.TestCase):
             tables.read(sparse)
             with self.assertRaises(tables.Invalid):
                 tables.read(sparse)
+
+    def test_controls_keep_value_types(self):
+        records = b'[{"Type":"Total","Currency":"USD","Amount":1.234},{"Type":"Service","Currency":"USD","Amount":"1234"},{"Type":"Total","Currency":"USD","Amount":"1.234"}]'
+        self.assertFalse(review([records])[0]['ready'])
+
+    def test_extra_sections_and_scope(self):
+        detail = [['Invoice ID','Service date','Amount','Currency'],['01','2026-03-01','3','USD']]
+        total = [['Invoice ID','Type','Amount','Currency'],['01','Total','3','USD']]
+
+        def checked(*sheets):
+            tabs = [(i,list(enumerate(rows,1))) for i,rows in enumerate(sheets,1)]
+            with patch('evidence.tables.read', return_value=tabs):
+                return review([b'book'])[0].get('reconciled')
+
+        self.assertTrue(checked(detail, total))
+        for label in ('Credit memo','Tax','Prepaid draw','Payment'):
+            self.assertFalse(checked(detail, total, [[label,'89']]))
+        for field in ('Billing entity','Revision number','Tenant','Payer Account ID'):
+            self.assertFalse(checked([detail[0]+[field], detail[1]+['A']],
+                                     [total[0]+[field], total[1]+['B']]))
+        self.assertFalse(checked(detail, [['Metric','Currency','Amount'],['Total','USD','3']]))

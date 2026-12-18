@@ -6,7 +6,7 @@ from .charges import require
 _INVOICE = {'invoiceid', 'invoicenumber'}
 _PERIOD = {'month', 'period', 'servicemonth'}
 _START = {'servicedate', 'usagedate', 'serviceperiodstart', 'servicestart', 'billingperiodstart', 'periodstart'}
-_SCOPE = {'account', 'accountid', 'accountname', 'billingaccount', 'billingaccountid',
+_SCOPE = c.ENTITY_KEYS | {'account', 'accountid', 'accountname', 'billingaccount', 'billingaccountid',
           'entity', 'entityid', 'legalentity', 'legalentityid', 'workspace', 'workspaceid',
           'organization', 'organizationid', 'company', 'companyid', 'customer', 'customerid',
           'tenantid', 'revision', 'revisionid', 'version', 'invoicerevision', 'invoiceversion',
@@ -89,7 +89,7 @@ def _facts(entry, *, summary=False, standalone=False):
             f'Sheet {index} needs distinct headings and one currency column.')
     require(len(_INVOICE.intersection(fields)) <= 1 and 'statementid' not in fields,
             f'Sheet {index} has competing identifiers. Keep one invoice identifier.')
-    require(not set(fields) & {'billingmonth','billingperiod','serviceperiod','invoicemonth'},
+    require(not set(fields) & {'chargeperiod','billingmonth','billingperiod','serviceperiod','invoicemonth'},
             f'Check the additional period on sheet {index}. Use a single service month.')
     if not summary:
         starts = _START.intersection(fields)
@@ -209,7 +209,7 @@ def partitions(entries):
     return [joined, *summaries], indices
 
 
-def linked(entries):
+def linked(entries, *, partitioned=False):
     if len(entries) < 2:
         return None
     roles = [section(e) for e in entries]
@@ -223,6 +223,8 @@ def linked(entries):
     metric = set(b) == {'metric', 'currency', 'amount'}
     if metric:
         # Legacy three-column workbook control, never an external attachment.
+        require(partitioned or right.get('period'),
+                'Include the invoice ID on the summary. A matching amount alone cannot identify a bill.')
         require('invoiceid' in a and left.get('invoiceid'),
                 'A workbook total needs a single identified invoice.')
     else:
@@ -282,6 +284,8 @@ def _controls(entry, lines, choices, independent_total=None, notes=None):
 
 def control(entry, lines, choices):
     """Only a separately resolved current-charge control can constrain a detail reading."""
+    if not _INVOICE.intersection(entry[2][1]):
+        return None  # A workbook-level check cannot establish a detail scale.
     try:
         _, code, controls = _controls(entry, lines, choices)
     except c.Question:

@@ -180,13 +180,15 @@ def _layout(fields, cols, lines, selected, header, role):
 def _may_hold_money(sheet):
     amounts = numbers = False
     for _,cells in sheet:
+        if len(cells) == 2 and c.key(cells[0]) in ('printedcopies', 'page', 'pages') and cells[1].isdigit():
+            continue
         for cell in cells:
             if any(code.upper() in c.SUPPORTED for code in re.findall(r'\b[a-zA-Z]{3}\b',cell)):
                 return True
             if any(symbol in cell for symbol in '$€¥£¢') or c.key(cell) in c.CURRENCY:
                 return True
-            amounts |= bool(re.search(r'(?i)\b(?:amount|charges?|balance|total|cost|price)\b',cell))
-            numbers |= bool(re.fullmatch(r'[+()\d.,\s-]+',cell.strip()))
+            amounts |= bool(re.search(r'(?i)\b(?:amount|charges?|balance|total|cost|price|credits?|refunds?|tax|vat|gst|payments?|prepaid|adjustments?|discounts?|rebates?)\b',cell))
+            numbers |= bool(re.search(r'\d',cell))
     return amounts and numbers
 
 
@@ -338,7 +340,7 @@ def _separate(entries):
 
 def _section(raw, choices, memory, item, candidates, prepared, sheets, standalone, separate=False):
     candidates, partitions = statements.partitions(candidates) if len(candidates)>1 else (candidates,[])
-    paired = statements.linked(candidates)
+    paired = statements.linked(candidates, partitioned=bool(partitions))
     if paired:
         candidates = [paired[0]]
     unique = len(candidates) == 1
@@ -394,7 +396,7 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
         require(not cols, 'Keep charges in a separate table from deployment, routing or quality records.')
         return role, [d for row,d in lines]
     if role == 'invoice' and len(lines) > 2 and lines[0][1]['type']=='total':
-        matches = [n for n,d in lines[1:] if d == lines[0][1]]
+        matches = [n for n,d in lines[1:] if c.same_record(d, lines[0][1])]
         require(len(matches)==1, 'Check the opening amount against a single matching total below the lines.')
         item['notes'].append(f'Row {lines[0][0]} repeats the control on row {matches[0]}. Checked once.')
         lines = lines[1:]
@@ -408,13 +410,13 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
             role = 'invoice'
             item['role'] = LABEL[role]
     if not profile:
-        require(not set(fields) & {'direction','debitcredit','drcr','costbasis','basis','pricebasis','pricingbasis','billingbasis','accountingbasis','chargebasis'},
+        require(not set(fields) & {'sign','debitcreditindicator','direction','debitcredit','drcr','costbasis','basis','pricebasis','pricingbasis','billingbasis','accountingbasis','chargebasis'},
                 'Separate pricing bases and export a single signed charge column.')
     # An explicit monetary unit applies to the entire selected column.
     # Never assume that a blank unit inherits the one above it.
     unit_fields = set(fields) & {'amountunit','costunit','moneyunit','currencyunit','amountunits',
                                  'costunits','moneyunits','currencyunits','unit','units'}
-    require(not any(f.endswith(('denom','denomination','multiplier','scale','unitfactor','priceunit',
+    require(not any(f.endswith(('denom','denomination','multiplier','factor','divisor','scale','unitfactor','priceunit',
                                 'priceunits','scalefactor','monetaryunit')) for f in fields),
             'A scale column could change the total. Specify the amount unit in the charge heading.')
     monetary = []
@@ -453,8 +455,8 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
     for i in cols:
         require(not any(ch in sheet[offset][1][i] for ch in '$€£¥%¢'),
                 f'Column {c.letter(i)} needs a currency code and explicit monetary units.')
-    if any(key in fields for key in ('linetype','type','kind','chargetype')):
-        require(sum(key in fields for key in ('linetype','type','kind','chargetype')) == 1,
+    if any(key in fields for key in ('linetype','type','kind','chargetype','linekind','chargekind','itemtype')):
+        require(sum(key in fields for key in ('linetype','type','kind','chargetype','linekind','chargekind','itemtype')) == 1,
                 'Use one line type column for checks, charges and credits.')
     require(profile or not set(fields) & {'amountpaid','pricepaid','paidamount','amountdue','balancedue','paymentamount'},
             'Separate the amounts paid or due from the charges for this period.')
@@ -591,7 +593,7 @@ def _describe(result, ledger, reported):
         for key in ('credit','discount','tax','setup','adjustment'):
             if parts.get(key):
                 x = parts[key]
-                extra.append(fmt(abs(x),code) + (' in ' + key if key != 'credit' else (' in credits' if x < 0 else ' credit reversal')))
+                extra.append(fmt(abs(x) if key == 'credit' else x,code) + (' in ' + key if key != 'credit' else (' in credits' if x < 0 else ' credit reversal')))
         result['detail'] = ('Includes ' + ' and '.join(extra) + '. ' if extra else '') + 'The statement matches exactly.'
     else:
         result['detail'] = 'No statement total to check. These are the supplied charges only.'

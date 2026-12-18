@@ -113,7 +113,7 @@ def kind(s, cloud):
     require(not any(x in k for x in ('total','balance','payment','amountdue','amountpaid','carriedforward',
                                       'unpaid','carryover','pastdue','broughtforward','alreadyincluded',
                                       'netofcredit','aftercredits','afterdiscount','netofdiscount','creditsconsumed',
-                                      'prepaidcredit','amountsettled','outstanding','previousinvoice',
+                                      'prepaidcredit','prepaiddraw','amountsettled','outstanding','previousinvoice',
                                       'includedabove','inclusiveoftax','taxincluded','aftercredit',
                                       'forecast','projected','estimated','proforma','rateper','priceper')),
             'Separate balances, already included adjustments and summaries from current charges.')
@@ -580,6 +580,12 @@ def candidates(lines, fields, cols, currency, choice, *, independent_total=None,
     return options[0]
 
 
+def same_record(left, right):
+    # Numeric subclasses str. In an ambiguous column a machine number and
+    # identically spelled text may be three orders of magnitude apart.
+    return left == right and all(type(left[k]) is type(v) for k,v in right.items())
+
+
 def distinct(lines, fields, identifier):
     seen, loose, repeats = {}, set(), []
     entries = []
@@ -595,10 +601,7 @@ def distinct(lines, fields, identifier):
         if line:
             ident = (scope, line)
             if ident in seen:
-                # Numeric is a str subclass. A repeated text "1.234" need
-                # not mean the same amount as a machine number 1.234.
-                previous = seen[ident]
-                require(previous == d and all(type(previous[k]) is type(v) for k,v in d.items()),
+                require(same_record(seen[ident], d),
                         f'Conflicting line ID at row {row}. Keep just the current revision.')
                 repeats.append(row)
                 continue
@@ -656,6 +659,13 @@ def settle(group, code, notes):
     group['expected_due'] = group['total'] + group['carry']
 
 
+ENTITY_KEYS = {'entity','legalentity','entityid','legalentityid','entityname','legalentityname',
+               'billingentity','billingentityid','billto','billtoid','payee','payeeid','tenant',
+               'tenantid','customeraccountid','payeraccountid','payeraccount','customeraccount',
+               'version','revision','revisionid','revisionno','revisionnumber','invoicerevision',
+               'invoicerevisionnumber','invoiceversion'}
+
+
 def summarize(lines, fields, cols, profile, choice, *, weights=None, independent_total=None):
     currency = profile['currency'] if profile else first(fields, CURRENCY)
     identifier = profile['id'] if profile else first(fields, ID)
@@ -663,7 +673,7 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None, independent
     end = None if profile else first(fields, END)
     # Exclude replays before calculating *any* amount, including the alternatives
     # on a mapping question. Contradictory versions invalidate every alternative.
-    for field in set(fields) & {'entity','legalentity','entityid','version','revision'}:
+    for field in set(fields) & ENTITY_KEYS:
         require(profile or len({d.get(field) for _,d in lines if d.get(field)}) <= 1,
                 'Separate entities and invoice revisions before totaling charges.')
     if not profile:
