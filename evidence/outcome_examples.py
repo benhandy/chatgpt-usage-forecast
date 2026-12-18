@@ -63,8 +63,8 @@ def invoice(name, digest, *, percent=68):
     for line in bill['lines']:
         if line['row']=='triage':
             line['amount'] = display((service_cost + (10_000_000 if 'disput' in name else 0))*10**6)
-    if name not in ('demand','missing-setup'):
-        bill['lines'].append(dict(id='one-time', row='triage', kind='setup', amount=display(costs['fee']*10**6)))
+    if name != 'missing-setup':
+        bill['lines'].append(dict(id='one-time', row='triage', kind='setup', amount='0' if name=='demand' else display(costs['fee']*10**6)))
     if name in ('credit', 'adjustment'):
         bill['lines'].append(dict(id='other', row='triage', kind=name,
                                   amount='-45' if name=='credit' else '0.000001'))

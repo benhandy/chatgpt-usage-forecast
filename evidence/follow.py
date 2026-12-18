@@ -164,7 +164,7 @@ def compare(view, plan, scenario, raw=None, *, saved=None, original=None, propos
             if (row['start'], row['end']) != (later['start'], later['end']):
                 reasons.append('Partial service window')
         measured = _measure(before[key], item, row, lines[key], documented.get(key), reasons)
-        if receipt and key in observations and item['fee'] and 'setup' not in lines[key]:
+        if receipt and item['fee'] and 'setup' not in lines[key]:
             measured.update(setup=None, actual=None, variance=None)
             measured['reasons'].append('Setup line missing')
         rows.append(measured)

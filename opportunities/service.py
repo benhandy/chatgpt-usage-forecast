@@ -256,7 +256,21 @@ def query(path, request, file=None, uploads=None):
         if request['op'] in ('approve', 'bundle-approve', 'bundle-member-approve'):
             request['token'] = uploads.resolve_quote(token, request.get('token'))
         original = decode(uploads.read(token)) if request['op'] == 'archived-follow' else None
+        preview = request.pop('preview', False) if original else False
+        check(type(preview) is bool)
         result = dispatch(path,request,view, original=original)
+        if original and request['scenario'] == 'upload':
+            # A preview has no authority to replace an accepted correction.
+            # Retain only ordering metadata and a digest for this import.
+            from hashlib import sha256
+            previous = uploads.invoices.get(token)
+            current = (result['revision'], result['recorded'], sha256(request['raw'].encode()).digest())
+            if previous:
+                check(current[0] >= previous[0] and current[1] >= previous[1])
+                if current[0] == previous[0] and not result['simulated']:
+                    check(current == previous)
+            if not preview and 'Different or missing approval receipt' not in result['reasons']:
+                uploads.invoices[token] = current
         if request['op'] in ('preview', 'bundle-preview', 'bundle-member-preview'):
             result = uploads.bind_quote(token, result)
         uploads.used(token, request['op'])

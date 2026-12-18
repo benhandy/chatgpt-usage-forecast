@@ -43,6 +43,7 @@ class Uploads:
         self.opening = OrderedDict()
         self.active = OrderedDict()
         self.quotes = {}
+        self.invoices = {}
         self.pools = (self.pending, self.opening, self.active)
 
     def expire(self):
@@ -53,6 +54,7 @@ class Uploads:
                 if stamp <= cutoff:
                     del pool[key]
                     self.quotes.pop(key, None)
+                    self.invoices.pop(key, None)
                     snapshot.cache_clear()
 
     def _store(self, pool, token, entry):
@@ -61,6 +63,7 @@ class Uploads:
             from .service import snapshot
             evicted, _ = pool.popitem(last=False)
             self.quotes.pop(evicted, None)
+            self.invoices.pop(evicted, None)
             snapshot.cache_clear()
 
     def read(self, token):
@@ -135,6 +138,7 @@ class Uploads:
         from .service import snapshot
         check(isinstance(token, str))
         self.quotes.pop(token, None)
+        self.invoices.pop(token, None)
         for pool in self.pools:
             pool.pop(token, None)
         snapshot.cache_clear()

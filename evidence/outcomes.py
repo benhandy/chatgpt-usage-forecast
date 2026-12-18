@@ -7,7 +7,7 @@ from opportunities.continuation import forecast
 from opportunities.engine import price, settlement
 from opportunities.portfolio import exact, validate
 from .ingest import check
-from .observations import assess, result
+from .observations import assess, overlaps, result
 
 PRIORITY = ('rollback', 'pause', 'review', 'expand', 'hold')
 WORK = ('requests', 'outcomes', 'protected', 'eligible', 'duplicates', 'overlap',
@@ -122,7 +122,7 @@ def _decision(rec, b, old, row, item, obs, ctx):
     rec.update(implementation='measured' if obs['active'] else 'ended',
                percent=obs['percent'], switched=obs['switched'], skipped=obs['skipped'],
                eligible=obs['eligible'], fallbacks=obs['returns'])
-    q = assess(old, terms, obs, later['start'], later['end'], now[:10])
+    q = assess(old, terms, obs, later['start'], later['end'], now[:10], goals['reused'])
     if (row['latency_ms'] or 0) > CEILING and q['status'] != 'critical':
         q = dict(q, status='fail', summary=f"Observed response time at the 95th percentile was {row['latency_ms']:,} ms, above {CEILING} ms.")
     rec['quality'] = q
@@ -183,11 +183,15 @@ def _note(rec, invoice, bill):
         lines.append(f"Planned share {rec['plannedPercent']}%.")
     if rec['percent'] is not None:
         lines.append(f"Measured share {rec['percent']}%.")
+    lines.append(f"Expected net saving {amount(rec['expected'])}.")
     if rec['estimated'] is not None:
         lines.append(f"Estimated reduction excluding credits and adjustments {amount(rec['estimated'])}.")
     if rec['verdict'] == 'expand':
         f = rec['future']
         lines.append(f"Review {rec['percent']}% to {f['percent']}% ({f['extra']:,} additional calls). "
+                     f"Next bill at the same demand {amount(f['bill'])} versus {amount(f['current'])} if unchanged. "
+                     + (f"Target after reserve {amount(f['target'])}. " if f['target'] is not None else "")
+                     + f"Slower adoption at {f['slowPercent']}% costs {amount(f['slowBill'])}. "
                      f"Recheck service quality and setup before moving traffic. Stop if a protected call moves or quality falls.")
     return ('Fictional. ' if bill['simulated'] else '') + ' '.join(lines) + ' Savings remain unverified. No traffic changed here.'
 
@@ -198,6 +202,7 @@ def outcomes(view, plan, bill, later, lines, observations, receipt, saved, origi
     match = saved and saved['digest'] == receipt
     terms = original['terms'] if original else {}
     goals = _goals(view, saved, proposed)
+    reused = overlaps(terms, observations)
     workspace = _total(later, lines)
     target = goals['originalTarget']
     same = old.keys() == new.keys() and all(
@@ -227,7 +232,7 @@ def outcomes(view, plan, bill, later, lines, observations, receipt, saved, origi
                    implementation=b['implementation'], unitBefore=_per(previous['amount'], previous['outcomes']),
                    unitAfter=_per(actual, b['outcomes']))
         ctx = (saved, later, lines, t, match, dict(goals, workspace=workspace, sameScope=same, fictional=bill['simulated'],
-               single=len(plan['items']) == 1, other=total_service-(b['service'] or 0)), now)
+               reused=key in reused, single=len(plan['items']) == 1, other=total_service-(b['service'] or 0)), now)
         verdict, reason = _decision(rec, b, previous, row, item, observations.get(key), ctx)
         rec.update(verdict=verdict, reason=reason)
         rec['note'] = _note(rec, b, bill)

@@ -44,7 +44,26 @@ def result(status='unknown', summary='No fresh quality evidence for this period.
                      before=None, latency=None), **metrics)
 
 
-def assess(old, terms, obs, start, end, as_of):
+def overlaps(terms, observations):
+    """Reject reuse across independent rows, even if only one row is selected."""
+    owners, repeats = {}, set()
+    def collect(e, key):
+        if e and e['pairs']:
+            for mark in [('set', e['dataset']), *(('id', p['id']) for p in e['pairs'])]:
+                if mark in owners:
+                    repeats.update((key, owners[mark]))
+                owners[mark] = key
+
+    for t in terms.values():
+        collect(t.get('evaluation'), None)
+    for key, item in observations.items():
+        if key in terms and item['evaluation'] is not None:
+            validate(dict(terms[key], evaluation=item['evaluation']))
+            collect(item['evaluation'], key)
+    return repeats - {None}
+
+
+def assess(old, terms, obs, start, end, as_of, reused=False):
     """Strict pair guard on a separate, period-specific cohort. Safety precedes economics."""
     if obs['protectedTouched']:
         return result('critical', 'Protected calls were affected. Restore their original routing.')
@@ -68,7 +87,7 @@ def assess(old, terms, obs, start, end, as_of):
     def signatures(pairs):
         return Counter(tuple(p[k] for k in ('base','candidate','critical','baseMs','candidateMs','fallbackMs'))
                        for p in pairs)
-    if (e['dataset'] == prior['dataset'] or any(p['id'] in used for p in e['pairs'])
+    if (reused or e['dataset'] == prior['dataset'] or any(p['id'] in used for p in e['pairs'])
             or signatures(prior['pairs']) == signatures(e['pairs'])):
         return result(summary='Use new test cases that were not used to choose the model.')
     if 'validation' in e and any(e['validation'][key] != e[key] for key in CONTEXT):
