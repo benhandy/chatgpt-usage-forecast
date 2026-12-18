@@ -146,7 +146,8 @@ def link(uploads, request):
         def records(v):
             return {r['id']: tuple(r.get(k) for k in ('scope','start','end','amount','team','attribution','unit','units'))
                     for r in v['rows']}
-        response['identical'] = records(view) == records(previous)
+        response['identical'] = (records(view) == records(previous) and
+            view['totals']['statement_delta'] == previous['totals']['statement_delta'])
         if previous['budget'] is not None:
             data['budget'] = response['budget'] = previous['budget']
     if bill and bill['budget'] is not None:

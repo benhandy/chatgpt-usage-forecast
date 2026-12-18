@@ -1,4 +1,5 @@
 import unittest
+import json
 
 from opportunities.attribution import HEADER, compare, charges
 from opportunities.service import query, snapshot
@@ -40,6 +41,18 @@ class Reporting(unittest.TestCase):
                      (ROW.replace('10.125','0.0000001'),), (ROW,ROW.replace('Lab','Other'))]:
             with self.assertRaises(PreflightError):
                 self.put(*case)
+
+    def test_replacing_statement_invalidates_the_matched_bridge(self):
+        evidence = dict(schema='spend-1', workspace='A', source='sample', revision=1,
+            recorded='2025-01-16T00:00:00Z', start='2025-01-10', end='2025-01-12', currency='USD',
+            rows=[dict(id='one', amount='11', account='account', product='API', provider='Example')])
+        original = self.pool.preflight(json.dumps(dict(evidence, statement='11')))['upload']
+        self.pool.used(original,'overview')
+        for statement, matched in [('11', True), (None, False)]:
+            preview = self.pool.preflight(json.dumps(dict(evidence, statement=statement, revision=2)))
+            result = query(None, dict(op='link', upload=preview['upload'], current=None,
+                                      bill=None, replaces=original), uploads=self.pool)
+            self.assertEqual(result['identical'], matched)
 
     def test_alias_hint(self):
         with self.assertRaises(PreflightError) as caught:
