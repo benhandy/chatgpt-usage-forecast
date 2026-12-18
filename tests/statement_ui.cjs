@@ -185,6 +185,12 @@ async function checkLayout(p, state) {
     assert.match(await text(), /opening balance/);
     assert.match(await text(), /USD 4.00 in new charges/);
     assert(await p.isHidden("#openBatch"));
+    const chooser = p.waitForEvent("filechooser");
+    await enter("#replace0");
+    await (await chooser).setFiles(csv(bill));
+    await seen("#openBatch");
+    assert.match(await text(), /Replacement 1/);
+    assert.doesNotMatch(await text(), /private-marker/);
     console.log("PASS · isolated invoice choice, undo and partial evidence");
 
     // Two tabs may show the same saved rule. A stale Forget cannot opt back in.
