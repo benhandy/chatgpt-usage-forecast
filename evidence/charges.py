@@ -5,15 +5,15 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from .ingest import SCALE, display, money
-from .tables import Invalid, checkpoint
+from .tables import Invalid, Numeric, checkpoint
 
 COST = {
-    'amount', 'cost', 'charge', 'charges', 'pricepaid', 'billed', 'billedamount', 'billedcost',
+    'amount', 'cost', 'charge', 'charges', 'billed', 'billedamount', 'billedcost',
     'invoiceamount', 'invoicedamount', 'lineamount', 'linecost', 'linetotal', 'subtotalamount',
-    'total', 'totalamount', 'totalcost', 'amountpaid', 'extendedcost', 'extendedamount',
+    'total', 'totalamount', 'totalcost', 'extendedcost', 'extendedamount',
     'net', 'netamount', 'netcost', 'gross', 'grossamount', 'grosscost', 'actualcost',
     'listcost', 'listamount', 'listprice', 'discountedcost', 'spend', 'value', 'chargeamount',
-    'pretaxcost', 'costinbillingcurrency', 'amountdue', 'unblendedcost',
+    'pretaxcost', 'costinbillingcurrency', 'reportedcost', 'unblendedcost',
 }
 DATE = ('servicedate', 'usagedate', 'serviceperiodstart', 'periodstart', 'startdate',
         'servicestart', 'billingperiodstart', 'start', 'day', 'date', 'timestamp',
@@ -23,14 +23,15 @@ END = ('periodendexclusive', 'serviceperiodendexclusive', 'endexclusive',
        'billingperiodend', 'end')
 CURRENCY = ('currency', 'currencycode', 'billingcurrency', 'billingcurrencycode', 'ccy', 'iso4217')
 KIND = ('linetype', 'type', 'kind', 'chargekind', 'linekind', 'chargetype', 'itemtype',
-        'category', 'item', 'description')
+        'category', 'item', 'description', 'metric')
 ID = ('lineid', 'lineitemid', 'invoicelineid', 'chargeid', 'transactionid', 'recordid')
 ZERO = set('BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF'.split())
 THREE = set('BHD IQD JOD KWD LYD OMR TND'.split())
 TWO = set(('USD CAD EUR GBP AUD NZD INR CHF SEK NOK DKK HKD SGD CNY BRL MXN PLN CZK HUF '
            'TWD THB AED ZAR MYR PHP IDR TRY ILS SAR PKR BDT ARS COP PEN RON UAH RUB EGP KES').split())
 SUPPORTED = TWO | ZERO | THREE
-SUMMARY = {'subtotal', 'total'}
+SETTLEMENT = {'previous balance', 'prior payment', 'current payment', 'payment', 'amount due'}
+SUMMARY = {'subtotal', 'total'} | SETTLEMENT
 
 
 class Question(Exception):
@@ -62,7 +63,13 @@ def amounts(fields):
         if field.endswith(suffixes) and field[:-5] in COST:
             field = field[:-5]+field[-3:]
         part = re.fullmatch(r'([a-z]+?)(cents?|minorunits?|minor|[a-z]{3})?', field)
-        if field in COST:
+        numbered = re.fullmatch(r'(cost|amount|column|field)([a-z]|[1-6])(usd|usdcents)?', field)
+        price = re.fullmatch(r'(?:(?:charge|amount|cost|billedamount|netamount)(?:in)?)?(usdorusdcents|usdorcents|usdollarsorcents|usdcents|uscents)', field)
+        if numbered:
+            found[i] = (numbered[1]+' '+numbered[2], 'cents-usd' if numbered[3]=='usdcents' else (numbered[3] or ''))
+        elif price:
+            found[i] = ('amount','usd?' if 'or' in price[1] else 'cents-usd')
+        elif field in COST:
             found[i] = (field, '')
         elif part and part[1] in COST and (part[2] in ('cent', 'cents', 'minorunits', 'minorunit', 'minor')
                                            or part[2].upper() in SUPPORTED):
@@ -84,12 +91,40 @@ def kind(s, cloud):
     if cloud:
         return 'credit' if k in ('credit', 'refund') else 'tax' if k == 'tax' else 'service'
     require(not s or s.isascii(), 'Use plain line categories for charges and summaries.')
-    if k in ('total', 'totaldue', 'invoicetotal', 'statementtotal', 'grandtotal', 'amountdue',
-             'balancedue', 'totalamount', 'nettotal', 'totalbilled', 'totalcharges'):
+    if k in ('previousbalance','priorbalance','openingbalance','balanceforward','balancebroughtforward',
+             'balancecarriedforward','balancefrompreviousinvoice','unpaidbalance','beginningbalance'):
+        return 'previous balance'
+    if k in ('paymentonpreviousbalance','paymentonpriorbalance','paymentappliedtopreviousbalance',
+             'paymentappliedtopriorbalance','paymentagainstpreviousbalance','priorbalancepayment'):
+        return 'prior payment'
+    if k in ('paymentappliedtocurrentinvoice','paymentoncurrentinvoice','currentpayment'):
+        return 'current payment'
+    if k in ('payment','priorpayment','payments','paymentreceived','paymentsreceived','paymentapplied',
+             'paymentsapplied','amountpaid','paid'):
+        return 'payment'
+    if k in ('totaldue','amountdue','balancedue','amountpayable','totalpayable','totalamountdue',
+             'closingbalance','remainingbalance','outstandingbalance'):
+        return 'amount due'
+    if k in ('total','invoicetotal','statementtotal','grandtotal','newcharges','currentcharges',
+             'currentchargestotal','currentperiodcharges','nettotal','totalnewcharges','totalcurrentcharges','totalamount','totalbilled','totalcharges'):
         return 'total'
     if k.startswith('subtotal') or k.endswith('subtotal'):
         return 'subtotal'
-    require('total' not in k and 'balance' not in k, 'Separate unrecognized summaries from line items.')
+    require(not any(x in k for x in ('total','balance','payment','amountdue','amountpaid','carriedforward',
+                                      'unpaid','carryover','pastdue','broughtforward','alreadyincluded',
+                                      'netofcredit','aftercredits','afterdiscount','netofdiscount','creditsconsumed',
+                                      'prepaidcredit','amountsettled','outstanding','previousinvoice',
+                                      'includedabove','inclusiveoftax','taxincluded','aftercredit',
+                                      'forecast','projected','estimated','proforma','rateper','priceper')),
+            'Separate balances, already included adjustments and summaries from current charges.')
+    require(k not in ('unit','rate','price','creditsused','creditsremaining','tokens','quantity','budget')
+            and not any(word in k for word in
+                        ('budget','priorcharge','previousperiod','priorperiod','priorinvoice','listprice',
+                         'usagecredit','unitprice','unitrate','ratecard','alreadynetted','alreadyapplied',
+                         'draft','provisional','unapproved','planned','cancelled','superseded','prepayment',
+                         'amountpayable','prepaidpurchase','topup','nettedcredit','includedcredit',
+                         'includescredit','includingtax','includingcredit','amountremaining')),
+            'Separate rates, plans and previously included amounts from signed charges.')
     for category, names in (
         ('credit', ('credit', 'refund', 'rebate')), ('discount', ('discount',)),
         ('tax', ('tax', 'vat', 'gst', 'salestax')), ('adjustment', ('adjustment', 'correction')),
@@ -103,6 +138,10 @@ def kind(s, cloud):
 def number(text, style, unit, code, row):
     hint = f'Row {row} needs a signed amount with the same decimal convention as the other lines.'
     require(len(text) <= 60 and bool(text), hint)
+    if text.endswith('-'):
+        require(re.fullmatch(r'[0-9][0-9., \u00a0\u202f]*-', text), hint)
+        text = '-' + text[:-1].strip()
+    typed = isinstance(text, Numeric)
     negative = text.startswith('(') and text.endswith(')')
     if negative:
         text = text[1:-1].strip()
@@ -112,10 +151,11 @@ def number(text, style, unit, code, row):
     for sym, allowed in (('$', ('USD','CAD','AUD','NZD','HKD','SGD')), ('€', ('EUR',)),
                          ('£', ('GBP',)), ('¥', ('JPY', 'CNY')), (code, (code,))):
         if text.startswith(sym) or text.endswith(sym):
-            require(code in allowed, f'Check the currency on row {row}.')
+            require(code in allowed and not unit.startswith(('minor','cent')),
+                    f'Check the currency and amount unit on row {row}.')
             text = text.removeprefix(sym).removesuffix(sym).strip()
             break
-    if style == 'comma':
+    if style == 'comma' and not typed:
         text = text.translate(str.maketrans(',.', '.,'))
     if ',' in text or any(ch.isspace() for ch in text):
         require(re.fullmatch(r'[0-9]{1,3}([, \u00a0\u202f])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]+)?', text), hint)
@@ -177,6 +217,18 @@ def dates(lines, fields, index, end, choices):
     parsed = {s: day(s, order, row) for s, row in cached.items()}
     low, high, complete = None, None, True
     grains = set()
+    unkeyed = []
+    # A summary may be dated on the last day rather than a service
+    # day, but an explicit service-month conflict invalidates the check.
+    service = fields[index] not in ('invoicedate','postingdate','posteddate')
+    months = set(fields) & {'month','period','servicemonth'}
+    control_months = set()
+    if service and (months or fields[index] in ('servicedate','usagedate','date')):
+        for row, data in lines:
+            if data['type'] in SUMMARY:
+                control_months.update(data[m].replace('/','-')[:7] for m in months if data.get(m))
+                if data.get(fields[index]):
+                    control_months.add(parsed[data[fields[index]]][0].isoformat()[:7])
     for row, data in lines:
         if data['type'] in SUMMARY:
             continue
@@ -186,6 +238,11 @@ def dates(lines, fields, index, end, choices):
             complete = False
             continue
         start, last = parsed[text]
+        if service and (months or control_months):
+            month = start.isoformat()[:7]
+            require((not control_months or control_months == {month})
+                    and all(not data.get(m) or data[m].replace('/','-')[:7] == month for m in months),
+                    f'Row {row} falls outside the stated service month.')
         grains.add('month' if len(text)==7 else 'day')
         if len(text)>10 or (stop and len(stop)>10):
             # Display source calendar days, but never compare windows across
@@ -199,9 +256,14 @@ def dates(lines, fields, index, end, choices):
                     require(last > date.min, f'Check the end date on row {row}.')
                     last -= timedelta(days=1)
             require(last >= start, f'Check the service window on row {row}.')
+            if not any(data.get(k) for k in ID):
+                unkeyed.append((start,last))
         elif end is not None:
             complete = False
         low, high = min(low or start, start), max(high or last, last)
+    unkeyed.sort()
+    require(all(a[1] < b[0] for a,b in zip(unkeyed,unkeyed[1:])),
+            'Overlapping service periods need line IDs to distinguish charges.')
     convention = {'mdy': 'month first', 'dmy': 'day first'}.get(order, 'source calendar')
     label = 'Invoice' if fields[index] == 'invoicedate' else 'Posting' if fields[index].startswith('post') else 'Recorded'
     note = f'{label} dates {letter(index)} · {convention}'
@@ -227,7 +289,8 @@ def read_numbers(lines, field, unit, currency, style, positive_credit):
     for offset, (row, data) in enumerate(lines):
         if offset % 2048 == 0:
             checkpoint()
-        code = data.get(currency, '').upper() or unit.upper()
+        code = data.get(currency, '').upper() or ('USD' if unit == 'cents-usd' else unit.upper())
+        require(unit != 'cents-usd' or code == 'USD', f'Row {row} conflicts with USD cents.')
         require(code in SUPPORTED and (unit.upper() not in SUPPORTED or code == unit.upper()),
                 f'Row {row} needs a supported currency code consistent with the amount column.')
         n = number(data[field], style, unit, code, row)
@@ -235,6 +298,8 @@ def read_numbers(lines, field, unit, currency, style, positive_credit):
             require(positive_credit in ('subtract', 'signed'), 'Confirm the direction of credits.')
             if positive_credit == 'subtract':
                 n = -n
+        require(data['type'] not in ('payment','prior payment','current payment') or n <= 0,
+                f'Row {row} needs a signed payment. Show payments that reduce the balance as negative.')
         amounts.append((code, n))
     return amounts
 
@@ -245,6 +310,20 @@ def candidates(lines, fields, cols, currency, choice):
     require(0 < len(cols) <= 6, 'Choose a table with up to six monetary columns.')
     options = []
     for i, (field, unit) in cols.items():
+        if unit == 'usd?':
+            require(len(cols)==1, 'Choose one amount before confirming its unit.')
+            if choice.get('scale') in ('major','cents'):
+                unit = 'USD' if choice['scale']=='major' else 'cents-usd'
+                cols[i] = (field,unit)
+            else:
+                alternatives, totals = [], []
+                for mode,label,scale in (('major','USD · dollars','USD'),('cents','USD cents','cents-usd')):
+                    values = read_numbers(lines,fields[i],scale,currency,'dot',choice.get('credit'))
+                    total = sum(n for (_,d),(_,n) in zip(lines,values) if d['type'] not in SUMMARY)
+                    totals.append(total)
+                    alternatives.append(dict(value=mode,label=label,detail=fmt(total,'USD')+' in charge lines'))
+                raise Question('scale', f'Which unit does column {letter(i)} use?', alternatives,
+                               'The two readings differ by ' + fmt(abs(totals[0]-totals[1]),'USD') + '.')
         samples, error = [], None
         for style in ('dot', 'comma'):
             if choice.get('numbers', style) != style:
@@ -272,6 +351,12 @@ def candidates(lines, fields, cols, currency, choice):
             if not ambiguous and any(x['value'] == str(i) for x in choices):
                 continue
             name = cols[i][0].replace('cost', ' cost').replace('amount', ' amount').strip().capitalize()
+            if ' ' in cols[i][0]:
+                name = cols[i][0].split()[0].capitalize() + ' ' + cols[i][0].split()[1].upper()
+            if cols[i][1].startswith('cent'):
+                name += ' (cents)'
+            elif cols[i][1].startswith('minor'):
+                name += ' (minor units)'
             item = dict(value=style if ambiguous else str(i), label=(
                 ('1,234.56' if style == 'dot' else '1.234,56') if ambiguous else f'{letter(i)} · {name}'))
             if len({c for c, n in values}) == 1 and (ambiguous or len(options) == len(cols)):
@@ -320,6 +405,51 @@ def distinct(lines, fields, identifier):
     return entries, repeats
 
 
+# A project or provider control checks only its own rows. A global statement
+# may follow it. Group by the requested dimensions, never by display labels.
+DIMENSIONS = ('provider','vendor','account','accountid','billingaccountid','workspace','workspaceid',
+              'project','projectid','workflow','workflowid','model','modelid','product','subscriptionid',
+              'organizationid','region','team','department','costcenter','entity','entityid')
+
+
+def control_scopes(lines, fields):
+    available = set(DIMENSIONS).intersection(fields)
+    result = {}
+    shapes = set()
+    for row,d in lines:
+        if d['type'] not in SUMMARY:
+            continue
+        keys = tuple(sorted(k for k in available if d.get(k) and
+                            key(d[k]) not in ('total','subtotal','grandtotal','statementtotal')))
+        if keys and d['type'] not in SETTLEMENT:
+            shapes.add(keys)
+            require(len(shapes) <= 8 and len(result) < 100,
+                    'Separate the report into fewer subtotal groups.')
+            result[row] = keys
+    return result, shapes
+
+
+def settle(group, code, notes):
+    """Keep cash movements out of expenses. Cross-check the second equation separately."""
+    controls = group['account']
+    require(group['parts'] and 'amount due' in controls,
+            'Include the current charge lines and the amount due, or export charges separately.')
+    require(len({'prior payment','current payment','payment'} & controls.keys()) <= 1,
+            'Separate payments by period before checking this balance.')
+    previous = controls.get('previous balance', (None, 0))[1]
+    payment = sum(controls[k][1] for k in controls if k.endswith('payment'))
+    if 'prior payment' in controls:
+        require(previous >= -payment and 'previous balance' in controls,
+                'Check the opening balance and the payment against it.')
+    for label,(row,n) in controls.items():
+        if label != 'amount due':
+            notes.append(f'Row {row} · {label} {fmt(n,code)} · outside current charges')
+    row, due = controls['amount due']
+    group['checks'].append((row,'amount due',due,group['total'] + previous + payment - due))
+    group['carry'] = previous + payment
+    group['expected_due'] = group['total'] + group['carry']
+
+
 def summarize(lines, fields, cols, profile, choice):
     currency = profile['currency'] if profile else first(fields, CURRENCY)
     identifier = profile['id'] if profile else first(fields, ID)
@@ -327,9 +457,29 @@ def summarize(lines, fields, cols, profile, choice):
     end = None if profile else first(fields, END)
     # Exclude replays before calculating *any* amount, including the alternatives
     # on a mapping question. Contradictory versions invalidate every alternative.
+    for field in set(fields) & {'entity','legalentity','entityid','version','revision'}:
+        require(profile or len({d.get(field) for _,d in lines if d.get(field)}) <= 1,
+                'Separate entities and invoice revisions before totaling charges.')
+    if not profile:
+        for field in set(fields) & {'month','period','servicemonth'}:
+            if any(d['type'] in SUMMARY and d.get(field) for _, d in lines):
+                require(len({d.get(field) for _, d in lines if d.get(field)}) == 1,
+                        'Separate the service months before checking totals.')
+        if any(d['type'] in SETTLEMENT for _,d in lines):
+            for field in set(fields) & set(DIMENSIONS):
+                if any(d['type'] in SETTLEMENT and d.get(field) for _,d in lines):
+                    require(len({d.get(field) for _,d in lines}) == 1,
+                            'A payment or balance has a different scope. Check the account entries.')
     lines, repeats = distinct(lines, fields, identifier)
     low, high, date_note, dated, grain = dates(lines, fields, ix, end, choice)
     i, style, values = candidates(lines, fields, cols, fields[currency] if currency is not None else '', choice)
+    if len(cols)==1 and cols[i][0].startswith(('column ', 'field ')) and 'amount' not in choice:
+        require(len({code for code,_ in values})==1, 'Separate currencies before assigning a column.')
+        total = sum(n for (_,d),(_,n) in zip(lines,values) if d['type'] not in SUMMARY)
+        raise Question('amount', 'Does this column contain signed line amounts?',
+                       [dict(value=str(i),label='Use column '+letter(i)+' as the line amount',
+                             detail=fmt(total,values[0][0])+' in rows')],
+                       'Check the original file. Quantities and rates cannot establish a charge.')
     unit = cols[i][1]
     notes = [date_note or 'No service dates', f'Amount {letter(i)} · ' +
              ('minor units' if unit.startswith(('minor', 'cent')) else 'major units') +
@@ -337,11 +487,26 @@ def summarize(lines, fields, cols, profile, choice):
              (' · currency ' + letter(currency) if currency is not None else '')]
     groups = {}
     rows = []
+    scopes, shapes = control_scopes(lines, fields)
+    running, closed = {}, set()
     for (row, d), (code, n) in zip(lines, values):
         k = d['type']
         g = groups.setdefault(code, dict(total=0, parts={}, checks=[], statement=None, trace=[], leader=None, services=0, unscoped=0))
+        if k in SETTLEMENT:
+            controls = g.setdefault('account', {})
+            require(k not in controls, f'Row {row} repeats an account entry. Separate the statements.')
+            controls[k] = (row,n)
+            continue
         if k in SUMMARY:
             require(not profile and g['parts'], f'Check summary row {row}. Put totals below the line items.')
+            if row in scopes:
+                keys = scopes[row]
+                bucket = (code, keys, tuple(d[x] for x in keys))
+                require(bucket in running and bucket not in closed,
+                        f'Row {row} needs a distinct group of charges above its subtotal.')
+                closed.add(bucket)
+                g['checks'].append((row,'group subtotal',n,running[bucket] - n))
+                continue
             if k == 'total':
                 require(g['statement'] is None, 'Use one statement total per currency and table.')
                 g['statement'] = n
@@ -349,6 +514,10 @@ def summarize(lines, fields, cols, profile, choice):
             continue
         require(g['statement'] is None, f'Row {row} follows a statement total. Separate the invoices.')
         line = d.get(fields[identifier]) if identifier is not None else None
+        for keys in shapes:
+            bucket = (code, keys, tuple(d.get(x) for x in keys))
+            require(bucket not in closed, f'Row {row} follows a subtotal for the same group.')
+            running[bucket] = running.get(bucket, 0) + n
         g['total'] += n
         g['parts'][k] = g['parts'].get(k, 0) + n
         if k == 'service':
@@ -366,21 +535,20 @@ def summarize(lines, fields, cols, profile, choice):
     if profile:
         notes.append(profile['basis'])
     for code, g in groups.items():
+        if 'account' in g:
+            settle(g, code, notes)
         require(len(g['checks']) <= 100, 'Separate the invoice into fewer summary groups.')
         notes.extend(g['trace'])
         if len(rows) > 10:
             notes.append('First ten included lines shown per currency. Category totals cover all included lines.')
         if g['unscoped']:
-            notes.append(f'{fmt(g["unscoped"],code)} net lacks complete provider, account, project or workflow fields.')
+            notes.append(f'{fmt(g["unscoped"],code)} lacks complete provider, account, project or workflow fields.')
         notes.append(' · '.join(k.capitalize() + ' ' + fmt(n,code) for k,n in g['parts'].items()))
         for row, k, n, diff in g['checks']:
             notes.append(f'Row {row} · {k} {fmt(n,code)} excluded · ' +
                          (f'difference {fmt(diff,code)}' if diff else 'exact match'))
         notes.append(f'{code} · {fmt(g["total"],code)} in lines · no rounding')
-    dimensions = ('provider','vendor','account','accountid','billingaccountid','workspace','workspaceid',
-                  'project','projectid','workflow','workflowid','model','modelid','product','subscriptionid',
-                  'organizationid','region','team','department','costcenter')
-    scoped = {tuple(d.get(f) for f in dimensions) for d in rows if d['type'] in ('service','fixed')}
+    scoped = {tuple(d.get(f) for f in DIMENSIONS) for d in rows if d['type'] in ('service','fixed')}
     if not any(any(s[:9]) for s in scoped):
         scoped.clear()
     require(profile or not {'invoiceid','invoicenumber'} <= set(fields),

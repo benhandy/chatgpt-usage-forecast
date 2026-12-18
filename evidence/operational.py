@@ -14,7 +14,7 @@ USAGE = {**dict.fromkeys(REQUESTS, 'requests'), 'tokens': 'tokens', 'totaltokens
 ELIGIBLE = ('eligible', 'eligiblecalls', 'eligiblerequests')
 SWITCHED = ('switched', 'switchedcalls', 'switchedrequests', 'routed', 'routedcalls')
 TARGET = ('targetpercent', 'targetpct', 'plannedpercent', 'rolloutpercent', 'plannedpct',
-          'targetpercentage', 'plannedpercentage', 'targetshare', 'plannedshare')
+          'targetpercentage', 'plannedpercentage', 'targetadoption', 'targetshare', 'plannedshare')
 WHEN = ('effectiveat', 'deployedat', 'effectivetime', 'timestamp')
 BASE = ('baselinepass', 'baselinepassed', 'basepass')
 CANDIDATE = ('candidatepass', 'candidatepassed')
@@ -75,7 +75,7 @@ def _timestamp(row):
 
 def _target(row):
     value = _field(row, TARGET)
-    if 'targetshare' in row or 'plannedshare' in row:
+    if 'targetadoption' in row or 'targetshare' in row or 'plannedshare' in row:
         check(value.endswith('%'))
     number = _count(value.removesuffix('%'))
     check(number <= 100)
@@ -170,7 +170,9 @@ def _quality(rows):
         flagged += critical is True and before and not after
         unknown |= critical is None and before and not after
     ids = [r['caseid'] for r in rows if r.get('caseid')]
-    if len(ids) != len(set(ids)):
+    if any('caseid' in r and not r['caseid'] for r in rows):
+        return 'Missing case IDs. Pair counts are withheld.', bool(flagged), True
+    if len(ids) != len({k.casefold() for k in ids}):
         return ('Repeated case IDs. Check for revisions or overlapping quality files. '
                 'Pair counts are withheld.'), bool(flagged), True
     valid = len(rows) - incomplete
@@ -429,6 +431,7 @@ def _evaluation(rows, change, terms, service):
 def _observed(tables, original, saved, service):
     item, = saved['plan']['items']
     change, = tables['deployment']
+    check('targetadoption' not in change)  # Informal target is for display only.
     counts, = tables['routing']
     rid = item['id']
     old = next(row for row in original['evidence']['rows'] if row['id'] == rid)

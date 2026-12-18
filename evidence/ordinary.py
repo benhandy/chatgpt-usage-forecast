@@ -1,14 +1,15 @@
 """Recognize ordinary tables, conserve invoice lines and isolate supplementary evidence."""
 from collections import defaultdict
 from hashlib import sha256
+import re
 
-from . import charges as c, export_profiles, operational, tables
+from . import charges as c, export_profiles, headings, operational, statements, tables
 from .charges import Invalid, Question, fmt, require
 from .ingest import display
 
 LABEL = {'invoice':'Bill', 'usage':'Usage', 'deployment':'Deployment', 'routing':'Routing',
          'quality':'Quality checks', 'reported':'Reported cost'}
-VERSION = 'layout-1'
+VERSION = 'layout-2'
 LAYOUT = {'amount','cost','billed','billedamount','billedcost','invoicedamount','listcost',
           'gross','net','netcost','netamount','grossamount','grosscost','listamount','actualcost',
           'charge','totalcost','listprice','discountedcost'}
@@ -22,7 +23,8 @@ def _detect(sheet):
         cols = c.amounts(fields)
         role = operational.role(fields)
         if role in ('deployment','routing','quality'):
-            cols = {}
+            # Keep the quality warning visible even on an unusable attachment.
+            return offset, fields, role, profile, cols
         elif profile:
             role = 'reported'
             cols = {profile['amount']: ('cost','')}
@@ -34,11 +36,26 @@ def _detect(sheet):
     return None
 
 
+_FINANCIAL_VALUE = re.compile(
+    r'(?:(?:grand|current[ _-]*charges|new[ _-]*charges|invoice|statement|net|sub|project)[ _-]*)?total'
+    r'|(?:(?:new|current)[ _-]*charges|amount[ _-]*(?:due|paid|payable)|(?:previous|opening|prior)[ _-]*balance)'
+    r'|payments?(?:[ _-]*applied)?|(?:usd?[ _-]*)?cents?|minor[ _-]*units?|micros?'
+    r'|list[ _-]*price|provisional|draft|void(?:ed)?|cancelled|superseded|pro[ _-]*forma', re.I)
+
+
 def _records(data, fields, role, profile):
     nonempty = [f for f in fields if f]
     require(len(nonempty) == len(set(nonempty)), 'Use distinct column headers. Two names have the same meaning.')
     require(0 < len(data) <= 100_032, tables.SIZE)
     k = profile['kind'] if profile else c.first(fields, c.KIND)
+    # Unknown metadata is never authoritative. If it carries a control
+    # or unit instead of a harmless annotation, stop before adding rows.
+    known = (set(c.DATE + c.ID + c.END + c.CURRENCY + c.KIND + c.DIMENSIONS) |
+             set(c.COST) | {'unit','units','amountunit','costunit','moneyunit','currencyunit',
+                            'amountunits','costunits','moneyunits','currencyunits','note','notes',
+                            'internalnote','comment','comments','nota','notas','memo'})
+    status = [f for f in fields if f.endswith('status')]
+    inspect = [(i,f) for i,f in enumerate(fields) if f not in known and f]
     lines = []
     for row, cells in data:
         require(len(cells) <= len(fields) or not any(cells[len(fields):]),
@@ -46,12 +63,29 @@ def _records(data, fields, role, profile):
         record = {key: cells[i].strip() if i < len(cells) else '' for i,key in enumerate(fields) if key}
         if '' in fields:
             # A discarded header must never be invisible to the strict join.
+            require(not any(i < len(cells) and cells[i].strip() for i,key in enumerate(fields) if not key),
+                    f'Row {row} contains a value without a readable heading.')
             record['?'] = ''
         if role in ('invoice','reported'):
             raw = record[fields[k]] if k is not None else ''
             # Only an explicit line label or a leading ledger field can be a
             # footer. Notes, names of contacts and arbitrary text have no weight.
             if not profile:
+                for col,field in inspect:
+                    text = record[field]
+                    if not text or len(text)>70:
+                        continue
+                    # Ignore free-form notes, but never let an unrecognized
+                    # ledger field silently change scale, basis or authority.
+                    if field in ('label','name','linelabel','linedescription'):
+                        require(not re.fullmatch(r'(?:usd?)?cents?|minorunits?|micros?', c.key(text)),
+                                f'Row {row} needs an explicit amount unit.')
+                        if field != 'name':
+                            c.kind(text, None)
+                        continue
+                    if text[0].isalpha() and (len(text) >= 4 or text.lower() == 'tax'):
+                        require(not _FINANCIAL_VALUE.fullmatch(text),
+                                f'Check column {c.letter(col)} on row {row}. Label the units and summaries explicitly.')
                 labels = ('label','name','description','item','linelabel','linedescription','category')
                 leading = set(c.ID + c.DATE + c.KIND + ('provider','vendor'))
                 if not raw and not any(record.get(name) for name in c.ID + c.DATE):
@@ -60,7 +94,7 @@ def _records(data, fields, role, profile):
                 for j, text in enumerate(cells[:len(fields)]):
                     if fields[j] not in labels and fields[j] not in leading:
                         continue
-                    if not any(hint in text.lower() for hint in ('total','due','balance')):
+                    if not any(hint in text.lower() for hint in ('total','due','balance','payment','new charges','current charges')):
                         continue
                     label = c.kind(text,None)
                     if label in c.SUMMARY:
@@ -68,19 +102,29 @@ def _records(data, fields, role, profile):
                 if checks:
                     require(len(checks)==1 and (not raw or c.kind(raw,None) in checks),
                             f'Row {row} contains conflicting summary and line labels.')
-                    raw = next(iter(checks))
-            category = c.kind(raw, profile)
+            # A normalized role is not a second piece of source evidence.
+            category = next(iter(checks)) if not profile and checks else c.kind(raw, profile)
             if not profile:
                 blocked = {'void','voided','pending','cancelled','canceled','proforma','superseded',
-                           'deleted','reversed','previouscharges','estimate','estimated'}
-                require(c.key(raw) not in blocked and c.key(record.get('status','')) not in blocked,
+                           'provisional','deleted','reversed','previouscharges','estimate','estimated','draft','planned','forecast','projected'}
+                require(c.key(raw) not in blocked and all(not record[f] or c.key(record[f]) in {
+                            'posted','final','finalized','issued','billed','invoiced','approved','paid',
+                            'partiallypaid','unpaid','settled','complete','completed','confirmed'} for f in status),
                         f'Row {row} may be provisional or canceled. Export final charges only.')
+                if k is not None and fields[k] in ('type','linetype','chargetype','kind','chargekind','linekind'):
+                    require(category != 'service' or c.key(raw) in {
+                            '','service','services','charge','charges','item','line','lineitem','servicecharge',
+                            'usage','usagecharge','consumption','consumptioncharge','metered','meteredusage',
+                            'overage','overagecharge','variable','compute','storage','support','purchase',
+                            'recurring','recurringcharge','commitment','minimum','hosting','cost','expense'},
+                            f'Check the type of entry on row {row}. Include final charges and explicit adjustments.')
+                if record.get('description') and fields[k] != 'description':
+                    extra = c.kind(record['description'], None)
+                    require(extra in ('service',category) or {extra,category} <= {'fixed','service'},
+                            f'Check the line type and description on row {row}.')
                 if category in c.SUMMARY:
-                    scope = ('rowid','project','projectid','account','accountid','provider','vendor',
-                             'workflow','model','workspace','periodstart','periodendexclusive')
-                    require(not any(record.get(k) and c.key(record[k]) not in
-                                    ('total','subtotal','grandtotal','statementtotal') for k in scope),
-                            f'Row {row} has its own scope. Use a separate whole-statement total.')
+                    require(not any(record.get(k) for k in ('rowid','periodstart','periodendexclusive')),
+                            f'Check the scope of summary row {row}. Export separate statements.')
                 elif record.get('type','').lower() != category:
                     record['?'] = ''
             record['type'] = category
@@ -91,7 +135,13 @@ def _records(data, fields, role, profile):
 def _layout(fields, cols, lines, selected, header, role):
     if len(cols) < 2 or any(fields[i] not in LAYOUT for i in cols):
         return
-    if set(fields) & {'discount','tax','fee','rate','credit','grossprice'}:
+    # Opt in only on known shapes. A novel field could identify a new
+    # supplier or account. Never fingerprint the values in those columns.
+    allowed = set(c.DATE+c.END+c.ID+c.KIND+c.CURRENCY) | LAYOUT | {
+        'project','projectid','note','notes','comment','comments','private'}
+    if not set(fields) <= allowed:
+        return
+    if set(fields) & {'project','projectid'} and {fields[i] for i in cols} != {'billedcost','listcost'}:
         return
     unit = c.first(fields,c.CURRENCY)
     if unit is None:
@@ -100,20 +150,49 @@ def _layout(fields, cols, lines, selected, header, role):
     if len(codes) != 1 or not codes <= c.SUPPORTED:
         return
     # Only closed-vocabulary roles go into a key. Never hash customer labels.
-    shape = sorted(set(fields) & (set(c.DATE+c.END+c.ID+c.KIND+c.CURRENCY) |
-                   LAYOUT | {'account','project','provider','model','workspace','vendor','projectid',
-                             'accountid','billingaccountid','workspaceid','modelid','workflow','workflowid',
-                             'region','team','costcenter','department','organizationid','subscriptionid'}))
-    signs = sorted({(d['type'],fields[i],d[fields[i]].startswith(('-', '('))) for _,d in lines for i in cols})
+    shape = sorted(fields)
+
+    def sign(text):
+        if text.startswith(('-', '(')):
+            return text[0]
+        return 'suffix' if text.endswith('-') else 'positive'
+
+    signs = sorted({(d['type'],fields[i],sign(d[fields[i]])) for _,d in lines for i in cols})
     token = repr([VERSION,selected,header,role,shape,sorted(codes),len(fields),signs])
     return sha256(token.encode()).hexdigest()
+
+
+def _may_hold_money(sheet):
+    amounts = numbers = False
+    for _,cells in sheet:
+        for cell in cells:
+            if any(code.upper() in c.SUPPORTED for code in re.findall(r'\b[a-zA-Z]{3}\b',cell)):
+                return True
+            if any(symbol in cell for symbol in '$€¥£¢') or c.key(cell) in c.CURRENCY:
+                return True
+            amounts |= bool(re.search(r'(?i)\b(?:amount|charges?|balance|total|cost|price)\b',cell))
+            numbers |= bool(re.fullmatch(r'[+()\d.,\s-]+',cell.strip()))
+    return amounts and numbers
 
 
 def _parse(raw, choices, memory, item):
     sheets = tables.read(raw)
     tables.checkpoint()
-    candidates = [(idx, sheet, m) for idx, sheet in sheets if (m := _detect(sheet))]
+    candidates = []
+    prepared = {}
+    for idx, original in sheets:
+        sheet, notes = headings.prepare(original)
+        if match := _detect(sheet):
+            candidates.append((idx,sheet,match))
+            if notes:
+                prepared[idx] = notes
+        elif len(sheets)>1 and _may_hold_money(sheet):
+            raise Invalid(f'Sheet {idx} may contain additional money. Check its headers or separate it.')
     require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
+    candidates, partitions = statements.partitions(candidates) if len(candidates)>1 else (candidates,[])
+    paired = statements.linked(candidates)
+    if paired:
+        candidates = [paired[0]]
     unique = len(candidates) == 1
     if len(candidates) > 1:
         if 'sheet' not in choices:
@@ -127,9 +206,20 @@ def _parse(raw, choices, memory, item):
     header = sheet[offset][0]
     item.update(role=profile['name'] if profile else LABEL[role],
                 notes=[f'Sheet {index} of {len(sheets)} · header row {header} · {len(sheet)-offset-1:,} rows below'])
-    if len(sheets) > 1:
+    if raw.startswith(b'PK'):
+        item['notes'].append('We read hidden rows too. Filters do not change the total.')
+    for idx,notes in prepared.items():
+        item['notes'].extend(f'Sheet {idx} · {note}' for note in notes)
+    if partitions:
+        item['notes'].append('Separate projects on sheets ' + ', '.join(map(str,partitions)) +
+                             ' share one invoice and have distinct line IDs.')
+    if len(sheets) > 1 and not paired and not partitions:
         item['notes'].append('Only this sheet had a recognized table. Other sheets were excluded.'
                              if unique else 'You chose this sheet. Other sheets were excluded.')
+    order = {note for notes in prepared.values() for note in notes if note.startswith('Header date convention')}
+    if order:
+        require(len(order)==1, 'Check for competing date conventions across the workbook.')
+        choices = dict(choices,dates='dmy' if next(iter(order)).endswith('day first') else 'mdy')
     lines = _records(sheet[offset+1:], fields, role, profile)
     if role not in ('invoice','reported'):
         item['notes'].append('Separate evidence · adds no charges.')
@@ -148,25 +238,58 @@ def _parse(raw, choices, memory, item):
                 item['locator'] = f'Deployment row {row} · ' + ' · '.join(positions) + '.'
                 item['notes'].append(item['locator'])
             item['notes'].append('To measure rollout, add eligible calls, switches and returns for the same deployment and period.')
+        require(not cols, 'Keep charges in a separate table from deployment, routing or quality records.')
         return role, [d for row,d in lines]
+    if role == 'invoice' and len(lines) > 2 and lines[0][1]['type']=='total':
+        matches = [n for n,d in lines[1:] if d == lines[0][1]]
+        require(len(matches)==1, 'Check the opening amount against a single matching total below the lines.')
+        item['notes'].append(f'Row {lines[0][0]} repeats the control on row {matches[0]}. Checked once.')
+        lines = lines[1:]
+        prepared[index] = True
+    if role == 'reported' and not profile and 'linetype' in fields and c.first(fields,c.ID) is not None:
+        # Usage columns can accompany a real line ledger. Require explicit
+        # charge kinds and identifiers, not just an amount on a meter report.
+        if all(d['type'] in c.SUMMARY or (d.get(fields[c.first(fields,c.ID)]) and
+               c.key(d.get('linetype','')) in ('charge','tax','credit','discount','subscription',
+                                                'adjustment','refund','setup')) for _,d in lines):
+            role = 'invoice'
+            item['role'] = LABEL[role]
+    if not profile:
+        require(not set(fields) & {'direction','debitcredit','drcr','costbasis','basis','pricebasis','pricingbasis','billingbasis','accountingbasis','chargebasis'},
+                'Separate pricing bases and export a single signed charge column.')
     # An explicit monetary unit applies to the entire selected column.
     # Never assume that a blank unit inherits the one above it.
     unit_fields = set(fields) & {'amountunit','costunit','moneyunit','currencyunit','amountunits',
                                  'costunits','moneyunits','currencyunits','unit','units'}
+    require(not any(f.endswith(('denom','denomination','multiplier','scale','unitfactor','priceunit',
+                                'priceunits','scalefactor','monetaryunit')) for f in fields),
+            'A scale column could change the total. Specify the amount unit in the charge heading.')
     monetary = []
     for unit_field in sorted(unit_fields):
         units = {c.key(d[unit_field]) for _,d in lines}
+        if units & {'credits','credit','tokens','token','requests','request','seats','seat','hours','hour','calls','call','gb'}:
+            require('quantity' in fields or 'usagequantity' in fields,
+                    'These may be usage units. Separate quantities from monetary amounts.')
         if unit_field in ('unit','units') and all(
                 u.isdigit() or u in {'','request','requests','tokens','token','seat','seats','credits',
                                      'credit','calls','call','gb','hours','hour','each','count','units',
                                      '1ktokens','1mtokens','1000tokens','1000000tokens'} for u in units):
             continue
+        if len(units) == 1 and next(iter(units)) in ('uscent','uscents','usdcent','usdcents'):
+            code = profile['currency'] if profile else c.first(fields,c.CURRENCY)
+            require(code is not None and all(d[fields[code]].upper() == 'USD' for _,d in lines),
+                    'US cents need USD on every line, including totals.')
+            units = {'cents'}
         require(len(units)==1 and next(iter(units)) in
                 ('minor','minorunit','minorunits','cent','cents','major','majorunit','majorunits'),
                 'Specify one amount unit on every row. Use major units, minor units or cents.')
         monetary.append(next(iter(units)))
     require(len(monetary) <= 1, 'Use a single amount unit column.')
     if monetary:
+        require(not any(suffix in ('usd?', 'cents-usd') for _,suffix in cols.values()),
+                'Keep a single consistent unit label for this table.')
+        require(not profile or monetary[0].startswith('major'),
+                'This cloud layout expects cost in major units. Check the scale.')
         unit = monetary[0]
         for column, (label, suffix) in list(cols.items()):
             if unit.startswith('major'):
@@ -175,15 +298,26 @@ def _parse(raw, choices, memory, item):
                 require(not suffix or suffix.startswith(unit[:4]), 'Conflicting currency or units.')
                 cols[column] = (label,unit)
     for i in cols:
-        require(not any(ch in sheet[offset][1][i] for ch in '$€£¥%'),
+        require(not any(ch in sheet[offset][1][i] for ch in '$€£¥%¢'),
                 f'Column {c.letter(i)} needs a currency code and explicit monetary units.')
     if any(key in fields for key in ('linetype','type','kind','chargetype')):
         require(sum(key in fields for key in ('linetype','type','kind','chargetype')) == 1,
                 'Use one line type column for checks, charges and credits.')
+    require(profile or not set(fields) & {'amountpaid','pricepaid','paidamount','amountdue','balancedue','paymentamount'},
+            'Separate the amounts paid or due from the charges for this period.')
     require(profile or not set(fields) & {'lineitemunblendedcost','costinbillingcurrency','costinpricingcurrency'},
             'Use the full cloud cost header including the billing currency and reporting basis.')
     require(profile or len(set(fields) & set(c.CURRENCY)) <= 1, 'Identify one billing currency column.')
-    layout = None if unit_fields else _layout(fields, cols, lines, index, header, role)
+    require(not any(d['type'] in c.SETTLEMENT for _, d in lines)
+            or (role == 'invoice' and all(label not in ('listcost','gross','listprice','pretaxcost')
+                                           for label,unit in cols.values())),
+            'Separate estimated costs from payments and balances.')
+    if (len(cols)==2 and {label for label,_ in cols.values()}=={'netamount','listprice'}
+            and not set(fields) & {'discount','tax','rebate','adjustment','fee','credit'}
+            and all(d['type'] in ('service','fixed') for _,d in lines)):
+        cols = {i:spec for i,spec in cols.items() if spec[0]=='netamount'}
+        item['notes'].append('The net amount is the line cost. List price is a reference only.')
+    layout = None if offset or unit_fields or prepared or paired or partitions else _layout(fields, cols, lines, index, header, role)
     match = memory.get(layout) if layout and len(candidates) == len(sheets) else None
     reused = match in LAYOUT and match in fields and 'amount' not in choices
     if reused:
@@ -192,15 +326,59 @@ def _parse(raw, choices, memory, item):
     if reused and any(diff for g in ledger['groups'].values() for _,_,_,diff in g['checks']):
         # A previous mapping is a convenience, never permission to ignore a new discrepancy.
         c.summarize(lines,fields,cols,profile,{k:v for k,v in choices.items() if k != 'amount'})
-    if ledger['field'].startswith(('gross','list','pretax','unblended')) or 'rate' == ledger['field']:
+    if ledger['field'].startswith(('gross','list','pretax','unblended','reported')) or 'rate' == ledger['field']:
         role = 'reported'
         item['role'] = LABEL[role]
     item['notes'].extend(ledger['notes'])
+    if paired:
+        require(role=='invoice', 'A reported price cannot establish the statement amount.')
+        idx, summary, (off, labels, _, _, _) = paired[1]
+        control = _records(summary[off+1:], labels, 'invoice', None)
+        statements.attach(ledger, paired[1], control, item['notes'])
+        detail_ids = partitions or [index]
+        item['notes'].append('Counted details on sheet ' + ', '.join(map(str,detail_ids)) +
+                             f'. Sheet {idx} contributes checks only.')
+    if partitions or prepared:
+        ledger['joined'] = True
     if layout and len(sheets) == 1:
         item['layout'] = dict(key=layout,value=ledger['field'],reused=reused)
     if role == 'reported' and not profile and operational.role(fields) == 'usage':
         ledger['usage'] = [d for row,d in lines if d['type'] not in c.SUMMARY]
     return role, ledger
+
+
+def _balance(result, group, code, ledger, gap, settled):
+    account = group['account']
+    due = account['amount due'][1]
+    carry = group['carry']
+    result.update(caption=('in new charges' if settled else 'in charge lines') + ' · ' +
+                  ledger['dates'] + ' · ' + code, printedDue=display(due))
+    if gap:
+        which, printed = next((k,n) for _,k,n,d in reversed(group['checks']) if d)
+        label = 'amount due' if which == 'amount due' else 'subtotal' if 'subtotal' in which else 'charges'
+        expected = printed + gap
+        explanation = ''
+        if (label == 'amount due' and carry > 0 and 'previous balance' in account
+                and not {'payment','current payment'} & account.keys()):
+            explanation = f'Adding {fmt(carry,code)} from an earlier bill gives {fmt(expected,code)} due. '
+        start = explanation + 'That' if explanation else f'The calculated {label} of {fmt(expected,code)}'
+        result.update(residual=display(gap), detail=(
+            f'{start} differs from the printed {which} by {fmt(abs(gap),code)}. Check the statement.'))
+        return
+    result['due'] = display(due)
+    if 'current payment' in account and 'previous balance' in account:
+        detail = f'{fmt(due,code)} due. The payment applies to this period. The prior balance is {fmt(account["previous balance"][1],code)}.'
+    elif carry > 0 and 'previous balance' in account and 'payment' not in account:
+        detail = f'The {fmt(due,code)} due includes {fmt(carry,code)} left from an earlier bill.'
+    else:
+        detail = f'{fmt(due,code)} due after the balance and payment entries shown.'
+    if not settled:
+        detail += ' No separate current-charge total to check.'
+    result['detail'] = detail
+    result['bridge'] = [{'label':label.capitalize(), 'amount':fmt(value,code)}
+                        for label,(row,value) in account.items() if label != 'amount due']
+    result['bridge'].extend([dict(label='New charges' if settled else 'Charge lines',amount=fmt(group['total'],code)),
+                             dict(label='Amount due',amount=fmt(due,code))])
 
 
 def _describe(result, ledger, reported):
@@ -219,11 +397,30 @@ def _describe(result, ledger, reported):
                   caption=('billed' if settled else 'reported cost' if reported else 'in imported lines')
                           + ' · ' + ledger['dates'] + ' · ' + code)
     if gap:
-        which = 'total' if g['statement'] is not None and n != g['statement'] else 'subtotal'
+        result['discrepancies'] = [
+            dict(label=ledger.get('control_locations',{}).get(idx,f'Row {row}') + f' · printed {k}',
+                 amount=fmt(printed,code))
+            for idx,(row,k,printed,diff) in enumerate(g['checks']) if diff]
+    if settled and g['services'] >= 2 and 0 < g['leader'][0] <= g['parts']['service']:
+        top, row = g['leader']
+        service = g['parts']['service']
+        share = (200 * top + service) // (2 * service)
+        result['driver'] = dict(
+            amount=fmt(top,code), row=row,
+            reason=f'Row {row} accounts for about {share}% of {fmt(service,code)} in service charges.',
+            next='Check that row in your export. Add an earlier statement to compare periods.')
+    if 'account' in g:
+        require(not reported, 'A cost report cannot verify an account balance.')
+        _balance(result, g, code, ledger, gap, settled)
+        return
+    if gap:
+        which = next(k for row,k,printed,diff in reversed(g['checks']) if diff)
         result['detail'] = f'Lines are {fmt(abs(gap),code)} {"above" if gap > 0 else "below"} the printed {which}. Check the invoice.'
         result['residual'] = display(gap)
     elif reported:
-        result['detail'] = 'These are reported costs. Check the invoice for the amount billed.'
+        basis = ('list prices' if ledger['field'].startswith('list') else
+                 'gross costs' if ledger['field'].startswith('gross') else 'reported costs')
+        result['detail'] = f'These are {basis}. Check the invoice for the amount billed.'
     elif settled:
         parts = g['parts']
         extra = []
@@ -234,14 +431,6 @@ def _describe(result, ledger, reported):
         result['detail'] = ('Includes ' + ' and '.join(extra) + '. ' if extra else '') + 'The statement matches exactly.'
     else:
         result['detail'] = 'No statement total to check. These are the supplied charges only.'
-    if settled and g['services'] >= 2 and 0 < g['leader'][0] <= g['parts']['service']:
-        top, row = g['leader']
-        service = g['parts']['service']
-        share = (200 * top + service) // (2 * service)
-        result['driver'] = dict(
-            amount=fmt(top,code), row=row,
-            reason=f'Row {row} accounts for about {share}% of {fmt(service,code)} in service charges.',
-            next='Check that row in your export. Add an earlier statement to compare periods.')
     if not ledger['dated']:
         result['facts'].append('Service dates are incomplete or use a different time basis. No whole-period comparison.')
 
@@ -270,6 +459,8 @@ def _compare(result, bills):
                           caption='in imported lines · '+c.period(bills[0]['low'],bills[-1]['high'])+' · '+code,
                           detail='Separate service dates and line IDs. No statement total to check.')
             return
+    if any('printedDue' in x for x in parts):
+        return
     if len(bills) != 2 or not all(x.get('reconciled') for x in parts):
         return
     a,b = bills
@@ -317,6 +508,10 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
     bills = sources['invoice']
     costs = sources['reported']
     if not result['ready']:
+        if any(item.get('failure') for item in result['items']):
+            result['operation'] = dict(critical=True, summary='A previously passing critical case now fails.',
+                                       detail='Review the affected checks before assessing the rollout.',
+                                       facts=[i['failure'] for i in result['items'] if i.get('failure')])
         result['detail'] = 'Your other files stay here while you check this one.' if len(files)>1 else ''
         return result, None
     if len(bills) > 1:
@@ -339,7 +534,8 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
         raise Invalid('Add a bill or operational records.')
     if not attachments:
         return result, None
-    if len(bills) == 1 and len(bills[0]['groups']) == 1:
+    if (len(bills) == 1 and len(bills[0]['groups']) == 1
+            and not bills[0].get('joined') and not any('account' in g for g in bills[0]['groups'].values())):
         attachments['invoice'] = bills[0]['rows']
     op, follow = operational.assess(attachments, original, saved, reconciled=result.get('reconciled'))
     if len(attachments.get('deployment',[])) == 1 and 'routing' not in attachments:

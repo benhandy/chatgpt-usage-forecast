@@ -4,6 +4,7 @@
 # Keep punctuation and case. Flattening "/" would accept unrelated schemas.
 _MCA = ('date', 'costInBillingCurrency', 'billingCurrency', 'chargeType',
         'pricingCurrency', 'costInPricingCurrency')
+_MCA_PAYG = _MCA[:4] + ('paygCostInBillingCurrency', 'invoiceId', 'meterName', 'quantity')
 _MCA_2019 = ('Date', 'CostInBillingCurrency', 'BillingCurrencyCode', 'ChargeType',
              'PricingCurrencyCode', 'CostInPricingCurrency')
 _CUR = ('lineItem/UsageStartDate', 'lineItem/UnblendedCost', 'lineItem/CurrencyCode',
@@ -18,6 +19,8 @@ def detect(headers: list[str]) -> dict | None:
         return None
     matches = [fields for fields in (_MCA, _MCA_2019, _CUR)
                if all(field in columns for field in fields)]
+    if _MCA not in matches and set(_MCA_PAYG) <= columns.keys():
+        matches.append(_MCA_PAYG)
     if len(matches) != 1:
         return None
     fields = matches[0]

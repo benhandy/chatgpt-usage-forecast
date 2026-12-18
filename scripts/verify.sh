@@ -27,6 +27,9 @@ shots="$(cd "${SHOTS:-$work/shots}" && pwd)"
 cd "$work/release"
 
 python3 -m unittest discover -s tests
+python3 -B benchmark/check_score.py
+python3 -B benchmark/run.py --split all --smoke --strict
+python3 -B benchmark/reseal/run_reseal.py --smoke --strict
 node tests/trail.cjs
 python3 forecast.py --demo > "$work/forecast.md"
 diff -u examples/forecast.md "$work/forecast.md"
@@ -47,7 +50,7 @@ for ((i=0; i<100; i++)); do
   sleep 0.1
 done
 grep -F "Open http://127.0.0.1:$DEMO_PORT/home" "$work/demo.log"
-for suite in arrival workspace period drivers vitrine browser decisions stress inbox portfolio import_feedback clarity rollout statement workflow recommendation outcomes onboarding; do
+for suite in arrival workspace period drivers vitrine browser decisions stress inbox portfolio import_feedback clarity rollout statement workflow recommendation outcomes onboarding statement_ui; do
   echo "Running tests/$suite.cjs"
   mkdir -p "$shots/$suite"
   SHOTS="$shots/$suite" node "tests/$suite.cjs"

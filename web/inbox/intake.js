@@ -14,23 +14,36 @@ function label(file, index) {
 
 function ask(item, name) {
   const q = item.question;
+  const guidance = {
+    sheet: "Check which sheet lists the individual charges or records for this period.",
+    amount: "Match a line against the invoice. Check the currency, units and whether discounts are included.",
+    scale: "Check the export’s unit label or match a single line against its price on the invoice.",
+    dates: "Check how the export writes a date you know, such as the first day of the period.",
+    numbers: "Compare a line with a known price to see which mark separates the decimal places.",
+    credit: "Check whether a positive credit reduces the invoice total or reverses an earlier credit.",
+  }[q.key] || "Check the original file before choosing.";
   return `<section class="askFile" aria-labelledby="fileQuestion">
-    <small>${name}</small><h2 id="fileQuestion" tabindex="-1">${esc(q.text)}</h2>
-    <p>${esc(q.why)}</p>
+    <small id="questionSource">${name}</small>
+    <h2 id="fileQuestion" tabindex="-1" aria-describedby="questionSource questionReason">${esc(q.text)}</h2>
+    <p id="questionReason">${esc(q.why)}</p>
     ${q.options.map((option, index) =>
       `<button id="answer${index}" class="pick"><span>${esc(option.label)}
         ${option.detail ? `<small>${option.detail.split(" · ").map(esc).map(part =>
           `<span>${part}</span>`).join(" · ")}</small>` : ""}</span>
         <span aria-hidden="true">→</span></button>`).join("")}
+    <details id="questionHelp"><summary>I’m not sure</summary>
+      <p>${guidance} You can leave this question open while you check.</p>
+    </details>
   </section>`;
 }
 
 function proof(v, sources, log) {
   return `<details id="readFiles"><summary>How we read this</summary>
-    <ul>${lines(v.facts)}${lines(v.operation?.facts)}</ul>
     ${v.items.map((item, i) => `<h2>${label(sources[i].file, i)} · ${esc(item.role)}</h2>
       <ul>${lines(item.notes)}</ul>`).join("")}
     ${log.length ? `<h2>Corrections</h2><ol>${lines(log)}</ol>` : ""}
+    ${v.facts.length || v.operation?.facts?.length ?
+      `<h2>Scope</h2><ul>${lines(v.facts)}${lines(v.operation?.facts)}</ul>` : ""}
     <div class="resetLayouts">${quiet("forgetLayouts", "Forget all saved layouts")}</div>
   </details>`;
 }
@@ -44,19 +57,20 @@ function attachment(item, i, sources) {
     <div class="fileRow"><div><strong>${esc(item.role)}</strong><small>${name}</small></div>
       <div>${action("replace", "Replace")}${sources.length > 1 ? action("remove", "Remove") : ""}</div></div>
     ${choice ? `<div class="fileChoice"><span>${esc(choice.label)}</span>${action("undo", "Undo")}</div>` : ""}
-    ${layoutTools(item, i)}
+    ${layoutTools(item, i, choice)}
   </li>`;
 }
 
-function layoutTools(item, i) {
+function layoutTools(item, i, choice) {
   const layout = item.layout;
   if (!layout) return "";
   const saved = remembered(layout);
   const key = esc(layout.value.replace(/(.+)(amount|cost|price)$/, "$1 $2"));
-  return `<div class="fileLayout"><small>${layout.reused ? "Used saved layout" : "Amount column"} · ${key}</small>
+  return `<div class="fileLayout">
+    ${choice?.key === "amount" ? "" : `<small>${layout.reused ? "Used saved layout" : "Amount column"} · ${key}</small>`}
     ${layout.reused ? quiet("editLayout" + i, "Change column") : ""}
     ${quiet("layout" + i, saved ? "Forget this layout" : "Remember this layout")}
-    <small>Only the column rule is saved in this browser.</small></div>`;
+    <small>Only the column rule is saved in this browser. Check it if the column’s meaning changes.</small></div>`;
 }
 
 function heading(v) {
@@ -65,6 +79,30 @@ function heading(v) {
   const [basis, ...scope] = v.caption.split(" · ");
   return `<span class="amount${size}">${esc(v.title)}</span> <span class="unit">${esc(basis)}</span>
     ${scope.length ? `<span class="filePeriod">${esc(scope.join(" · "))}</span>` : ""}`;
+}
+
+// Amounts and signs come from the server, including fractional currency units.
+// A disputed statement shows only the controls to check, never a settled due.
+function statement(v) {
+  const rows = v.residual ? v.discrepancies : v.bridge;
+  if (!rows?.length) return "";
+  // The headline explains the last failed check. Keep the complete audit
+  // trail in How we read this even when many group totals disagree.
+  const shown = v.residual ? rows.slice(-1) : rows;
+  return `<section class="statement" aria-labelledby="statementTitle">
+    <h2 id="statementTitle">${v.residual ? "Check the difference" : "Statement breakdown"}</h2>
+    <dl>${shown.map(({label, amount}) => `<div>
+      <dt>${esc(label)}</dt><dd>${esc(amount)}</dd></div>`).join("")}
+    </dl>
+    ${shown.length < rows.length ? `<small>See all ${rows.length} differences in How we read this.</small>` : ""}
+  </section>`;
+}
+
+function actionLabel(v, active) {
+  if (active) return "Apply changes →";
+  if (v.residual) return "Open for review →";
+  if (v.bridge) return "Open analysis →";
+  return v.driver && !v.operation ? "See what drove the bill →" : "Use these files →";
 }
 
 function driver(v) {
@@ -158,7 +196,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       <div class="fileAdd">${quiet("addMore", "+ " + esc(add))}<small>or drop here</small></div>
     </div>`;
     const ready = !opened && v.ready && !question && !v.items.some(i => i.error);
-    const accept = ready ? button("openBatch", active ? "Apply changes →" : v.driver && !v.operation ? "See what drove the bill →" : "Use these files →", "primary") : "";
+    const accept = ready ? button("openBatch", actionLabel(v, active), "primary") : "";
     const controls = opened ? quiet("change", "Change source") + quiet("clear", "Clear session")
       : accept + quiet("cancelBatch", active ? "Cancel changes" : "Cancel");
     const foot = `<p class="privacy">${active && !opened ? "Your current analysis stays open until you apply changes."
@@ -167,7 +205,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       ${opened ? `<div class="tools">${controls}</div>` : ""}`;
     const rollback = prior && !active ? quiet("restoreBatch", "Undo changes") : "";
     const toolbar = opened ? "" : `<div class="tools fileConfirm">${rollback}${controls}</div>`;
-    const body = `<div id="fileDeck">${question}${opened ? driver(v) : ""}${v.outcome ? "" : context(v,opened)}
+    const body = `<div id="fileDeck">${question}${statement(v)}${opened ? driver(v) : ""}${v.outcome ? "" : context(v,opened)}
       ${previous ? `<small>${esc(v.detail)}</small>` : ""}
       <div id="fileAlert" role="alert" tabindex="-1"></div>
       ${v.outcome || !ready ? "" : toolbar}${list}${v.outcome || ready ? "" : toolbar}
@@ -247,17 +285,23 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     };
     sources.forEach((row, i) => {
       const layout = v.items[i].layout;
+      const saved = layout && remembered(layout);
       if (layout?.reused) $("editLayout" + i).onclick = () =>
         modify(i, [{...row, omit:layout.key}], "Reopened the saved column choice");
       if (layout) $("layout" + i).onclick = () => {
-        const saved = remembered(layout);
-        if (saved) forget(layout);
-        else remember(layout);
-        if (saved && layout.reused) return check(state);
+        // Another tab may have forgotten this rule since the button was
+        // drawn. Never turn an intended Forget into a new opt-in.
+        const changed = remembered(layout) !== saved;
+        if (!changed) {
+          if (saved) forget(layout);
+          else remember(layout);
+          if (saved && layout.reused) return check(state);
+        }
         const before = locationInView();
         draw(state);
         restore(before);
-        $("layoutStatus").textContent = remembered(layout) === saved ? "Could not update browser storage."
+        $("layoutStatus").textContent = changed ? "Saved layouts changed. Review this column before saving or forgetting it."
+          : remembered(layout) === saved ? "Could not update browser storage."
           : saved ? "Layout forgotten." : "Layout saved on this browser.";
       };
       if ($("remove" + i)) $("remove" + i).onclick = () => modify(i, [], "Removed");
@@ -355,10 +399,16 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       draw(state);
       restore({...before, focus:"main"});
       if (!v.outcome) {
-        const headline = document.querySelector(".fileContext h2, .desk h1");
+        const headline = document.querySelector("#fileDeck .fileContext h2") || document.querySelector(".desk h1");
         headline.tabIndex = -1;
         headline.focus({preventScroll:true});
-        headline.scrollIntoView({block:"nearest"});
+        // Keep the disclosure open, but bring the newly requested finding
+        // into view even on a phone with a long evidence list.
+        if (headline.closest(".fileContext")) {
+          headline.closest(".fileContext").scrollIntoView({block:"center"});
+        } else {
+          headline.scrollIntoView({block:"nearest"});
+        }
       }
       if (v.outcome) document.querySelector(".outcomeVerdict h2")?.focus({preventScroll:true});
       return;

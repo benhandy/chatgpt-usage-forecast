@@ -1,0 +1,75 @@
+{
+  "files": {
+    "README.md": "26576450f71a4bb41eb7dca3d2624d8dea88a1f3b752f04f059215a6614225c6",
+    "commitment.json": "ee87797cef57af638ece1fa7709000407aee5906cebbf92f2b87921a20264806",
+    "designs.py": "5d292c49e6f3c65563ea2450a3ad83e96645eafeaa9c0ea18be562bcf41d70eb",
+    "protocol.md": "c9b93f08a845582eeff919a3c26f7d95a312e531698aa44b105ad1b091382833",
+    "run_reseal.py": "03dda693f10104bac1fea81a597625e4b85f0ab78ffd917db82a991736742ab9"
+  },
+  "partitions": {
+    "reseal": {
+      "count": 600,
+      "dispositions": {
+        "auto": 312,
+        "disputed": 58,
+        "incompatible": 42,
+        "incomplete": 68,
+        "one": 96,
+        "unsafe": 24
+      },
+      "distinct": {
+        "bundle": 600,
+        "economic": 600,
+        "invoice": 600,
+        "layout": 24,
+        "org": 8
+      },
+      "families": {
+        "amendment": 50,
+        "cloud": 50,
+        "commitment": 50,
+        "consolidated": 50,
+        "credit-memo": 50,
+        "invoice": 50,
+        "multi-entity": 50,
+        "payables": 50,
+        "prepaid": 50,
+        "reseller": 50,
+        "subscription": 50,
+        "usage-cost": 50
+      },
+      "layouts": 24,
+      "mixes": {
+        "challenge": 302,
+        "ordinary": 298
+      },
+      "modes": {
+        "billed": 70,
+        "cents": 24,
+        "credit": 30,
+        "dual": 48,
+        "due": 28,
+        "duplicate": 30,
+        "fractional": 26,
+        "lines": 56,
+        "list": 30,
+        "mismatch": 28,
+        "missing": 28,
+        "mixed": 32,
+        "near": 4,
+        "paid": 6,
+        "reported": 12,
+        "revision": 4,
+        "scale": 48,
+        "scoped": 36,
+        "sections": 6,
+        "support": 6,
+        "unknown": 24,
+        "unsafe": 24
+      },
+      "sha256": "e4940f7c4d14d89d9cebcd9bb7b630b97ce1d9a10f4b7073ec53598ecbb1be86"
+    }
+  },
+  "utc": "2026-12-18T17:54:28.301595+00:00",
+  "version": 1
+}

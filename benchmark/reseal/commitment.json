@@ -1,0 +1,18 @@
+{
+  "parent": {
+    "commitment.json": "9251f45ea7af1ac9391d5b3a9000161cd7eba03a9f1e01719a7de4a7fa0b15c6",
+    "corpus.py": "fb0aa772e3c43ce10892f5f4b50b901d2ad039a74635f4954022dba264128929",
+    "finance.md": "224d7fde420d9ec94d4623778a77da6f2871d0770812f353735dc89dafeef795",
+    "freeze.json": "e9ba2eda95668860da44c81a2a8594ec9852ad7cbface48ce0197f9dbbe36d17",
+    "ledger.py": "0d5cddae4236579f421d70ecb9b6badc2a8c39810b27e465a5b42c3b052d2d39",
+    "protocol.md": "88eb1ba2b5eb88cc68a4af8b7064394c3b032ff13592ae6868c222b56292969f",
+    "reports.py": "067f4818bf711ce97e6884ce6cf33d731137d13518e0e2a68f7e0e0c0c12c0df",
+    "run.py": "3c7a6420beb62bd0b984348ca79826452059f4b42c8e64637d1fcbb8a338361b",
+    "score.py": "b564b46a222826f5373edeefa867c28d48f48e6eaedd0bd2ef83ddf2bf70c308",
+    "workbook.py": "9c412ebf9c9484edfaaa58a58a1891d35ce66a72493f9d55f0531dfd8fc2ce0a"
+  },
+  "protocol": "c9b93f08a845582eeff919a3c26f7d95a312e531698aa44b105ad1b091382833",
+  "seed_sha256": "ede92e860e074720e7f819a8fdba2adc9250fe469ddc1649bed3bc855c2a2490",
+  "utc": "2026-12-18T17:51:14.864585+00:00",
+  "version": 1
+}

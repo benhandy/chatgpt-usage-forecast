@@ -60,3 +60,16 @@ class ExportProfiles(unittest.TestCase):
         self.assertIsNone(detect(AZURE[:3] + ['costInUsd'] + AZURE[4:]))
         self.assertIsNone(detect(AZURE[:3] + ['costInBillingCurrency\u200b'] + AZURE[4:]))
         self.assertIsNone(detect(AZURE + ['billingCurrencyCode']))
+
+
+class Projections(unittest.TestCase):
+    def test_payg_corroborates_but_never_replaces_reported_cost(self):
+        from evidence.ordinary import review
+        columns = AZURE[:4] + ['paygCostInBillingCurrency','invoiceId','meterName','quantity']
+        data = ','.join(columns)+'\n2026-04-01,Usage,EUR,7,9,ABC,A,1'
+        result = review([data.encode()])[0]
+        self.assertEqual(result['total'],'7')
+        self.assertIn('reported cost',result['caption'])
+        self.assertFalse(result['reconciled'])
+        self.assertIsNone(detect(columns[:-1]))
+        self.assertIsNone(detect(columns+AWS))

@@ -142,6 +142,13 @@ def _csv(text):
     return output
 
 
+class Numeric(str):
+    """Preserve an explicit machine decimal point in a typed cell."""
+
+    def strip(self, chars=None):
+        return Numeric(super().strip(chars))
+
+
 def _object(pairs):
     record = dict(pairs)
     _check(len(pairs) == len(record) <= MAX_COLUMNS, FLAT)
@@ -170,7 +177,7 @@ def _records(text):
             _check(stack[-1] <= MAX_ROWS, SIZE)
 
     def decode(raw):
-        return json.loads(raw, object_pairs_hook=_object, parse_float=str,
+        return json.loads(raw, object_pairs_hook=_object, parse_float=Numeric,
                           parse_int=str, parse_constant=lambda _: _check(False, FLAT))
 
     try:
@@ -297,22 +304,77 @@ def _index(value, limit):
     return number
 
 
+NUMBER_STYLE = ('A spreadsheet format may change the meaning of a number. '
+                'Export plain numbers with currency and units in the table and dates as ISO dates.')
+_BUILTIN = {**dict.fromkeys((0, 1, 2, 3, 4, 11, 12, 13, 37, 38, 39, 40, 48, 49), 'number'),
+            **dict.fromkeys((14, 15, 16, 17, 22), 'date')}
+_DECIMAL = re.compile(r'[#0]+(?:,[#0]+)*(?:\.[#0]+)?(?:[Ee][+-]0+)?')
+
+
+def _format(code):
+    """Classify display semantics before discarding anything in a number format."""
+    # A trailing comma scales by 1,000. A quoted suffix can change both
+    # denomination and basis. Accept only plain numeric sections or dates.
+    if code.lower() in ('general', '@'):
+        return 'number'
+    parts = code.split(';')
+    if parts[-1] == '@':
+        parts.pop()
+    if len(parts) == 1 and re.search('[yd]', parts[0], re.I):
+        date = re.sub(r'^\[\$-[a-zA-Z0-9-]{1,16}\]', '', parts[0])
+        date = re.sub(r'\\[-/.,: ]|"[-/.,: T]"|am/pm|ss\.0{1,6}', '', date, flags=re.I)
+        if re.fullmatch(r'[-/.,: ymdhs]+', date, re.I) and re.search('[yd]', date, re.I):
+            return 'date'
+        return None
+    if len(parts) > 3:
+        return None
+    for index, part in enumerate(parts):
+        if index == 1:
+            part = part.removeprefix('[Red]')
+            if part.startswith('(') and part.endswith(')'):
+                part = part[1:-1]
+            elif part.startswith('-'):
+                part = part[1:]
+            else:
+                return None
+        if not _DECIMAL.fullmatch(part.removesuffix('_)').strip()):
+            return None
+    return 'number'
+
+
 def _styles(archive):
     if 'xl/styles.xml' not in archive.namelist():
-        return [False]
-    dates = set(range(14, 18)) | {22}
-    styles = []
+        return ['number']
+    formats, bases, styles = {}, [], []
     for parent, node in _nodes(archive, 'xl/styles.xml', 'styleSheet'):
-        if node.tag == 'numFmt' and parent == 'numFmts':
+        if node.tag == 'numFmt':
             code = node.get('formatCode', '')
             _check(len(code) <= 1024, SIZE)
-            code = re.sub(r'"[^"]*"|\[[^][]*\]|\\.', '', code)
-            if re.search('[yd]', code, re.I):
-                dates.add(_index(node.get('numFmtId'), 65536))
-        elif node.tag == 'xf' and parent == 'cellXfs':
-            styles.append(_index(node.get('numFmtId', '0'), 65536) in dates)
-            _check(len(styles) <= 65536, SIZE)
-    return styles or [False]
+            # Conditional formats can supersede a cell's stored style.
+            _check(parent == 'numFmts', NUMBER_STYLE)
+            key = _index(node.get('numFmtId'), 65536)
+            _check(key not in formats, NUMBER_STYLE)
+            mode = _format(code)
+            formats[key] = mode if key >= 164 or mode == _BUILTIN.get(key) else None
+        elif node.tag == 'xf' and parent in ('cellStyleXfs', 'cellXfs'):
+            number = _index(node.get('numFmtId', '0'), 65536)
+            if parent == 'cellStyleXfs':
+                bases.append(number)
+            else:
+                styles.append((number, node.get('xfId')))
+            _check(max(len(bases), len(styles)) <= 65536, SIZE)
+    # Resolve by ID after reading all definitions. Unused styles, including a
+    # currency style in a template, cannot change a plain numeric cell.
+    modes = {**_BUILTIN, **formats}
+    result = []
+    for number, base in styles:
+        mode = modes.get(number)
+        if base is not None:
+            inherited = modes.get(bases[_index(base, len(bases))]) if bases else 'number'
+            if inherited not in ('number', mode):
+                mode = None
+        result.append(mode)
+    return result or ['number']
 
 
 def _date(value, mac):
@@ -330,7 +392,7 @@ def _string(node):
     return ''.join(part.text or '' for part in node.findall('t') + node.findall('r/t'))
 
 
-def _cell(cell, shared, styles, mac):
+def _cell(cell, shared, styles, mac, default='0'):
     kind = cell.get('t', 'n')
     _check(kind in ('n', 'b', 's', 'inlineStr', 'd'), VALUES)
     _check(len(cell) <= 1 and (not len(cell) or
@@ -345,14 +407,27 @@ def _cell(cell, shared, styles, mac):
     if kind == 'b':
         _check(value in ('0', '1'))
         return 'true' if value == '1' else 'false'
-    if kind == 'n' and value and styles[_index(cell.get('s', '0'), len(styles))]:
-        return _date(value, mac)
+    if kind == 'n' and value:
+        mode = styles[_index(cell.get('s', default), len(styles))]
+        _check(mode, NUMBER_STYLE)
+        if mode == 'date':
+            return _date(value, mac)
+        _check(re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?', value))
+        return Numeric(value)
     return value
 
 
 def _sheet(archive, name, budget, shared, styles, mac):
     rows, last, found = [], 0, False
+    columns = {}
     for parent, node in _nodes(archive, name, 'worksheet'):
+        if node.tag == 'col' and 'style' in node.attrib:
+            start = _index(node.get('min'), 16385)
+            end = _index(node.get('max'), 16385)
+            _check(not found and 0 < start <= end, NUMBER_STYLE)
+            for index in range(start-1, min(end, MAX_COLUMNS)):
+                _check(index not in columns, NUMBER_STYLE)
+                columns[index] = node.get('style')
         if node.tag == 'sheetData':
             _check(parent == 'worksheet' and not found)
             found = True
@@ -372,7 +447,8 @@ def _sheet(archive, name, budget, shared, styles, mac):
                     column = column * 26 + ord(letter) - 64
                 _check(len(cells) < column <= MAX_COLUMNS, SIZE)
                 cells.extend([''] * (column - len(cells) - 1))
-            cells.append(_cell(cell, shared, styles, mac))
+            default = node.get('s', columns.get(len(cells), '0'))
+            cells.append(_cell(cell, shared, styles, mac, default))
         budget.add(rows, number, cells)
         last = number
     _check(found)
@@ -402,6 +478,9 @@ def _workbook(archive):
             key = node.get('Id')
             _check(key and key not in links)
             links[key] = node.get('Target', '')
+            if node.get('Type', '').endswith('/styles'):
+                _check(links[key] in ('styles.xml', '/xl/styles.xml') and
+                       'xl/styles.xml' in archive.namelist(), NUMBER_STYLE)
     for parent, node in _nodes(archive, workbook, 'workbook'):
         if node.tag == 'workbookPr':
             flag = node.get('date1904', '0')
@@ -409,6 +488,11 @@ def _workbook(archive):
             mac = flag in ('true', '1')
         if node.tag == 'sheet':
             _check(parent == 'sheets')
+            name = node.get('name','').casefold()
+            _check(not re.search(r'(?<![a-z])(?:(?:usd?[ _-]*)?cents?|micros?|minor[ _-]*units?|thousands?|millions?|'
+                                 r'budget|forecast|projected|estimates?|list[ _-]*prices?|planned|draft|'
+                                 r'provisional|unapproved|void(?:ed)?|cancell?ed|pro[ _-]*forma)(?![a-z])|[¢%]', name),
+                   'A sheet title may change the scale or basis. Put explicit units and terms in the table.')
             key = node.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id')
             target = links[key]
             path = target[1:] if target.startswith('/') else 'xl/' + target

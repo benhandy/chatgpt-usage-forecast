@@ -1,0 +1,16 @@
+{
+  "baseline_commit": "3ddcc945c8b244e660688edc05baa6eaa5859755",
+  "baseline_python": "3417712f5ae6c9d43a9c7913b1760fac51492408e774956efd9411a793268a7b",
+  "files": {
+    "adapter.py": "ff8087c4236d5ff032d1cca1c3edd97009bcbcc555846b1d111ae6a73b2704e2",
+    "finance.md": "224d7fde420d9ec94d4623778a77da6f2871d0770812f353735dc89dafeef795",
+    "hashes.py": "83b8a55d664003c2fc769570161b272cf99f135c1ad789b0b46d284d5d41f77d",
+    "ledger.py": "0d5cddae4236579f421d70ecb9b6badc2a8c39810b27e465a5b42c3b052d2d39",
+    "naive.py": "a2f34a54dde38726976acf117ec4e3bf6623c2a149cde84a13953cdc8576eea6",
+    "protocol.md": "88eb1ba2b5eb88cc68a4af8b7064394c3b032ff13592ae6868c222b56292969f",
+    "workbook.py": "9c412ebf9c9484edfaaa58a58a1891d35ce66a72493f9d55f0531dfd8fc2ce0a"
+  },
+  "seed_sha256": "ba7b3adca0facdcb32f5290c1fdf9b2f60907c5accf3b92ce2da7e11ca13d610",
+  "utc": "2026-12-18T17:35:03.026021+00:00",
+  "version": 1
+}
