@@ -1,5 +1,8 @@
 """Bounded, in-memory table decoding. Cells are untrusted, never display text."""
 from collections import Counter
+from contextlib import contextmanager
+from contextvars import ContextVar
+from time import monotonic
 from datetime import datetime, timedelta
 from decimal import Decimal, DecimalException
 import csv
@@ -29,6 +32,26 @@ class Invalid(ValueError):
     """Only fixed remediation messages may cross the preview boundary."""
 
 
+_limits = ContextVar('table_budget', default=None)
+
+
+@contextmanager
+def limited(seconds=20):
+    """Share a cooperative deadline and expanded cell budget across one request."""
+    token = _limits.set([monotonic() + seconds, MAX_CELLS, 32_000_000])
+    try:
+        yield
+        checkpoint()
+    finally:
+        _limits.reset(token)
+
+
+def checkpoint():
+    state = _limits.get()
+    if state and monotonic() > state[0]:
+        raise TimeoutError('Split large files into smaller tables.')
+
+
 def _check(ok, hint=FORMAT):
     if not ok:
         raise Invalid(hint)
@@ -50,7 +73,15 @@ class _Budget:
     def add(self, output, number, cells):
         self.rows += 1
         self.cells += len(cells)
-        self.chars += sum(map(len, cells))
+        chars = sum(map(len, cells))
+        self.chars += chars
+        limits = _limits.get()
+        if limits:
+            if self.rows % 1024 == 1:
+                checkpoint()
+            limits[1] -= len(cells)
+            limits[2] -= chars
+            _check(min(limits[1:]) >= 0, SIZE)
         _check(self.rows <= MAX_ROWS and self.cells <= MAX_CELLS and
                len(cells) <= MAX_COLUMNS and self.chars <= 32_000_000, SIZE)
         for value in cells:
@@ -195,7 +226,7 @@ def read(data: bytes) -> list[tuple[int, list[tuple[int, list[str]]]]]:
         rows = _json(text) if text.lstrip().startswith(('[', '{')) else _csv(text)
         _check(rows)
         return [(1, rows)]
-    except Invalid:
+    except (Invalid, TimeoutError):
         raise
     except (csv.Error, ValueError, RecursionError, ET.ParseError, LookupError, OSError,
             zipfile.BadZipFile, zlib.error, EOFError, struct.error, NotImplementedError,
@@ -237,6 +268,8 @@ def _nodes(archive, name, root_tag=None):
                 _check(not re.search('macro|vba|external|oleobject|activex', kind), VALUES)
                 _check(not re.search(r'[:\\]|^//', node.get('Target', '')), VALUES)
             count += 1
+            if count % 4096 == 1:
+                checkpoint()
             _check(len(stack) < 40 and count <= 4_000_000, SIZE)
             node.tag = tag
             stack.append(node)

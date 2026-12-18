@@ -108,6 +108,7 @@ def _layout(fields, cols, lines, selected, header, role):
 
 def _parse(raw, choices, memory, item):
     sheets = tables.read(raw)
+    tables.checkpoint()
     candidates = [(idx, sheet, m) for idx, sheet in sheets if (m := _detect(sheet))]
     require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
     unique = len(candidates) == 1
@@ -175,6 +176,9 @@ def _parse(raw, choices, memory, item):
     if reused and any(diff for g in ledger['groups'].values() for _,_,_,diff in g['checks']):
         # A previous mapping is a convenience, never permission to ignore a new discrepancy.
         c.summarize(lines,fields,cols,profile,{k:v for k,v in choices.items() if k != 'amount'})
+    if ledger['field'].startswith(('gross','list','pretax','unblended')) or 'rate' == ledger['field']:
+        role = 'reported'
+        item['role'] = LABEL[role]
     item['notes'].extend(ledger['notes'])
     if layout and len(sheets) == 1:
         item['layout'] = dict(key=layout,value=ledger['field'],reused=reused)
@@ -223,7 +227,7 @@ def _describe(result, ledger, reported):
             reason=f'Row {row} accounts for about {share}% of {fmt(service,code)} in service charges.',
             next='Check that row in your export. Add an earlier statement to compare periods.')
     if not ledger['dated']:
-        result['facts'].append('Service dates incomplete or unavailable. No whole-period comparison.')
+        result['facts'].append('Service dates are incomplete or use a different time basis. No whole-period comparison.')
 
 
 def _compare(result, bills):
@@ -236,7 +240,7 @@ def _compare(result, bills):
     result['facts'].extend(x['title'] + ' · ' + x['caption'] for x in parts)
     # Distinct unbilled extracts can be summed only with disjoint service days,
     # unique line keys, a shared source and no competing statement or amendments.
-    if all(b['dated'] and len(b['groups']) == 1 and not next(iter(b['groups'].values()))['checks']
+    if all(b['dated'] and b['grain']==bills[0]['grain'] and len(b['groups']) == 1 and not next(iter(b['groups'].values()))['checks']
            for b in bills) and all(a['high'] < b['low'] for a,b in zip(bills,bills[1:])):
         lines = [row for b in bills for row in b['rows']]
         sources = {(d.get('provider') or d.get('vendor'), d.get('account'),d.get('accountid'),
@@ -253,8 +257,8 @@ def _compare(result, bills):
     if len(bills) != 2 or not all(x.get('reconciled') for x in parts):
         return
     a,b = bills
-    if not (a['dated'] and b['dated'] and a['high'] < b['low'] and
-            a['scope'] == b['scope'] and a['scope'] and all(any(k) for k in a['scope']) and
+    if not (a['dated'] and b['dated'] and a['high'] < b['low'] and a['grain'] == b['grain']
+            and not (a['invoices'] & b['invoices']) and a['scope'] == b['scope'] and a['scope'] and all(any(k) for k in a['scope']) and
             a['field'] == b['field'] and parts[0]['currency'] == parts[1]['currency']):
         return
     code = parts[1]['currency']
@@ -283,6 +287,7 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
             continue
         seen[digest] = i
         try:
+            tables.checkpoint()
             role, parsed = _parse(raw, choices.get(str(i),{}), memory, item)
             count += len(parsed['rows'] if isinstance(parsed,dict) else parsed)
             require(count <= 100_000, 'Use at most 100,000 records across all attachments.')

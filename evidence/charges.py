@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from .ingest import SCALE, display, money
-from .tables import Invalid
+from .tables import Invalid, checkpoint
 
 COST = {
     'amount', 'cost', 'charge', 'charges', 'pricepaid', 'billed', 'billedamount', 'billedcost',
@@ -154,7 +154,7 @@ def day(text, order, row):
 
 def dates(lines, fields, index, end, choices):
     if index is None:
-        return None, None, '', False
+        return None, None, '', False, None
     order = choices.get('dates')
     cached = {}
     pending = None
@@ -176,6 +176,7 @@ def dates(lines, fields, index, end, choices):
                        'This sets the date order for the whole table.')
     parsed = {s: day(s, order, row) for s, row in cached.items()}
     low, high, complete = None, None, True
+    grains = set()
     for row, data in lines:
         if data['type'] in SUMMARY:
             continue
@@ -185,10 +186,18 @@ def dates(lines, fields, index, end, choices):
             complete = False
             continue
         start, last = parsed[text]
+        grains.add('month' if len(text)==7 else 'day')
+        if len(text)>10 or (stop and len(stop)>10):
+            # Display source calendar days, but never compare windows across
+            # ambiguous offsets or overlapping instants.
+            complete = False
         if stop:
             last = parsed[stop][1]
             if 'exclusive' in fields[end]:
-                last -= timedelta(days=1)
+                last = parsed[stop][0]
+                if len(stop) <= 10 or datetime.fromisoformat(stop.replace('Z','+00:00')).time().isoformat() == '00:00:00':
+                    require(last > date.min, f'Check the end date on row {row}.')
+                    last -= timedelta(days=1)
             require(last >= start, f'Check the service window on row {row}.')
         elif end is not None:
             complete = False
@@ -198,7 +207,7 @@ def dates(lines, fields, index, end, choices):
     note = f'{label} dates {letter(index)} · {convention}'
     if end is not None:
         note += f' to {letter(end)} (' + ('exclusive' if 'exclusive' in fields[end] else 'inclusive') + ')'
-    return low, high, note, complete and label == 'Recorded'
+    return low, high, note, complete and label == 'Recorded' and len(grains)==1, (fields[index], fields[end] if end is not None else None, grains)
 
 
 def period(low, high):
@@ -215,7 +224,9 @@ def period(low, high):
 
 def read_numbers(lines, field, unit, currency, style, positive_credit):
     amounts = []
-    for row, data in lines:
+    for offset, (row, data) in enumerate(lines):
+        if offset % 2048 == 0:
+            checkpoint()
         code = data.get(currency, '').upper() or unit.upper()
         require(code in SUPPORTED and (unit.upper() not in SUPPORTED or code == unit.upper()),
                 f'Row {row} needs a supported currency code consistent with the amount column.')
@@ -317,7 +328,7 @@ def summarize(lines, fields, cols, profile, choice):
     # Exclude replays before calculating *any* amount, including the alternatives
     # on a mapping question. Contradictory versions invalidate every alternative.
     lines, repeats = distinct(lines, fields, identifier)
-    low, high, date_note, dated = dates(lines, fields, ix, end, choice)
+    low, high, date_note, dated, grain = dates(lines, fields, ix, end, choice)
     i, style, values = candidates(lines, fields, cols, fields[currency] if currency is not None else '', choice)
     unit = cols[i][1]
     notes = [date_note or 'No service dates', f'Amount {letter(i)} · ' +
@@ -372,5 +383,7 @@ def summarize(lines, fields, cols, profile, choice):
     scoped = {tuple(d.get(f) for f in dimensions) for d in rows if d['type'] in ('service','fixed')}
     if not any(any(s[:9]) for s in scoped):
         scoped.clear()
-    return dict(rows=rows, groups=groups, low=low, high=high, dates=period(low, high), dated=dated,
+    invoices = {d.get('invoiceid') or d.get('invoicenumber') for _,d in lines} - {None, ''}
+    require(profile or len(invoices)<=1, 'Use one invoice identifier per table. Separate revised statements.')
+    return dict(rows=rows, groups=groups, invoices=invoices, grain=grain, low=low, high=high, dates=period(low, high), dated=dated,
                 scope=scoped, notes=notes, field=fields[i], column=i, basis=profile and profile['name'])

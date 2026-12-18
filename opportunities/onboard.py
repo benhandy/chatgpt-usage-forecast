@@ -3,7 +3,7 @@ from base64 import b64decode
 import json
 import re
 
-from evidence import ordinary
+from evidence import ordinary, tables
 from evidence.ingest import check, loads
 from shadow.archived import load
 from . import service
@@ -68,7 +68,8 @@ def preview(path, request, file=None):
             saved = load(path,view)
         except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):
             saved = None
-    result, doc = ordinary.review(files,choices,memory,original=original,saved=saved)
+    with tables.limited():
+        result, doc = ordinary.review(files,choices,memory,original=original,saved=saved)
     if prior is not None:
         result['items'].insert(prior,dict(role='Original terms',notes=[
             'Matched a saved local plan.' if saved else 'No matching local approval. No action authorized.']))

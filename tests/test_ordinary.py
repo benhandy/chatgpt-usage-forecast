@@ -115,3 +115,21 @@ class Ordinary(TestCase):
         self.assertNotIn('total',r)
         self.assertTrue(r['operation']['critical'])
         self.assertFalse(review([b'[{"amount":null,"currency":null}]'])[0]['ready'])
+
+    def test_uncomparable_windows_and_reporting_bases(self):
+        h = b'Type,Provider,Date,Invoice ID,Amount,Currency\n'
+        old = h+b'Service,B,2026-10,A,120,USD\nTotal,,,A,120,USD'
+        for change in (old.replace(b'-10',b'-11'), old.replace(b'-10',b'-11-01').replace(b',A,',b',B,')):
+            self.assertNotIn('total', review([old,change])[0])
+        reported = review([old.replace(b'Amount',b'List price')])[0]
+        self.assertFalse(reported['reconciled'])
+        self.assertIn('November 2026', review([b'Period start,Period end exclusive,Amount,Currency\n2026-11,2026-12,135,USD'])[0]['caption'])
+        offset = old.replace(b'2026-10',b'2026-11-30T19:00:00-05:00')
+        utc = old.replace(b'2026-10',b'2026-12-01T00:00:00Z').replace(b',A,',b',B,')
+        self.assertNotIn('total',review([offset,utc])[0])
+
+    def test_time_budget_resets(self):
+        from evidence.tables import limited
+        with self.assertRaises(TimeoutError), limited(-1):
+            review([BILL])
+        self.assertTrue(review([BILL])[0]['ready'])
