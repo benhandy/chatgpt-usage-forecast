@@ -34,7 +34,8 @@ class BillEventsTest(unittest.TestCase):
                 ([dict(section=k, content=v) for k,v in
                   [('lines',[ITEM]), ('totals',TOTAL), ('header',HEADER)]], 'Record 1.content[0]')):
             events = decode(rows)
-            self.assertEqual(events[0][:2], (ITEM, path))
+            expected = dict(ITEM, record='charge') if 'charge' in rows[0] else ITEM
+            self.assertEqual(events[0][:2], (expected, path))
             self.assertEqual([e[2] for e in events[1:]], ['totals','header'])
 
     def test_no_implicit_links_or_extra_payloads(self):

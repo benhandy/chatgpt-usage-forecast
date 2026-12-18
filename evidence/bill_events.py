@@ -92,6 +92,8 @@ def normalize(records):
                 if section == 'item' or overrides:
                     require(ids, _ISSUE)
                 links.update(ids.items())
+            if tag == 'charge':
+                row = dict(row, record='charge')
             result.append((row, f'{path}[{i}]' if grouped else path, section, overrides))
     require(header and links <= set(header.items()), _ISSUE)
     return result

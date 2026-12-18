@@ -134,3 +134,16 @@ class PageTest(unittest.TestCase):
         self.assertEqual(read(dict(bill,currency='USD'))['due'],'5')
         self.assertFalse(read(dict(bill,currency='EUR'))['ready'])
         self.assertFalse(read(bill)['ready'])
+
+class RoleTest(unittest.TestCase):
+    def test_charge_semantics_survive_wrapping(self):
+        header = dict(invoice_id='A', currency='USD')
+        line = dict(invoice_id='A',description='Usage',amount=-5)
+        close = dict(subtotal=-5,amount_due=-5)
+        for rows in ([dict(invoice=header),dict(charge=line),dict(totals=close)],
+                     dict(records=[dict(header,record='invoice'),dict(line,record='charge'),
+                                   dict(close,record='summary')])):
+            self.assertFalse(read(rows)['ready'])
+        disputed = dict(Description='Usage',Amount=-5)
+        self.assertFalse(read(dict(header,items=[dict(line,disputed=False)],
+                                   disputed_item_included=disputed,**close))['ready'])

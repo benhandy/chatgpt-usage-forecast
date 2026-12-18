@@ -155,9 +155,6 @@ def _read(doc, fields, style):
         amount = cash(row['amount'][0])
         basis = row.get('basis', ('1',))[0]
         require(basis in ('1','1000','1000000'), 'Confirm the number of units covered by each price.')
-        kind = row.get('kind', ('',))[0]
-        require(not kind or (kind == 'credit' and amount <= 0) or (kind == 'charge' and amount >= 0),
-                'Confirm the signs of charges and credits.')
         rows.append((qty, rate, amount, int(basis)))
     disputes = {(name, _number(raw, style)) for name, raw, _ in doc.disputes}
     by_id = {r['line'][0]: i for i,r in enumerate(doc.lines) if 'line' in r}
@@ -185,6 +182,9 @@ def _check(doc, fields, values):
         if i % 128 == 0:
             checkpoint()
         row = doc.lines[i]
+        kind = row.get('kind', ('',))[0]
+        require(not kind or (kind == 'credit' and amount <= 0) or (kind == 'charge' and amount >= 0),
+                'Confirm the signs of charges and credits.')
         loc = row['amount'][1]
         if 'line' not in row:
             identity = tuple(row.get(k, ('',))[0].strip().casefold()

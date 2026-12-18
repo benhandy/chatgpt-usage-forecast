@@ -79,6 +79,9 @@ def _invoice_columns(first):
 def _contested(doc, note):
     """Require a unique signed line and agreement with any supplied flags."""
     flagged = [r for r in doc.lines if r.get('disputed', (False,))[0]]
+    if doc.disputes or doc.dispute_ids:
+        require(not any('disputed' in r for r in doc.lines),
+                'Check the dispute annotations against the line flags.')
     if not note and not flagged:
         return
     issue = 'Ask for one flagged line and a note stating whether the full amount is included.'
