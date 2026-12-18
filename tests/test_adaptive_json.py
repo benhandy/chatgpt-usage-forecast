@@ -72,3 +72,37 @@ class StructuredTest(unittest.TestCase):
         extra = dict(ITEM, qty=1, unitPrice=0, lineTotal=0)
         self.assertFalse(read(dict(first, totals=CLOSE, lines=[extra]))['ready'])
         self.assertFalse(read([dict(first, totals=CLOSE), extra], stream=True)['ready'])
+
+    def test_metadata_and_explicit_item_reference(self):
+        item = dict(invoiceRef=dict(number='007'), lineDescription='Training',
+                    billedQuantity=2, unitPrice=3, lineExtensionAmount=6)
+        metadata = dict(statementNumber='007', currency='USD')
+        totals = dict(itemSubtotal=6, taxAmount=1, grandTotal=7, outstandingAmount=7)
+        for key in ('rows','entries','invoiceLines'):
+            bill = dict(metadata=metadata, invoiceTotals=totals)
+            bill[key] = [item]
+            view = read(dict(statement=bill))
+            self.assertTrue(view['ready'], view)
+            self.assertEqual(view['due'], '7')
+            for link in (dict(number='7'), dict(id='007'), dict(account='007'),
+                         dict(number='007', hiddenCharge=3)):
+                bill[key] = [dict(item, invoiceRef=link)]
+                self.assertFalse(read(dict(statement=bill))['ready'])
+
+    def test_out_of_order_singletons_and_unknown_roles(self):
+        end = dict(CLOSE, kind='footer')
+        row = dict(ITEM, recordKind='line_item', invoiceReference=dict(id='INV-01'))
+        start = dict(HEADER, rowType='metadata')
+        view = read([end, row, start], stream=True)
+        self.assertTrue(view['ready'], view)
+        for bad in (dict(row, recordKind='payment'), dict(row, type='charge'),
+                    dict(row, recordKind='totals'), dict(row, invoiceReference=dict(id='INV-02'))):
+            self.assertFalse(read([end,bad,start], stream=True)['ready'])
+
+    def test_unsupported_field_location_is_private(self):
+        bill = dict(metadata=HEADER, rows=[dict(ITEM, secretSurcharge='private_value')], totals=CLOSE)
+        view = read(bill)
+        self.assertFalse(view['ready'])
+        self.assertIn('Record 1.rows[0], field 5', str(view))
+        for hidden in ('secretSurcharge','private_value','Private service','INV-01'):
+            self.assertNotIn(hidden, str(view))

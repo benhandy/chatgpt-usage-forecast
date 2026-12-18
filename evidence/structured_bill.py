@@ -7,10 +7,36 @@ UNKNOWN = 'Export one itemized invoice with a single settlement and clearly labe
 
 
 _LISTS = {'items','lines','charges','lineitems','usage','ledger','servicelines',
-          'equipmentandservices','treatmentcharges','details'}
-_ITEMS = _LISTS | {'item','line','labentry'}
-_CONTROLS = {'summary','totals','account','settlement','accountsummary','header','invoicedetails'}
-_TAGS = {'record','recordtype','type'}
+          'equipmentandservices','treatmentcharges','details','rows','entries','invoicelines',
+          'invoiceitems','statementlines','chargedetails','billingitems','lineentries'}
+_SINGLE = {'item','line','labentry','lineitem','entry','invoiceline','invoiceitem','statementline'}
+_ITEMS = _LISTS | _SINGLE
+_HEADERS = {'header','metadata','meta','invoiceheader','statementheader','invoicedetails'}
+_TOTALS = {'summary','totals','settlement','accountsummary','invoicetotals','balances','footer'}
+_DOCUMENTS = {'invoice','statement','billing','bill'}
+_CONTROLS = _HEADERS | _TOTALS | {'account'}
+_TAGS = {'record','recordtype','type','kind','recordkind','rowtype'}
+_ITEM_TAGS = _SINGLE | {'usage','charge','credit','detail'}
+_LINKS = {'invoiceref','invoicereference','statementref','statementreference'}
+_DETAIL = folio._aliases(description='name itemname servicename linedescription chargedescription',
+                        amount='linetotalamount extendedlineamount lineextensionamount',
+                        qty='invoicedquantity billedquantity', line='entryid itemlineno')
+_AMOUNTS = folio._aliases(subtotal='net netamount itemsubtotal linessubtotal subtotalbeforetax',
+                          billed='total grandtotal totalincludingtax',
+                          tax='taxamount totaltax', paid='totalpayments paymentstotal',
+                          prior='balancecarriedin', payable='outstandingamount remainingbalance')
+
+
+def _identity(value, issue):
+    """A reference identifies one bill. Never infer its scope from an account."""
+    require(isinstance(value, dict) and len(value) == 1, issue)
+    label, reference = next(iter(value.items()))
+    role = {'id':'internal','number':'invoice'}.get(folio.key(label), folio.field(label))
+    require(len(label) <= 64 and role in ('internal','invoice') and
+            isinstance(reference, str) and reference.strip(), issue)
+    tables._validate(label)
+    tables._validate(reference)
+    return role, reference
 
 
 def _register(records):
@@ -41,9 +67,9 @@ def _invoice_columns(first):
     if not isinstance(first, dict) or not all(isinstance(v, str) for v in first.values()):
         return ()
     roles = {folio.field(k) for k in first}
-    if (not {'subtotal','payable','currency'} <= roles or not roles & {'invoice','internal'}
-            or roles & {'prior','paid'} or not any(folio.column(k) == 'description' or
-                                                    folio.key(k) == 'name' for k in first)):
+    detail = any((folio.column(k) or _DETAIL.get(folio.key(k))) == 'description' for k in first)
+    if (not detail or not {'subtotal','payable','currency'} <= roles
+            or not roles & {'invoice','internal'} or roles & {'prior','paid'}):
         return ()
     return tuple(k for k in first if folio.field(k) in {'subtotal','payable',*ADJUSTMENTS})
 
@@ -58,6 +84,7 @@ def extract(raw):
         return None  # the ordinary decoder applies stricter limits
     if not any(isinstance(obj, dict) and any(
             isinstance(v, (dict, list)) or folio.field(k) in ('payable','dispute','subtotal')
+            or _AMOUNTS.get(folio.key(k)) == 'payable'
             for k, v in obj.items()) for _, obj in records):
         return None
     register = _register(records)
@@ -70,129 +97,139 @@ def extract(raw):
 
     def visit(obj, path, section=''):
         tables.checkpoint()
-        require(isinstance(obj, dict) and obj, UNKNOWN)
-        nested = any(isinstance(v, (dict,list)) for v in obj.values())
+        issue = f'{path}. {UNKNOWN}'
+        require(isinstance(obj, dict) and obj, issue)
+        nested = any(isinstance(v, (dict,list)) and folio.key(k) not in _LINKS
+                     for k,v in obj.items())
         if section in _ITEMS:
-            require(not nested, UNKNOWN)
+            require(not nested, f'{path}. Keep each item and its amount in one flat record.')
         # A summary cannot contain detail, even offsetting charge/credit pairs.
-        tags = {folio.key(v) for k,v in obj.items() if folio.key(k) in _TAGS and isinstance(v,str)}
-        controls = section in _CONTROLS or tags & (_CONTROLS | {'invoice'})
+        tags = [folio.key(v) for k,v in obj.items() if folio.key(k) in _TAGS and isinstance(v,str)]
+        require(len(tags) <= 1, issue)
+        record = tags[0] if tags else ''
+        if record in _HEADERS | _DOCUMENTS and not section:
+            require('header' not in envelopes, f'{path}. Keep one header per invoice.')
+            envelopes.add('header')
+        controls = section in _CONTROLS or record in _CONTROLS | _DOCUMENTS
         if controls:
-            require(all(not isinstance(v, (dict,list)) or folio.key(k) == 'references' or
-                        folio.field(k) == 'dispute' for k,v in obj.items()), UNKNOWN)
+            require(all(not isinstance(v, (dict,list)) or folio.key(k) in _LINKS | {'references'} or
+                        folio.field(k) == 'dispute' for k,v in obj.items()), issue)
         names = {folio.key(k) for k in obj}
-        description = 'name' in names or any(folio.key(k) != 'sku' and folio.column(k) == 'description'
-                                             for k in obj)
-        item = not controls and (section in _ITEMS or tags & {'line','item','usage','charge','credit'}
+        description = any(folio.key(k) != 'sku' and (folio.column(k) or _DETAIL.get(folio.key(k)))
+                          == 'description' for k in obj)
+        item = not controls and (section in _ITEMS or record in _ITEM_TAGS
                                  or not nested and (description or 'sku' in names))
         line = {}
         meta = []
-        record = ''
         if set(obj) == {'Disputed Line ID','Disputed Amount','Status'}:
-            require(section in ('','disputes'), UNKNOWN)
+            require(section in ('','disputes'), issue)
             require(all(isinstance(v,str) and v for v in obj.values()) and
-                    obj['Status'].lower() == 'disputed, included in amount due', UNKNOWN)
+                    obj['Status'].lower() == 'disputed, included in amount due', issue)
             for value in obj.values():
                 tables._validate(value)
             doc.dispute_ids.append((obj['Disputed Line ID'], obj['Disputed Amount'], path + '.Disputed Amount'))
             return
         if section == 'disputes':
-            raise tables.Invalid(UNKNOWN)
-        for label, value in obj.items():
+            raise tables.Invalid(issue)
+        for index, (label, value) in enumerate(obj.items(), 1):
+            field_issue = f'{path}, field {index}. Check the field label, value and record type for this invoice.'
             tables._validate(label)
-            require(len(label) <= 64, UNKNOWN)
+            require(len(label) <= 64, field_issue)
             name = folio.key(label)
             role = folio.column(label)
             # Paths use only vocabulary known to this reader.
-            if role == 'dispute':
-                require(isinstance(value, dict) and set(value) == {'Description','Amount'}, UNKNOWN)
+            if name in _LINKS:
+                identity, reference = _identity(value, field_issue)
+                meta.append((identity, reference, path + '.' + label))
+            elif role == 'dispute':
+                require(isinstance(value, dict) and set(value) == {'Description','Amount'}, field_issue)
                 for part in value.values():
-                    require(isinstance(part, str) and part.strip(), UNKNOWN)
+                    require(isinstance(part, str) and part.strip(), field_issue)
                     tables._validate(part)
                 doc.disputes.append((value['Description'], value['Amount'], path + '.' + label + '.Amount'))
             elif name == 'references':
-                require(isinstance(value, list), UNKNOWN)
+                require(isinstance(value, list), field_issue)
                 for i, ref in enumerate(value):
                     require(isinstance(ref, dict) and set(ref) == {'label','value'} and
                             isinstance(ref['label'], str) and
-                            folio.field(ref['label']) in ('invoice','account','reference','internal'), UNKNOWN)
-                    require(isinstance(ref['value'], str) and ref['value'].strip(), UNKNOWN)
+                            folio.field(ref['label']) in ('invoice','account','reference','internal'), field_issue)
+                    require(isinstance(ref['value'], str) and ref['value'].strip(), field_issue)
                     tables._validate(ref['value'])
                     doc.fields.append((folio.field(ref['label']), ref['value'], f'{path}.{label}[{i}].value'))
             elif isinstance(value, dict):
-                require(name in {'invoice','statement','billing','header','invoicedetails','account',
-                                 'totals','summary','accountsummary','settlement','labentry','line','item'}, UNKNOWN)
-                if name in ('invoice','statement','billing','header'):
-                    group = 'header' if name == 'header' else 'document'
-                    require(group not in envelopes, UNKNOWN)
+                require(name in _DOCUMENTS | _CONTROLS | _SINGLE, field_issue)
+                if name in _DOCUMENTS | _HEADERS:
+                    group = 'header' if name in _HEADERS else 'document'
+                    require(group not in envelopes, field_issue)
                     envelopes.add(group)
                 visit(value, path + '.' + label, name)
             elif isinstance(value, list):
-                require(name == 'disputes' or (name in _LISTS and value), UNKNOWN)
+                require(name == 'disputes' or (name in _LISTS and value), field_issue)
                 if name != 'disputes':
-                    require('items' not in envelopes and not doc.lines, UNKNOWN)
+                    require('items' not in envelopes and not doc.lines, field_issue)
                     envelopes.add('items')
                 for i, entry in enumerate(value):
                     visit(entry, f'{path}.{label}[{i}]', name)
             else:
-                require(isinstance(value, str) and value.strip(), UNKNOWN)
+                require(isinstance(value, str) and value.strip(), field_issue)
                 tables._validate(value)
                 loc = path + '.' + label
                 if name in _TAGS:
-                    require(not record, UNKNOWN)
-                    record = folio.key(value)
-                if name in _TAGS and value.lower() in ('charge','credit'):
-                    require('kind' not in line, UNKNOWN)
-                    line['kind'] = value.lower(), loc
-                elif name in _TAGS:
-                    require(folio.key(value) in {'usage','item','line','invoice','settlement','header','summary'}, UNKNOWN)
-                elif name == 'number' and (section in ('header','invoice') or 'header' in tags):
+                    require(record in _ITEM_TAGS | _HEADERS | _TOTALS | _DOCUMENTS, field_issue)
+                    if record in ('charge','credit'):
+                        line['kind'] = record, loc
+                elif name == 'number' and (section in _HEADERS | _DOCUMENTS or record in _HEADERS):
                     meta.append(('invoice',value,loc))
-                elif not item and name in ('total','net','netamount'):
-                    meta.append(('billed' if name == 'total' else 'subtotal',value,loc))
+                elif name in ('statementid','billid'):
+                    meta.append(('internal',value,loc))
+                elif not item and name in _AMOUNTS:
+                    meta.append((_AMOUNTS[name],value,loc))
                 elif folio.field(label):
                     meta.append((folio.field(label),value,loc))
                 else:
-                    if item and name == 'name':
-                        role = 'description'
+                    if item and name in _DETAIL:
+                        role = _DETAIL[name]
                     elif name == 'hours' and names & {'rate','hourlyrate'}:
                         role = 'qty'
                     elif name == 'hourlyrate' and 'hours' in names:
                         role = 'rate'
                     elif name == 'sku' and description:
                         role = 'asset'
-                    require(role and role not in line, UNKNOWN)
+                    require(role and role not in line, field_issue)
                     line[role] = value, loc
         roles = [k for k,_,_ in meta if k != 'reference']
-        require(len(roles) == len(set(roles)), UNKNOWN)
+        require(len(roles) == len(set(roles)), issue)
         if line:
-            require('items' not in envelopes or section in _LISTS, UNKNOWN)
-            require(not nested and not controls and record in ('','item','line','charge','credit','usage'), UNKNOWN)
-            require(all(k in ('invoice','internal','account','currency','workspace','reference') for k,_,_ in meta), UNKNOWN)
+            require('items' not in envelopes or section in _LISTS, issue)
+            require(not nested and not controls and (not record or record in _ITEM_TAGS), issue)
+            require(all(k in ('invoice','internal','account','currency','workspace','reference') for k,_,_ in meta), issue)
             for k,v,loc in meta:
-                require(k not in line, UNKNOWN)
+                require(k not in line, issue)
                 line[k] = v,loc
-            require({'amount','description'} <= line.keys() and ('qty' in line) == ('rate' in line), UNKNOWN)
+            require({'amount','description'} <= line.keys() and ('qty' in line) == ('rate' in line),
+                    f'{path}. Include a description and line amount. Keep quantity and unit price together.')
+            require(not doc.lines or line.keys() == doc.lines[0].keys(),
+                    f'{path}. Keep the same item and invoice fields on each line.')
             doc.lines.append(line)
         else:
-            require(record not in ('item','line','charge','credit','usage') and section not in _ITEMS, UNKNOWN)
+            require(record not in _ITEM_TAGS and section not in _ITEMS, issue)
         doc.fields.extend(meta)
 
     for number, obj in records:
         path = f'Record {number-1}'
         if repeated:
+            issue = f'{path}. Check that each item repeats the same invoice fields and printed totals.'
             require(isinstance(obj, dict) and obj.keys() == first.keys() and
-                    all(isinstance(v, str) for v in obj.values()), UNKNOWN)
+                    all(isinstance(v, str) for v in obj.values()), issue)
             # A JSON 1.000 and text "1.000" can denote different scales.
             for label in repeated:
                 value = obj[label]
-                require(type(value) is type(first[label]) and value == first[label], UNKNOWN)
+                require(type(value) is type(first[label]) and value == first[label], issue)
                 if obj is first:
-                    require(value.strip() and len(label) <= 64, UNKNOWN)
+                    require(value.strip() and len(label) <= 64, issue)
                     tables._validate(label)
                     tables._validate(value)
                     doc.fields.append((folio.field(label),value,path + '.' + label))
             obj = {k:v for k,v in obj.items() if k not in repeated}
         visit(obj, path)
-    require(len({frozenset(row) for row in doc.lines}) <= 1, UNKNOWN)
     return doc if doc.lines and any(k in ('payable','subtotal') for k,_,_ in doc.fields) else None
