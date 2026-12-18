@@ -89,3 +89,35 @@ class RecommendationTest(unittest.TestCase):
         self.pref.update(goal='savings', explicit=False)
         self.assertEqual(self.results()[0]['status'], 'save')
         self.assertIsNone(self.results()[0]['target'])
+
+    def test_quote_handles_do_not_cross_uploads_or_survive_clear(self):
+        from evidence.follow import pair
+        from opportunities.upload import Uploads
+        import json
+        uploads = Uploads()
+
+        def send(op, **fields):
+            return service.query(self.path, dict(op=op, **fields), uploads=uploads)
+
+        raw = json.dumps(pair(strict=True)[0])
+        def open_file():
+            key = send('preflight', raw=raw)['upload']
+            view = send('list', upload=key)
+            return dict(upload=key, snapshot=[view['fingerprint'], view['current']],
+                        constraints=self.settings, strategy='largest')
+
+        first, other = open_file(), open_file()
+        for action in ('bundle-', 'bundle-member-', ''):
+            args = {} if action == 'bundle-' else {'id': 'triage'}
+            def scoped(fields):
+                return dict(fields, **args) if action else dict(upload=fields['upload'], **args)
+            quoted = send(action + 'preview', **scoped(first))
+            with self.assertRaises(ValueError):
+                send(action + 'approve', token=quoted['token'], **scoped(other))
+        handle = send('bundle-preview', **first)['token']
+        send('forget', upload=first['upload'])
+        self.assertNotIn(first['upload'], uploads.quotes)
+        with self.assertRaises(ValueError):
+            send('bundle-approve', token=handle, **open_file())
+        own = send('bundle-preview', **other)
+        send('bundle-approve', token=own['token'], **other)

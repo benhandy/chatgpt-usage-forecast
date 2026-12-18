@@ -231,7 +231,11 @@ def query(path, request, file=None, uploads=None):
         if request == {'op':'forget'}:
             return uploads.forget(token)
         view = snapshot(uploads.read(token),utc().date().isoformat(),request.get('op')=='actors')
+        if request['op'] in ('approve', 'bundle-approve', 'bundle-member-approve'):
+            request['token'] = uploads.resolve_quote(token, request.get('token'))
         result = dispatch(path,request,view)
+        if request['op'] in ('preview', 'bundle-preview', 'bundle-member-preview'):
+            result = uploads.bind_quote(token, result)
         uploads.used(token, request['op'])
         return result
     if request.get('op')=='study':
