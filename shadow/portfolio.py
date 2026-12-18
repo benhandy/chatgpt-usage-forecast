@@ -34,6 +34,7 @@ def selection(view, rows, constraints, strategy, plan, pricing):
         check(constraints['ceiling'] is None or plan['fee'] <= constraints['ceiling'])
     scope = rules.digest([SCHEMA, view['workspace'], view['source'], view['currency']])
     return dict(scope='portfolio:' + scope, strategy=strategy, constraints=constraints,
+                **({'basis': view['selection']['basis']} if 'recommendation' in view else {}),
                 snapshot=view['fingerprint'], pricing=pricing, plan=plan, items=items,
                 **{k: view[k] for k in ('workspace', 'source', 'revision', 'currency',
                                         'start', 'end', 'amount', 'simulated')})

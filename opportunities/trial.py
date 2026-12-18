@@ -58,7 +58,8 @@ def _fingerprint(view, selection):
 def archive(view, selection):
     """Bind a historical lookup without requiring today's eligibility or creating a plan."""
     check(view.get('policy') == 'strict-v1' and 'selection' not in view)
-    check(isinstance(selection, dict) and selection.keys() == {'id', 'action', 'percent', 'base'})
+    check(isinstance(selection, dict) and selection.keys() in (
+        {'id', 'action', 'percent', 'base'}, {'id', 'action', 'percent', 'base', 'basis'}))
     check(selection['base'] == view['fingerprint'], 'The underlying evidence changed.')
     check(selection['action'] in ('clean', 'route', 'both'))
     check(type(selection['percent']) is int and 1 <= selection['percent'] <= 100)
@@ -79,6 +80,10 @@ def select(view, selection):
     check(item['net'] > 0, 'No positive invoice benefit after setup.')
     if action == 'both':
         check(item['skipped'] and item['routed'], 'Only one action changes calls at this rollout.')
+
+    if 'basis' in selection:
+        from .recommendation import review
+        scoped['recommendation'] = review(view, row, selection['basis'], item)
 
     rows = []
     for r in view['rows']:
@@ -110,6 +115,8 @@ def recover(view, spec):
         return None
     intent = dict(base=view['fingerprint'], percent=int(suffix),
                   id=items[0]['id'], action=items[0]['action'])
+    if 'basis' in spec:
+        intent['basis'] = spec['basis']
     if _fingerprint(view, intent) == spec['snapshot']:
         return intent
     return None
