@@ -125,3 +125,16 @@ class ImportGuards(unittest.TestCase):
         preview = review([data])[0]
         self.assertFalse(preview['ready'])
         self.assertIn('lacks a matching account', preview['items'][0]['error'])
+
+    def test_monthly_cover_can_veto_but_never_establish_a_match(self):
+        from pathlib import Path
+        from benchmark.workbook import workbook
+        folder = Path(__file__).resolve().parents[1]/'examples/imports'
+        self.assertEqual(review([(folder/'carryover.xlsx').read_bytes()])[0]['due'],'7450')
+        self.assertEqual(review([(folder/'penny.xlsx').read_bytes()])[0]['residual'],'-0.01')
+        data = [['Invoice ID','Service date','Amount','Currency'],['01','2026-05-02','30','USD']]
+        for month, ref in [('2026-05','01'),('2026-04','01'),('2026-05','1')]:
+            cover = [['Team · Monthly statement',month],['Statement ID',ref]]
+            preview = review([workbook({'Cover':cover,'Detail':data})])[0]
+            self.assertEqual(preview['ready'], (month,ref)==('2026-05','01'))
+            self.assertFalse(preview.get('reconciled'))

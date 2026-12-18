@@ -180,6 +180,17 @@ def _layout(fields, cols, lines, selected, header, role):
     return sha256(token.encode()).hexdigest()
 
 
+def _monthly_cover(sheet):
+    """A title and reference may veto a match, never establish one."""
+    if len(sheet) != 2 or any(len(cells) != 2 for _,cells in sheet):
+        return None
+    (_, (title, month)), (_, (label, reference)) = sheet
+    if (re.fullmatch(r'(?:[^0-9$€¥£¢]{1,80} · )?monthly statement', title, re.I)
+            and re.fullmatch(r'[0-9]{4}-(?:0[1-9]|1[012])', month)
+            and c.key(label) in ('statementid','invoiceid') and reference.strip()):
+        return month, reference.strip()
+
+
 def _may_hold_money(sheet):
     for _,cells in sheet:
         if len(cells) == 2:
@@ -260,6 +271,7 @@ def _parse(raw, choices, memory, item, *, standalone=False):
     candidates = []
     prepared = {}
     identities = set()
+    covers = []
     for idx, original in sheets:
         sheet, notes = headings.prepare(original)
         if match := _detect(sheet):
@@ -278,11 +290,15 @@ def _parse(raw, choices, memory, item, *, standalone=False):
             if 'invoiceid' in entry[2][1]:
                 identities.add('invoiceid')
             candidates.append(entry)
+        elif len(sheets)>1 and (cover := _monthly_cover(sheet)):
+            covers.append((idx,cover))
         elif len(sheets)>1 and _may_hold_money(sheet):
             raise Invalid(f'Sheet {idx} may contain additional money. Check its headers or separate it.')
     require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
     require(len(identities) <= 1, 'The sheets identify different documents. Check the invoice and statement IDs.')
     groups = _separate(candidates) if len(candidates) > 1 else None
+    require(not covers or (not groups and len(covers)==1),
+            'Check the cover against a single statement.')
     if groups:
         # A file-level mapping is unsafe across independently scoped bills.
         # Check the sections independently and retain qualified local facts.
@@ -314,7 +330,14 @@ def _parse(raw, choices, memory, item, *, standalone=False):
         if blocked:
             raise Invalid('Some bills need a separate check. See the sheet numbers in How we read this.')
         return 'separate', dict(count=count, sections=sections)
-    return _section(raw, choices, memory, item, candidates, prepared, sheets, standalone)
+    role, ledger = _section(raw, choices, memory, item, candidates, prepared, sheets, standalone)
+    if covers:
+        idx, (month, reference) = covers[0]
+        require(role == 'invoice' and ledger['invoices'] == {reference} and ledger['dated']
+                and all(ledger[k].isoformat()[:7] == month for k in ('low','high')),
+                f'Check the invoice reference and month on cover sheet {idx} against the charge lines.')
+        item['notes'].append(f'Sheet {idx} · the cover agrees on reference and month. No charges added.')
+    return role, ledger
 
 
 def _separate(entries):
