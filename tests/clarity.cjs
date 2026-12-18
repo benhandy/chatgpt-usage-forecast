@@ -184,7 +184,7 @@ const out = process.env.SHOTS;
     await see("#billResult", "Comparison withheld");
     await shot("disputed");
     await p.selectOption("#billScenario", "demand");
-    await see("#billResult", "Requests changed");
+    await see("#billResult .outcomeComparison", "Requests changed");
     await press("guideNext");
     assert(!(await p.isVisible("#walkthrough")));
     await p.click('a[href="#opportunities"]');
