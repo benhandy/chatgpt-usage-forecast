@@ -109,3 +109,12 @@ class KeyedTables(TestCase):
     def test_unkeyed_usage_can_span_providers(self):
         view = review([b'Provider,Type,Amount,Currency\nA,Service,1,USD\nB,Service,2,USD'])[0]
         self.assertEqual(view['total'], '3')
+
+    def test_posting_classification_drives_the_contribution_trail(self):
+        for field in ('Entry class','Posting type','Charge class','Txn type'):
+            with self.subTest(field=field):
+                view = review([(field+',Amount,Currency\nUsage,11,USD\nTax,1,USD\nCredit,-5,USD').encode()])[0]
+                self.assertEqual(view['total'], '7')
+                notes = view['items'][0]['notes']
+                self.assertIn('Row 3 · tax $1', notes)
+                self.assertIn('Row 4 · credit −$5', notes)
