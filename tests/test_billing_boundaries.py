@@ -124,3 +124,10 @@ class KeyedTables(TestCase):
         self.assertEqual(review([evidence])[0]['total'], '11')
         ambiguous = b'Type,Amount,Currency,Fee\nUsage,10,USD,1'
         self.assertFalse(review([ambiguous])[0]['ready'])
+
+    def test_provider_allocation_requires_distinct_projects_and_one_issuer(self):
+        rows = (b'Invoice ID,Line ID,Issuer,Project,Provider,Type,Amount,Currency\n'
+                b'01,L1,Market,A,Cloud,Service,4,USD\n01,L2,Market,B,Storage,Service,2,USD')
+        self.assertEqual(review([rows])[0]['total'], '6')
+        for replacement in (b'Other,B', b'Market,A'):
+            self.assertFalse(review([rows.replace(b'Market,B',replacement)])[0]['ready'])

@@ -159,6 +159,21 @@ def check_single(index, rows, fields):
         scope |= invoice_identity.PAIR
     if _INVOICE.intersection(fields):
         scope |= _DOCUMENT_CONTEXT
+        # Provider can be a service dimension on a project allocation.
+        # It is never an issuer join. A project must still have a single
+        # provider and the table a single explicit invoice and scope.
+        if 'project' in fields and 'provider' in fields and set(c.ID).intersection(fields):
+            project, provider = fields.index('project'), fields.index('provider')
+            allocation = {}
+            for n, (row, cells) in enumerate(rows):
+                if not n % 1024:
+                    c.checkpoint()
+                if provider < len(cells) and cells[provider]:
+                    key = cells[project] if project < len(cells) else ''
+                    require(allocation.setdefault(key, cells[provider]) == cells[provider],
+                            f'Sheet {index}, row {row} has a conflicting project provider.')
+            if len(allocation) > 1 and '' not in allocation:
+                scope -= {'provider'}
     else:
         scope -= {'workspace', 'workspaceid'}
     keys = [(i, field) for i, field in enumerate(fields) if field in scope]
