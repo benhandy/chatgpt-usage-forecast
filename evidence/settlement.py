@@ -45,7 +45,7 @@ def _scope(doc, workspace):
             continue
         if role in fields:
             previous, source = fields[role]
-            if previous != value or role in CONTROLS:
+            if previous != value or role in (*CONTROLS,'billed','tax','promotion'):
                 label = role.replace('_', ' ')
                 raise Mismatch(role, f'Check the {label} at {source} and {loc}. Ask the issuer for one consistent statement.')
         fields[role] = value, loc
@@ -77,7 +77,8 @@ def _scope(doc, workspace):
         # all numeric columns happen to balance after a duplicate pair.
         description, loc = row['description']
         label = label_key(description)
-        require(field(description) not in (*CONTROLS, 'dispute') and
+        require(not re.search('total|summar|disput|contest|payment|balanc', label) and
+                field(description) not in (*CONTROLS, 'dispute') and
                 not re.search(r'disput|contest|subtotal|opening balance|amount due|payment received',
                               description, re.I) and
                 label not in {'total','grandtotal','summary','invoicetotal','payment','balance','balanceforward'},
@@ -114,11 +115,12 @@ def _read(doc, fields, style):
     for line, raw, loc in doc.dispute_ids:
         require(line in by_id, f'{loc}. Check the disputed line reference.')
         disputes.add((by_id[line], _number(raw, style)))
-    return subtotal, prior, paid, due, rows, disputes
+    adjustments = {k:_number(fields[k][0], style) for k in ('billed','tax','promotion') if k in fields}
+    return adjustments.get('billed',subtotal), prior, paid, due, rows, disputes, subtotal, adjustments
 
 
 def _check(doc, fields, values):
-    subtotal, prior, paid, due, rows, disputes = values
+    subtotal, prior, paid, due, rows, disputes, printed_lines, adjustments = values
     code = fields['currency'][0]
 
     def show(n):
@@ -150,7 +152,16 @@ def _check(doc, fields, values):
             matches[key] = loc
     require(matches.keys() == disputes, 'Match each dispute to one signed line amount and description.')
     require(paid >= 0, 'Confirm whether this payment is a reversal.')
-    for role, actual, printed in [('subtotal', sum(r[2] for r in rows), subtotal),
+    if adjustments:
+        require('billed' in adjustments and adjustments.get('promotion',0) <= 0,
+                'Include the invoice total and show promotional credits as negative amounts.')
+        calculated = printed_lines + adjustments.get('tax',0) + adjustments.get('promotion',0)
+        if calculated != subtotal:
+            raise Mismatch('billed', 'Check the invoice total against subtotal, tax and credits.')
+        for key, value in adjustments.items():
+            label = {'billed':'Invoice total','tax':'Tax','promotion':'Promotional credit'}[key]
+            notes.append(f'{fields[key][1]} · {label} {show(value)}')
+    for role, actual, printed in [('subtotal', sum(r[2] for r in rows), printed_lines),
                                   ('payable', subtotal + prior - paid, due)]:
         if actual != printed:
             direction = 'higher' if printed > actual else 'lower'
@@ -162,7 +173,8 @@ def _check(doc, fields, values):
         notes.insert(0, f'{loc} · {show(key[1])} disputed. Already counted once.')
     notes.extend(f'{loc} · dispute annotation only' for _,_,loc in (doc.disputes + doc.dispute_ids)[:100])
     notes.insert(0, f'{show(subtotal)} + ({show(prior)}) − ({show(paid)}) = {show(due)}')
-    notes.extend(f'{fields[k][1]} · {label}' for k,label in zip(CONTROLS,LABELS))
+    labels = (f'Item subtotal {show(printed_lines)}', *LABELS[1:]) if adjustments else LABELS
+    notes.extend(f'{fields[k][1]} · {label}' for k,label in zip(CONTROLS,labels))
     return notes
 
 
@@ -190,7 +202,7 @@ def review(doc, choices, item, workspace):
     require(style in readings, FORMAT)
     values = readings[style]
     notes = _check(doc, fields, values)
-    subtotal, prior, paid, due, rows, disputes = values
+    subtotal, prior, paid, due, rows, disputes, printed_lines, adjustments = values
     item.update(role='Invoice', notes=notes)
     if ambiguous:
         notes.insert(0, 'Decimal convention confirmed for this file only.')

@@ -127,3 +127,11 @@ Line ID,Service date,Description,Quantity,Unit price,Amount
         for label in (b'Subtotal', b'Payment received', b'Disputed item (included in subtotal)', b'Total'):
             with self.subTest(label=label):
                 self.assertFalse(ordinary.review([BILL.replace(b'Inference',label)])[0]['ready'])
+
+    def test_invoice_total_after_adjustments(self):
+        raw = BILL.replace(b'Prior balance', b'Tax,1.00\nPromotional credit,-0.50\nInvoice total,4.80\nPrior balance').replace(b'12.30', b'12.80')
+        view = ordinary.review([raw])[0]
+        self.assertEqual((view['total'],view['due']), ('4.8','12.8'))
+        self.assertFalse(ordinary.review([raw.replace(b'Tax,1.00', b'Tax,0.95')])[0]['ready'])
+        for desc in (b'Usage total', b'Balance Summary', b'Total credits'):
+            self.assertFalse(ordinary.review([BILL.replace(b'Inference', desc)])[0]['ready'])

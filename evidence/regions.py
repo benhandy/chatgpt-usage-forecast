@@ -13,7 +13,7 @@ _LABELS = {('record type', 'label', 'value'), ('header', 'value'),
            ('account movement', 'value'), ('invoice particulars', 'entry'),
            ('field', 'value'), ('label', 'value')}
 _TITLE = re.compile(r'(?:(?:[a-z]+ ){0,4}(?:invoice|billing)|master folio|'
-                    r'usage detail|consumption|job details|months billed individually|invoice details|line items)', re.I)
+                    r'usage details?|consumption|job details|months billed individually|invoice details|line items)', re.I)
 _UNSAFE = re.compile(r'draft|provisional|cancel|supersed|void|pro ?forma|estimate|'
                      r'budget|forecast|sample|example|previous|original|other|'
                      r'amend|revis|replace|credit|disput|cents|thousand|million|micro', re.I)
