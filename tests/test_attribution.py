@@ -59,4 +59,3 @@ class Reporting(unittest.TestCase):
         renamed = compare(v,self.view(self.put(old.replace('Answer','Reply'))))
         self.assertEqual((renamed['unmatched'],renamed['added'],renamed['removed']), (2,10125000,12000000))
         self.assertFalse(renamed['matches'])
-

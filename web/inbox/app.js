@@ -207,6 +207,14 @@ async function init(upload = null, present = () => true, deadline, options = {})
   $("brief").onclick = () => finance(ctx);
   if (upload || old) history.replaceState(null, "", upload ? "/workspace#analysis" : entry);
   await openLocation();
+  if (upload && !selection && ctx === next) {
+    const title = document.querySelector(".recorded h1");
+    if (title) {
+      title.tabIndex = -1;
+      window.scrollTo(0, 0);
+      title.focus({preventScroll:true});
+    }
+  }
 }
 async function openLocation() {
   const current = ctx;

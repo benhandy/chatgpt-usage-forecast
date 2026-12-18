@@ -1,3 +1,4 @@
+.recorded h1:focus-visible { outline:2px solid; outline-offset:4px; }
 .workAdd { border-block:1px solid var(--line); padding:15px 0; margin:18px 0; }
 .workAdd p { margin:0; font-weight:550; }
 #work { margin:8px 0 44px; }
@@ -50,4 +51,3 @@
   #work .workLine { display:grid!important; break-inside:avoid; }
   .movements { max-height:none; }
 }
-

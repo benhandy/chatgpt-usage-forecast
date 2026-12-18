@@ -50,6 +50,7 @@ const origin = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     });
     await click("applyDetails");
     await p.waitForSelector(".trialResult");
+    await p.waitForSelector(".recorded h1:focus");
     assert.match(await text(".recorded"),/7,940[\s\S]*7,400/);
     await click("earlierWork");
     await file("workflowFile",earlier);
