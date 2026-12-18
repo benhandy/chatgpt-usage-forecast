@@ -116,3 +116,12 @@ class ImportGuards(unittest.TestCase):
             raw = (f'Invoice ID,{name},Type,Currency,Amount\n'
                    'A,2026-03,Service,USD,30\nA,2026-04,Total,USD,30').encode()
             self.assertFalse(review([raw])[0]['ready'])
+
+    def test_missing_scope_is_not_described_as_a_conflict(self):
+        from benchmark.workbook import workbook
+        detail = [['Invoice ID','Service month','Amount','Currency'],['01','2026-03',12,'USD']]
+        check = [['Invoice ID','Type','Amount','Currency','Account ID'],['01','Total',12,'USD','02']]
+        data = workbook({'Charges':detail,'Summary':check})
+        preview = review([data])[0]
+        self.assertFalse(preview['ready'])
+        self.assertIn('lacks a matching account', preview['items'][0]['error'])

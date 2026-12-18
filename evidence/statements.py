@@ -75,6 +75,7 @@ def check_fact(facts, field, value, where):
         value = c.day(value, None, where)[0].isoformat()[:7]
     label = ('invoice identifier' if field in _INVOICE else 'service month' if name == 'period'
              else 'currency' if name == 'currency' else 'revision' if 'revision' in name or 'version' in name
+             else 'billing month' if name == 'billingmonth' else 'group' if field in _DIMENSIONS
              else 'account or legal entity')
     require(value and facts.setdefault(name, value) == value,
             f'{where} has a missing or conflicting {label}. Separate the statements.')
@@ -265,8 +266,14 @@ def linked(entries, *, partitioned=False):
     for field, value in right.items():
         if field == 'period' and field not in left:
             continue  # Compare against complete, parsed service dates in attach().
-        require(left.get(field) == value,
+        if field not in left:
+            label = ('billing month' if field == 'billingmonth' else
+                     'revision' if 'revision' in field or 'version' in field else
+                     'invoice reference' if field in _INVOICE else 'account or entity')
+            raise c.Invalid(f'The detail lacks a matching {label} field. Include the same field on both sheets.')
+        require(left[field] == value,
                 'The invoice identifier differs between sheets.' if field in _INVOICE else
+                'The billing months differ between sheets.' if field == 'billingmonth' else
                 'The service months differ between sheets.' if field == 'period' else
                 'The account, entity or revision differs between sheets. Separate the statements.')
     valid_dates = _PERIOD | _START
