@@ -102,6 +102,9 @@ async function checkLayout(p, state) {
     await checkLayout(p, "difference");
     await p.setInputFiles("#addFiles", csv("%PDF-1.7"));
     await seen(".fileError:focus");
+    assert.match(await text(), /Changes on hold/i);
+    assert.doesNotMatch(await text(), /186\.40|186\.41/);
+    assert.doesNotMatch(await p.innerText("#readFiles"), /186\.40|186\.41/);
     assert(await p.isHidden("#openBatch"));
     await p.keyboard.press("Escape");
     await seen("#clear");
