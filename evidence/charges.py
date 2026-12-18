@@ -109,7 +109,7 @@ def kind(s, cloud):
              'closingbalance','remainingbalance','outstandingbalance'):
         return 'amount due'
     if k in ('total','invoicetotal','statementtotal','grandtotal','newcharges','currentcharges',
-             'currentchargestotal','currentperiodcharges','nettotal','totalnewcharges','totalcurrentcharges','totalamount','totalbilled','totalcharges'):
+             'totalforthisperiod','totalforcurrentperiod','currentchargestotal','currentperiodcharges','nettotal','totalnewcharges','totalcurrentcharges','totalamount','totalbilled','totalcharges'):
         return 'total'
     if k.startswith('subtotal') or k.endswith('subtotal'):
         return 'subtotal'
@@ -714,6 +714,9 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None, independent
         require(len(set(fields).intersection(ID)) <= 1,
                 'Use one line identifier to check for repeated charges.')
         if set(fields).intersection(INVOICE):
+            for field in set(fields).intersection(INVOICE):
+                require(all(d.get(field) or d['type'] in SUMMARY for _,d in lines),
+                        'A charge has no invoice key. Identify its invoice before adding it.')
             require('chargeperiod' not in fields,
                     'Use one explicit service month or service date instead of an additional charge period.')
             if any(d['type'] in SUMMARY for _,d in lines):

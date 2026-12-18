@@ -311,6 +311,8 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
         if workspace_scope is not None and sheet != original:
             _workspace(sheet, workspace_scope)
         if match := _detect(sheet):
+            if match[2] == 'invoice' and not match[3]:
+                statements.key_columns(idx, sheet, match, multi=len(sheets) > 1)
             if len(sheets) > 1 and 'invoiceid' in match[1]:
                 # An alias useful for reading one export need not denote the
                 # same key in a different accounting system's summary.

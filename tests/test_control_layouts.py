@@ -60,3 +60,16 @@ class Controls(TestCase):
             raw = (month+',Invoice ID,Type,Currency,Amount\n2025-06,A,Service,USD,20\n'
                    '2025-05,A,Service,USD,30\n2025-06,A,Total,USD,50').encode()
             self.assertFalse(review([raw])[0]['ready'])
+
+    def test_row_identity_and_unassigned_costs(self):
+        raw = (b'Invoice identifier,Row ID,Charge type,Value,Currency\n'
+               b'01,A,Service,4,USD\n01,A,Service,5,USD\n01,,Current charges,9,USD')
+        self.assertFalse(review([raw])[0]['ready'])
+        self.assertFalse(review([raw.replace(b'01,A,Service,5',b',B,Service,5')])[0]['ready'])
+        self.assertTrue(review([raw.replace(b'01,A,Service,5',b'01,B,Service,5')])[0]['reconciled'])
+
+    def test_explicit_description_cannot_override_summary(self):
+        raw = (b'Type,Description,Amount,Currency\nCharge,Compute,3,USD\n'
+               b'Current charges,Total for this period,3,USD')
+        self.assertTrue(review([raw])[0]['reconciled'])
+        self.assertFalse(review([raw.replace(b'Current charges',b'Charge')])[0]['ready'])

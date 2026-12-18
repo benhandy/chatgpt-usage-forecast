@@ -498,3 +498,29 @@ def attach(ledger, entry, lines, notes, choices=None):
         notes.append(f'{loc} · {k} {c.fmt(n,code)} excluded · ' +
                      (f'difference {c.fmt(diff,code)}' if diff else 'exact match'))
     ledger['joined'] = True
+
+
+def key_columns(index, sheet, match, *, multi):
+    """A plausible new namespace is a restriction, never a matching key.
+
+    Within a single export its literal value must stay constant. Never let
+    an unclassified bill identifier leak through a partial sheet join.
+    """
+    offset, fields, _, _, _ = match
+    candidates = [i for i,f in enumerate(fields)
+                  if f not in _KEYS and f not in c.ID
+                  and f.startswith(('invoice','invref','invkey','invid','invno','bill','document','statement'))
+                  and f.endswith(('key','id','ref','reference','uid','nbr','number','no','serial'))]
+    if not candidates:
+        return
+    reason = f'Sheet {index} has another document key. Identify one invoice per table before combining records.'
+    require(not multi, reason)
+    scope = _SCOPE | _PERIOD | set(c.BILLING) | {'statementmonth','rev','acct','vendor','provider'}
+    for i in set(candidates) | {j for j, f in enumerate(fields) if f in scope}:
+        value = None
+        for j, (row,cells) in enumerate(sheet[offset+1:]):
+            if not j % 1024:
+                c.checkpoint()
+            require(i < len(cells) and cells[i] and cells[i] == cells[i].strip()
+                    and (value is None or value == cells[i]), reason)
+            value = cells[i]

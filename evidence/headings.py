@@ -13,35 +13,35 @@ from . import charges as c, export_profiles, operational, tables
 # Closed spelling variants only. In particular, a qualifier on a monetary
 # field is never removed to force a match on "amount" or "cost".
 _NAMES = {
-    'lineid': ('line ref', 'line ref.', 'line reference', 'id de ligne', 'id riga', 'id da linha', 'positions id', 'linereference', 'entry id', 'entryid', 'ligne',
+    'lineid': ('line key', 'invoice line key', 'line ref', 'line ref.', 'line reference', 'id de ligne', 'id riga', 'id da linha', 'positions id', 'linereference', 'entry id', 'entryid', 'ligne',
                'ligne id', 'posición', 'línea', 'position', 'line identifier', 'id ligne', 'id de línea', 'zeilen id'),
     'invoice': ('facture', 'factura', 'rechnung', 'fattura', 'fatura'),
     'invoiceid': ('invoice identifier', 'internal invoice id', 'invoice internal id',
-                  'id de facture', 'id de factura', 'id da fatura', 'id fattura', 'rechnungs id'),
-    'invoicenumber': ('invoice no', 'invoice no.', 'invoice #', 'printed invoice number',
+                  'id facture', 'id de facture', 'id de factura', 'id da fatura', 'id fattura', 'rechnungs id'),
+    'invoicenumber': ('invoice no', 'invoice no.', 'invoiceno', 'invoice nbr', 'invoice #', 'printed invoice number',
                       'n° de facture', 'nº de facture', 'nº de factura', 'numéro de facture', 'número de factura', 'rechnungsnummer',
                       'numero fattura', 'número da fatura'),
-    'issuer': ('rechnungssteller', 'anbieter', 'invoice issuer', 'émetteur', 'emisor', 'aussteller', 'emittente', 'emitente'),
+    'issuer': ('rechnungssteller', 'anbieter', 'invoice issuer', 'issued by', 'billed by', 'issuing entity', 'émetteur', 'emisor', 'aussteller', 'emittente', 'emitente'),
     'entity': ('legal entity', 'legalentity', 'entité juridique', 'entidad legal'),
     'billedentity': ('bill to entity', 'entité facturée', 'entidad facturada'),
-    'revision': ('invoice revision', 'révision', 'revisión', 'revisione', 'revisão'),
-    'account': ('compte', 'cuenta', 'konto', 'conta', 'conto'),
+    'revision': ('rev', 'invoice revision', 'révision', 'revisión', 'revisione', 'revisão'),
+    'account': ('acct', 'compte', 'cuenta', 'konto', 'conta', 'conto'),
     'accountid': ('account identifier', 'id du compte', 'id de cuenta', 'konto id', 'id da conta'),
     'accountnumber': ('account #', 'account no', 'account no.', 'numéro de compte', 'número de cuenta', 'kontonummer'),
-    'billingmonth': ('bill month', 'mese di fatturazione', 'mês de faturação', 'mês de faturamento', 'periodo de facturación', 'abrechnungszeitraum', 'month of billing', 'mois de facturation', 'mes de facturación', 'abrechnungsmonat'),
+    'billingmonth': ('bill month', 'mese di fatturazione', 'mês de faturação', 'mês de faturamento', 'periodo de facturación', 'abrechnungszeitraum', 'month billed', 'invoicing month', 'month of billing', 'mois de facturation', 'mes de facturación', 'abrechnungsmonat'),
     'servicedate': ('date of service', 'service day', 'date de service', 'fecha de servicio', 'leistungsdatum',
                     'data do serviço', 'data del servizio'),
     'postingdate': ('date posted', 'date de comptabilisation', 'fecha de contabilización', 'buchungsdatum'),
     'servicemonth': ('month of service', 'mois de service', 'mes de servicio', 'leistungsmonat',
                      'mês do serviço', 'mese del servizio'),
     'project': ('project code', 'projectcode', 'project name', 'projectname', 'projet', 'proyecto', 'projekt'),
-    'linetype': ('entry type', 'entrytype', 'transactiontype', 'item type', 'itemtype', 'typ', 'transaction type', 'record type', 'row type', 'line category', 'line item type',
+    'linetype': ('entry type', 'entrytype', 'transactiontype', 'item type', 'itemtype', 'typ', 'transaction type', 'record kind', 'record type', 'row type', 'line category', 'line item type',
                  'type de ligne', 'tipo de línea', 'tipo de linha', 'tipo di riga', 'tipo', 'zeilentyp', 'buchungsart', 'art'),
     'description': ('details', 'item description', 'service description', 'descripción', 'libellé', 'beschreibung'),
     'status': ('invoice status', 'invoicestatus', 'statement status', 'billing status', 'état', 'estado', 'statut'),
     'currency': ('curr', 'iso currency', 'iso currency code', 'currency iso code',
                  'devise', 'moneda', 'divisa', 'währung', 'moeda', 'valuta'),
-    'amount': ('amt', 'importe', 'monto', 'montant', 'betrag', 'importo', 'montante', 'valor'),
+    'amount': ('signed amount', 'signedamount', 'posted amount', 'monetary amount', 'amt', 'importe', 'monto', 'montant', 'betrag', 'importo', 'montante', 'valor'),
     'lineamount': ('line value', 'item amount', 'line item amount', 'montant de la ligne'),
     'billedamount': ('amount billed', 'billed total', 'total billed', 'billed charges',
                      'montant facturé', 'importe facturado', 'rechnungsbetrag'),
@@ -115,6 +115,10 @@ def _words(value):
 def _rename(headers, multi=False):
     fields = {c.key(h) for h in headers}
     aliases = {}
+    # Row ID can only stand for the charge key when the invoice has
+    # no independent line identifier or operational period binding.
+    if not fields.intersection(c.ID + c.END) and fields.intersection({'rowid'}):
+        aliases.update({'rowid':'lineid','row id':'lineid'})
     if not multi and not fields.intersection(('account', 'accountid', 'billingaccountid')):
         aliases['account name'] = aliases['accountname'] = 'account'
     if not multi and not fields.intersection(c.INVOICE):
