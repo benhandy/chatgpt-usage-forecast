@@ -1,6 +1,17 @@
-"""Join an explicit statement summary to detail without promoting it to a charge."""
+"""Relate complete, explicitly identified worksheet sections. Never search subsets by value."""
 from . import charges as c
 from .charges import require
+
+
+_INVOICE = {'invoiceid', 'invoicenumber'}
+_PERIOD = {'month', 'period', 'servicemonth'}
+_START = {'servicedate', 'usagedate', 'serviceperiodstart', 'servicestart', 'billingperiodstart', 'periodstart'}
+_SCOPE = {'account', 'accountid', 'accountname', 'billingaccount', 'billingaccountid',
+          'entity', 'entityid', 'legalentity', 'legalentityid', 'workspace', 'workspaceid',
+          'organization', 'organizationid', 'company', 'companyid', 'customer', 'customerid',
+          'tenantid', 'revision', 'revisionid', 'version', 'invoicerevision', 'invoiceversion',
+          'originalinvoiceid', 'originalinvoicenumber'}
+_KEYS = _INVOICE | _SCOPE | _PERIOD | set(c.CURRENCY)
 
 
 def section(entry):
@@ -8,136 +19,322 @@ def section(entry):
     if role != 'invoice' or profile:
         return role
     idx = c.first(fields, c.KIND)
-    if idx is None:
-        return 'detail'
-    # Inspect at most a small control table. A regular invoice may include
-    # its own closing rows, so a single recognized footer proves nothing.
-    rows = sheet[offset + 1:]
-    if len(rows) > 32:
+    if idx is None or len(sheet) - offset > 101:
         return 'detail'
     try:
-        labels = {c.kind(cells[idx], None) for _,cells in rows if idx < len(cells)}
+        labels = {c.kind(cells[idx], None) if idx < len(cells) else None
+                  for _, cells in sheet[offset + 1:]}
     except c.Invalid:
         return 'detail'
-    if labels and labels <= c.SUMMARY and labels & {'total','amount due'}:
-        return 'summary'
-    return 'detail'
+    return 'summary' if labels and labels <= c.SUMMARY else 'detail'
 
 
-def _single(entry, index):
-    _,sheet,(offset,fields,*_) = entry
-    values = {cells[index].strip() if index < len(cells) else '' for _,cells in sheet[offset+1:]}
-    require(len(values) == 1 and '' not in values,
-            'Include a consistent invoice ID, period and currency on both sheets.')
-    return values.pop()
+def vertical(index, sheet):
+    """A closed two-column statement. Preserve each signed value in physical column B."""
+    if not 3 <= len(sheet) <= 32 or any(len(cells) != 2 for _, cells in sheet):
+        return None
+    facts, controls = {}, []
+    for row, (label, value) in sheet:
+        key = c.key(label)
+        if key in _KEYS:
+            if key in facts or not value.strip():
+                return None
+            facts[key] = value
+            continue
+        if key == 'unpaidpriorbalance':
+            label = 'Prior balance'
+        try:
+            kind = c.kind(label, None)
+        except c.Invalid:
+            return None
+        if kind not in c.SUMMARY or kind == 'subtotal':
+            return None
+        controls.append((row, label, value))
+    if not controls or len(_INVOICE & facts.keys()) != 1 or not facts.keys() & set(c.CURRENCY):
+        return None
+    fields = ['type', 'amount', *facts]
+    rows = [(None, fields)] + [(row, [label, value, *facts.values()]) for row, label, value in controls]
+    return index, rows, (0, fields, 'invoice', None, {1: ('amount', '')})
+
+
+def _name(field):
+    if field in c.CURRENCY:
+        return 'currency'
+    if field in _PERIOD:
+        return 'period'
+    return field
+
+
+def _put(facts, field, value, where):
+    name = _name(field)
+    value = value.strip()
+    if name == 'currency':
+        value = value.upper()
+    if name == 'period':
+        require(len(value) == 7, f'{where} needs a service month in YYYY-MM format.')
+        value = c.day(value, None, where)[0].isoformat()[:7]
+    label = ('invoice identifier' if field in _INVOICE else 'service month' if name == 'period'
+             else 'currency' if name == 'currency' else 'revision' if 'revision' in name or 'version' in name
+             else 'account or legal entity')
+    require(value and facts.setdefault(name, value) == value,
+            f'{where} has a missing or conflicting {label}. Separate the statements.')
+
+
+def _facts(entry, *, summary=False, standalone=False):
+    """Read explicit keys on all charges. An empty subtotal cell is no evidence."""
+    index, sheet, (offset, fields, _, _, _) = entry
+    keys = [(i, f) for i, f in enumerate(fields) if f in _KEYS]
+    currency_count = sum(f in c.CURRENCY for f in fields)
+    require(len(fields) == len(set(fields)) and int(not standalone) <= currency_count <= 1,
+            f'Sheet {index} needs distinct headings and one currency column.')
+    require(len(_INVOICE.intersection(fields)) <= 1 and 'statementid' not in fields,
+            f'Sheet {index} has competing identifiers. Keep one invoice identifier.')
+    require(not set(fields) & {'billingmonth','billingperiod','serviceperiod','invoicemonth'},
+            f'Check the additional period on sheet {index}. Use a single service month.')
+    if not summary:
+        starts = _START.intersection(fields)
+        require(len(starts) <= 1 and len(set(c.END).intersection(fields)) <= 1,
+                f'Sheet {index} has competing service dates. Keep one service window.')
+    kind = c.first(fields, c.KIND)
+    identifier = c.first(fields, c.ID)
+    facts, seen = {}, set()
+    for row, cells in sheet[:offset]:
+        if len(cells) >= 2 and not any(cells[2:]) and (field := c.key(cells[0])) in _KEYS:
+            _put(facts, field, cells[1], f'Sheet {index}, row {row}')
+    for n, (row, cells) in enumerate(sheet[offset+1:]):
+        if not n % 1024:
+            c.checkpoint()
+        where = f'Sheet {index}, row {row}' if isinstance(row, int) else f'Row {row}'
+        label = cells[kind] if not summary and kind is not None and kind < len(cells) else ''
+        control = c.kind(label, None) in c.SUMMARY
+        if control and c.key(label) == 'projectsubtotal':
+            require(any(f in ('project', 'projectid') and cell.strip() for f, cell in zip(fields, cells)),
+                    f'{where} needs a project for the subtotal.')
+        for i, field in keys:
+            value = cells[i].strip() if i < len(cells) else ''
+            if value or not control or field in c.CURRENCY:
+                _put(facts, field, value, where)
+        if control or summary or identifier is None:
+            continue
+        line = cells[identifier].strip() if identifier < len(cells) else ''
+        require(line and line not in seen,
+                f'{where} has a missing or repeated line ID. Check for overlapping exports.')
+        seen.add(line)
+    return facts
+
+
+class _Partitions(list):
+    """Sheet indices plus the public locations of the original column headings."""
+    def __init__(self):
+        super().__init__()
+        self.locations = []
+
+
+def partition_notes(indices):
+    return ['The detail sheets share one invoice and have distinct line IDs.', *indices.locations]
+
+
+def _schema(fields):
+    # Only equivalent headings. Do not conflate invoice numbers with IDs,
+    # gross with net, or identifiers with account or project names.
+    aliases = {'type': 'linetype', 'kind': 'linetype', 'linekind': 'linetype',
+               'chargetype': 'linetype', 'lineamount': 'amount'}
+    return [aliases.get(f, _name(f)) for f in fields]
 
 
 def partitions(entries):
-    """Stitch only disjoint partitions of one explicitly identified invoice."""
-    details = [e for e in entries if section(e)=='detail']
-    if len(details)<2 or len(details)!=sum(section(e)!='summary' for e in entries):
+    """Join all disjoint project tabs for one bill, or join none."""
+    details = [e for e in entries if section(e) == 'detail']
+    summaries = [e for e in entries if section(e) == 'summary']
+    if len(details) < 2 or len(details) + len(summaries) != len(entries):
         return entries, []
-    index,first,match = details[0]
-    off,keys = match[:2]
-    if not {'invoiceid','lineid','project'} <= set(keys):
+    index, first, match = details[0]
+    off, keys = match[:2]
+    shape = _schema(keys)
+    dimension = c.first(keys, ('projectid', 'project', 'department', 'costcenter'))
+    identifier = c.first(keys, c.ID)
+    if (not _INVOICE.intersection(keys) or identifier is None or
+            not all(shape) or len(set(shape)) != len(shape)):
         return entries, []
-    if any(m[1] != keys for _,_,m in details):
+    groups, identifiers, rows, indices = set(), set(), [], _Partitions()
+    identity = None
+    normal = 0
+    for entry in details:
+        idx, sheet, (offset, fields, _, _, cols) = entry
+        schema = _schema(fields)
+        if len(schema) != len(shape) or set(schema) != set(shape):
+            return entries, []
+        order = [schema.index(name) for name in shape]
+        require(not any(ch in sheet[offset][1][i] for i in cols for ch in '$€£¥%¢'),
+                f'Check the currency and amount units on sheet {idx}.')
+        facts = _facts(entry, standalone=not summaries)
+        if identity is None:
+            identity = facts
+        if facts != identity:
+            return entries, []
+        here, memo = set(), True
+        kind = c.first(keys, c.KIND)
+        for n, (number, cells) in enumerate(sheet[offset+1:]):
+            if not n % 1024:
+                c.checkpoint()
+            require(not any(cells[len(fields):]), f'Sheet {idx}, row {number} exceeds the header.')
+            aligned = [cells[i] if i < len(cells) else '' for i in order]
+            label = aligned[kind] if kind is not None else ''
+            category = c.kind(label, None)
+            if category in c.SUMMARY:
+                require(category == 'subtotal' and dimension is not None and aligned[dimension].strip() in here,
+                        f'Sheet {idx}, row {number} needs a subtotal for its own project.')
+            else:
+                line = aligned[identifier].strip()
+                require(line not in identifiers,
+                        f'Sheet {idx}, row {number} repeats a line ID. Check for overlapping exports.')
+                identifiers.add(line)
+                memo &= c.key(label) in ('creditmemo', 'creditnote')
+                here.add(aligned[dimension].strip() if dimension is not None else '')
+            rows.append((f'{number} on sheet {idx}', aligned))
+        if not memo:
+            normal += 1
+            if not here or '' in here:
+                if dimension is not None:
+                    return entries, []
+            require(not groups & here, 'Some sheets cover the same project. Separate overlapping reports.')
+            groups.update(here)
+        indices.append(idx)
+        locations = ', '.join(c.letter(order[i]) for i in match[4])
+        indices.locations.append(f'Sheet {idx} · header row {sheet[offset][0]} · amount {locations} · ' +
+                                 ('credit memo' if memo else 'distinct project detail' if dimension is not None else 'detail'))
+    if not normal:
         return entries, []
-    groups, identifiers, ids, rows = set(),set(),set(),[]
-    dims = [k for k in ('invoiceid','entity','legalentity','entityid','account','accountid',
-                        'billingaccountid','workspace','revision','version') if k in keys]
-    for idx,sheet,m in details:
-        values = sheet[m[0]+1:]
-        here = set()
-        for number, cells in values:
-            item = dict(zip(keys,cells))
-            if not all(item.get(k,'').strip() for k in ('lineid','project',*dims)):
-                return entries, []
-            ids.add(tuple(item[k] for k in dims))
-            if len(ids)>1:
-                return entries, []
-            key = item['lineid']
-            require(key not in identifiers, 'A line ID repeats across sheets. Check for overlapping exports.')
-            identifiers.add(key)
-            here.add(item['project'])
-            rows.append((f'{number} on sheet {idx}',cells))
-        require(not here & groups, 'Some sheets cover the same project. Separate overlapping reports.')
-        groups.update(here)
-    joined = (index, first[:off+1]+rows, match)
-    return [joined]+[e for e in entries if section(e)=='summary'], [idx for idx,_,_ in details]
+    joined = (index, first[:off+1] + rows, match)
+    return [joined, *summaries], indices
 
 
 def linked(entries):
-    if len(entries) != 2 or {section(e) for e in entries} != {'summary','detail'}:
+    if len(entries) < 2:
         return None
+    roles = [section(e) for e in entries]
+    if 'summary' not in roles:
+        return None
+    require(sorted(roles) == ['detail', 'summary'],
+            'The summary has competing sections. Check invoice IDs, accounts, revisions and project overlap.')
     detail, summary = sorted(entries, key=section)
-    a,b = detail[2][1],summary[2][1]
-    ids = set(a) & set(b) & {'invoiceid','invoicenumber'}
-    if not ids:
-        if set(b) != {'metric','currency','amount'} or 'invoiceid' not in a:
-            return None
-        # A workbook-level control has no independent account key. It can
-        # check one document, never several bills or a separate attachment.
-        for k in ('invoiceid','accountid','account','entity','legalentity','revision','version'):
-            if k in a:
-                _,sheet,(off,fields,*_) = detail
-                values = {r[a.index(k)].strip() for _,r in sheet[off+1:] if len(r)>a.index(k)}
-                require(len(values-{''})==1, 'Separate invoices or revisions before checking a workbook total.')
-        return detail,summary
-    # Narrow, explicit correspondence only. Do not stitch on amount, date,
-    # filename, company name, project or row position.
-    for options in (('invoiceid','invoicenumber'), ('period','month','servicemonth'), c.CURRENCY):
-        names = (set(a) | set(b)) & set(options)
-        require(len(names)==1 and names <= set(a) & set(b),
-                'Use the same invoice, period and currency fields on both sheets.')
-        k = names.pop()
-        require(_single(detail,a.index(k)) == _single(summary,b.index(k)),
-                'The invoice, period or currency differs between sheets. Check the export.')
-    for k in ('account','accountid','billingaccountid','entity','entityid','workspace','revision'):
-        if k in a or k in b:
-            require(k in a and k in b and _single(detail,a.index(k)) == _single(summary,b.index(k)),
-                    'The scope differs between these sheets. Separate the statements.')
-    return detail, summary
+    a, b = detail[2][1], summary[2][1]
+    left, right = _facts(detail), _facts(summary, summary=True)
+    metric = set(b) == {'metric', 'currency', 'amount'}
+    if metric:
+        # Legacy three-column workbook control, never an external attachment.
+        require('invoiceid' in a and left.get('invoiceid'),
+                'A workbook total needs a single identified invoice.')
+    else:
+        require(len(_INVOICE.intersection(a, b)) == 1,
+                'Use the same kind of invoice identifier on detail and summary. An amount cannot identify a bill.')
+    require(left.get('currency') == right.get('currency'),
+            'The currencies differ between sheets. Check each currency separately.')
+    for field, value in right.items():
+        if field == 'period' and field not in left:
+            continue  # Compare against complete, parsed service dates in attach().
+        require(left.get(field) == value,
+                'The invoice identifier differs between sheets.' if field in _INVOICE else
+                'The service months differ between sheets.' if field == 'period' else
+                'The account, entity or revision differs between sheets. Separate the statements.')
+    require((_PERIOD | _START).intersection(a) and a[c.first(a, c.DATE)] in _PERIOD | _START,
+            'Supply a service date or service month for each line. A posting date cannot establish the month.')
+    index, rows, match = summary
+    return detail, (index, _Summary(rows, right, left.get('period')), match)
 
 
-def attach(ledger, entry, lines, notes):
+class _Summary(list):
+    """Keep the scope discovered before numeric parsing for the final date check."""
+    def __init__(self, rows, facts, detail_month):
+        super().__init__(rows)
+        self.facts = facts
+        self.detail_month = detail_month
+
+
+def _controls(entry, lines, choices, independent_total=None, notes=None):
     index, sheet, (offset, fields, role, profile, cols) = entry
-    allowed = set(c.KIND+c.CURRENCY) | {'invoiceid','invoicenumber','period','month','servicemonth',
-        'account','accountid','billingaccountid','entity','entityid','workspace','revision','amount'}
-    require(len(fields)==len(set(fields)) and set(fields)<=allowed and
-            len(set(fields)&set(c.KIND))==1 and len(cols)==1 and list(cols.values())==[('amount','')],
+    allowed = set(c.KIND) | _KEYS | {'amount', 'billedamount', 'totalamount', 'invoiceamount',
+        'decimalmark', 'decimalseparator', 'decimalsymbol', 'decimalnotation'}
+    require(set(fields) <= allowed and len(set(fields) & set(c.KIND)) == 1 and len(cols) == 1
+            and not next(iter(cols.values()))[1],
             'Use one signed amount column and one line type for the statement summary.')
-    require(len(ledger['groups'])==1 and ledger['dated'] and ledger['low'].month==ledger['high'].month
-            and ledger['low'].year==ledger['high'].year,
-            'The sheets need one matching service month and currency.')
-    code,g = next(iter(ledger['groups'].items()))
+    cf = fields[c.first(fields, c.CURRENCY)]
+    choice = {'numbers': choices['summaryNumbers']} if 'summaryNumbers' in choices else {}
+    try:
+        i, _, values = c.candidates(lines, fields, cols, cf, choice,
+                                    independent_total=independent_total, notes=notes)
+    except c.Question as question:
+        if question.data['key'] == 'numbers':
+            text = question.data['text'].replace('in this file', f'on summary sheet {index}')
+            question.data.update(key='summaryNumbers', text=text,
+                                 why=f"Summary sheet {index} · " + question.data['why'])
+        raise
+    require(not any(ch in sheet[offset][1][i] for ch in '$€£¥%¢'),
+            f'Check the currency and amount units on sheet {index}.')
+    controls = {}
+    for (row, d), (currency, n) in zip(lines, values, strict=True):
+        k = d['type']
+        require(k in c.SUMMARY and k not in controls and k != 'subtotal',
+                f'Check the summary on sheet {index}, row {row}. Use one entry per balance or total.')
+        controls[k] = (row, n)
+    return i, values[0][0], controls
+
+
+def control(entry, lines, choices):
+    """Only a separately resolved current-charge control can constrain a detail reading."""
+    try:
+        _, code, controls = _controls(entry, lines, choices)
+    except c.Question:
+        return None
+    if 'total' in controls:
+        return code, controls['total'][1]
+
+
+def attach(ledger, entry, lines, notes, choices=None):
+    index, sheet, (offset, fields, role, profile, cols) = entry
+    require(len(ledger['groups']) == 1 and ledger['dated'] and ledger['low'].month == ledger['high'].month
+            and ledger['low'].year == ledger['high'].year,
+            'All charge lines need a service date in one month and a single currency. Check missing or conflicting dates.')
+    code, g = next(iter(ledger['groups'].items()))
     require('account' not in g, 'Account entries appear on both sheets. Keep one summary.')
-    cf = fields[c.first(fields,c.CURRENCY)]
-    i,style,values = c.candidates(lines,fields,cols,cf,{})
-    if 'metric' in fields:
+    month = ledger['low'].isoformat()[:7]
+    facts = sheet.facts
+    require(sheet.detail_month in (None, month),
+            'The stated service month on the detail sheet differs from the charge dates.')
+    require(facts.get('period', month) == month,
+            'The summary month differs from the service dates. Check the period on both sheets.')
+    independent = (code, g['total']) if not any(d for _, _, _, d in g['checks']) else None
+    proof = []
+    i, currency, controls = _controls(entry, lines, choices or {}, independent, proof)
+    require(currency == code, 'Detail and summary have different currencies.')
+    if not _INVOICE.intersection(fields):
         require(len(ledger['invoices']) == 1 and all(d.get('invoiceid') for d in ledger['rows']),
                 'A workbook total needs one invoice ID across every charge.')
         basis = 'Workbook control for the only invoice. The summary carries no independent invoice ID.'
     else:
-        basis = 'Summary matched by invoice ID, month and currency.'
-    notes.append(f'Sheet {index} · header row {sheet[offset][0]} · amount {c.letter(i)} · ' + basis)
-    controls = {}
-    for (row,d),(currency,n) in zip(lines,values):
-        k = d['type']
-        require(currency==code and k in c.SUMMARY and k not in controls and k!='subtotal',
-                f'Check the summary on sheet {index}, row {row}. Use one entry per balance or total.')
-        controls[k] = (row,n)
+        key = 'invoice ID' if 'invoiceid' in fields else 'invoice number'
+        basis = f'Summary matched by {key} and currency to one invoice.'
+    when = ledger['low'].strftime('%B %Y')
+    if 'period' in facts:
+        basis += f' The stated month matches the detail for {when}.'
+    else:
+        basis += f' The summary has no month. Every detail line places service in {when}.'
+    location = f'header row {sheet[offset][0]}' if sheet[offset][0] is not None else 'labels in A'
+    notes.append(f'Sheet {index} · {location} · amount {c.letter(i)} · ' + basis)
+    notes.extend(f'Summary sheet {index} · {why}' for why in proof)
     start = len(g['checks'])
     if 'total' in controls:
         row, n = controls.pop('total')
         g['statement'] = n
-        g['checks'].append((row,'total',n,g['total']-n))
+        g['checks'].append((row, 'total', n, g['total'] - n))
     if controls:
         g['account'] = controls
-        c.settle(g,code,notes)
+        balances = []
+        c.settle(g, code, balances)
+        notes.extend(f'Sheet {index} · {label}' for label in balances)
     ledger['control_locations'] = {i: f'Sheet {index} · row {row}'
-                                   for i,(row,*_) in enumerate(g['checks'][start:],start)}
-    for row,k,n,diff in g['checks'][start:]:
-        notes.append(f'Row {row} · {k} {c.fmt(n,code)} excluded · ' +
+                                   for i, (row, *_) in enumerate(g['checks'][start:], start)}
+    for row, k, n, diff in g['checks'][start:]:
+        notes.append(f'Sheet {index} · row {row} · {k} {c.fmt(n,code)} excluded · ' +
                      (f'difference {c.fmt(diff,code)}' if diff else 'exact match'))
     ledger['joined'] = True
