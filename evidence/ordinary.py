@@ -311,8 +311,6 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
         if workspace_scope is not None and sheet != original:
             _workspace(sheet, workspace_scope)
         if match := _detect(sheet):
-            if match[2] == 'invoice' and not match[3]:
-                statements.key_columns(idx, sheet, match, multi=len(sheets) > 1)
             if len(sheets) > 1 and 'invoiceid' in match[1]:
                 # An alias useful for reading one export need not denote the
                 # same key in a different accounting system's summary.
@@ -344,6 +342,9 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
             if (fields.count('statementid') == 1 and not set(c.INVOICE) & set(fields)
                     and 'billingdocumentid' not in fields):
                 fields[fields.index('statementid')] = 'invoiceid'
+    for idx, sheet, match in candidates:
+        if match[2] == 'invoice' and not match[3]:
+            statements.key_columns(idx, sheet, match, multi=len(sheets) > 1)
     groups = _separate(candidates) if len(candidates) > 1 else None
     require(not covers or (not groups and len(covers)==1),
             'Check the cover against a single statement.')
