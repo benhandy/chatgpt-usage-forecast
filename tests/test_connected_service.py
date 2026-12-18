@@ -168,3 +168,21 @@ class BillScope(TestCase):
                 doc['payload'].update(file=b64encode(raw).decode(),sha256=digest(raw))
                 result = bill(doc,rule)
                 self.assertEqual(bool(result['metrics']),other == 'north',name)
+
+    def test_gap_includes_only_safe_printed_coordinates(self):
+        import base64
+        from benchmark.workbook import workbook
+        from connected.analysis import bill
+        from connected.registry import digest
+        rule, doc = package('bridge')
+        del rule['crosswalk']
+        raw = workbook({
+            'Private name': [['Invoice ID', 'Type', 'Currency', 'Amount', 'Service date'],
+                             ['ID-2', 'Service', 'USD', '23', '2025-04-04']],
+            'Private total': [['Invoice ID', 'Type', 'Currency', 'Amount'], ['ID-2', 'Total', 'USD', '23.01']],
+        })
+        doc['payload'].update(file=base64.b64encode(raw).decode(), sha256=digest(raw))
+        result = bill(doc, rule)
+        self.assertEqual(result['metrics']['gap']['value'], '-0.01')
+        self.assertIn('Sheet 2 · row 2 · printed total $23.01', result['facts'])
+        self.assertNotIn('Private', json.dumps(result))
