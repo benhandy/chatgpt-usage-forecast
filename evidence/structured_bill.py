@@ -89,7 +89,8 @@ def extract(raw):
         return None
     if len(records) > 1:
         require(not any(isinstance(obj, dict) and any(
-            isinstance(v, (dict, list)) and folio.key(k) in _DOCUMENTS | _LISTS
+            isinstance(v, (dict, list)) and (folio.key(k) in _DOCUMENTS or
+                (folio.key(k) in _LISTS and len(obj) != 1))
             for k, v in obj.items()) for _, obj in records),
             'Keep each complete invoice and its item collection in one document.')
     register = _register(records)
