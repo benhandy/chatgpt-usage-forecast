@@ -63,6 +63,8 @@ def _number(text, style):
 
 
 def _scope(doc, workspace):
+    require(len(doc.disputes) + len(doc.dispute_ids) <= 10,
+            'Review all contested lines with the issuer before using this balance.')
     fields = {}
     for role, value, loc in doc.fields:
         if role == 'reference':
@@ -105,9 +107,9 @@ def _scope(doc, workspace):
         description, loc = row['description']
         label = re.sub('[^a-z]', '', unicodedata.normalize('NFKD',description).casefold())
         require(not re.search('total|summar|disput|contest|payment|balanc|amountdue|payable', label) and
-                all(field(name) not in (*CONTROLS, 'dispute', 'billed') for name in (description, label)),
+                all(field(name) not in (*CONTROLS, 'dispute', *ADJUSTMENTS, 'invoice', 'internal', 'workspace', 'account', 'currency', 'expected') for name in (description, label)),
                 f'{loc}. Separate settlement and dispute records from itemized charges.')
-        require(not re.search(r'void|cancelled|canceled|superseded|paidinfull', label),
+        require(not re.search(r'void|cancelled|canceled|superseded|paidin|amountpaid|waived|reversed', label),
                 f'{loc}. Confirm which lines are still active.')
         if 'period' in fields and 'period' in row:
             require(fields['period'][0] == row['period'][0], 'Check the billing period on every line.')
@@ -190,7 +192,7 @@ def _check(doc, fields, values):
             unkeyed.add(fingerprint)
         adjusted.extend(row[k] for k in ('rate', 'amount') if k in row and _worksheet_tail(row[k][0]))
         label = re.sub('[^a-z]', '', unicodedata.normalize('NFKD', row['description'][0]).casefold())
-        if label in ('credit','refund','promotionalcredit','discount','rebate','return','creditnote'):
+        if re.search('refund|discount|rebate|credit|^return$', label):
             require(amount <= 0, f'{loc}. Ask the issuer for a signed credit or discount.')
         if 'rate' in row and _worksheet_tail(row['rate'][0]):
             # One final-place unit times quantity must stay below the
@@ -329,7 +331,6 @@ def review(doc, choices, item, workspace):
     if any('Worksheet precision:' in note for note in notes):
         detail += ' Check the worksheet rounding in the evidence.'
     if disputes:
-        require(len(disputes) <= 10, 'Review all contested lines with the issuer before using this balance.')
         amounts = ', '.join(_show(value,code) for _,value in sorted(disputes, key=lambda pair: pair[1]))
         detail += f' The dispute ({amounts}) is already included. Check it with the issuer before paying.'
     result = dict(title=_show(due,code), caption='statement balance · ' + ('Dispute open' if disputes else 'Arithmetic checked'),

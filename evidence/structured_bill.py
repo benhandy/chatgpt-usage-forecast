@@ -87,6 +87,11 @@ def extract(raw):
             or _AMOUNTS.get(folio.key(k)) == 'payable'
             for k, v in obj.items()) for _, obj in records):
         return None
+    if len(records) > 1:
+        require(not any(isinstance(obj, dict) and any(
+            isinstance(v, (dict, list)) and folio.key(k) in _DOCUMENTS | _LISTS
+            for k, v in obj.items()) for _, obj in records),
+            'Keep each complete invoice and its item collection in one document.')
     register = _register(records)
     if register:
         return register

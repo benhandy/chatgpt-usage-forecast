@@ -21,7 +21,8 @@ _BUSINESS = re.compile(r"(?:[a-z]+ ){1,5}(?:services|solutions|systems|industrie
 _UNSAFE = re.compile(r'draft|provisional|cancel|supersed|void|pro ?forma|estimate|'
                      r'budget|forecast|sample|example|previous|original|other|'
                      r'amend|revis|replace|credit|disput|cents|thousand|million|micro|'
-                     r'partial|refund|revers|exclud|duplicate|unpaid|overdue|quote', re.I)
+                     r'partial|refund|revers|exclud|duplicate|paid|overdue|quote|hundred|'
+                     r'amount|pending|balance|copy|fake|test |not |no |remit|for review|past due', re.I)
 _RESERVED = re.compile(r'\b(?:invoice|subtotal|total|currency|tax|due|settlement|payment|'
                        r'discount|balance|account|amount|price|paid|charge|charges|remit|'
                        r'workspace|tenant|billing|customer|vendor|supplier|adjustment|'

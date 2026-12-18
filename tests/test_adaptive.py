@@ -100,3 +100,17 @@ class SettlementTest(unittest.TestCase):
         self.assertTrue(read(marked)['ready'])
         self.assertEqual(read(marked.replace(b'USD 4.50', b'EUR 4.50'))['conflict'], 'currency')
         self.assertFalse(read(marked.replace(b'Training', b'Paid in full'))['ready'])
+
+    def test_unsafe_qualifiers_and_reversed_columns(self):
+        for words in (b'Do not pay',b'Amounts in hundreds',b'Test',b'Paid',b'Pending'):
+            self.assertFalse(read(words+b' invoice\n'+BILL)['ready'])
+        for text in (b'Workspace', b'Tenant', b'Service refund', b'Credit for outage',
+                     b'Amount paid to date', b'Discount applied', b'Waived charge'):
+            raw = (b'Invoice,A\nCurrency,USD\nAmount,Name\n10,Gears\n5,' + text +
+                   b'\nSubtotal,15\nAmount due,15\n')
+            self.assertFalse(read(raw, workspace_scope='other')['ready'], text)
+
+    def test_separate_envelopes_do_not_create_a_bill(self):
+        raw = (b'[{"invoiceId":"one","currency":"USD","items":[{"name":"Gear","amount":5}]},'
+               b'{"invoice":{"subtotal":5,"amountDue":5}}]')
+        self.assertFalse(read(raw)['ready'])
