@@ -57,8 +57,9 @@ def first(fields, names):
 
 def amounts(fields):
     found = {}
+    suffixes = tuple('in'+code.lower() for code in SUPPORTED)
     for i, field in enumerate(fields):
-        if field.endswith(tuple('in'+code.lower() for code in SUPPORTED)) and field[:-5] in COST:
+        if field.endswith(suffixes) and field[:-5] in COST:
             field = field[:-5]+field[-3:]
         part = re.fullmatch(r'([a-z]+?)(cents?|minorunits?|minor|[a-z]{3})?', field)
         if field in COST:
@@ -82,6 +83,7 @@ def kind(s, cloud):
     k = key(s)
     if cloud:
         return 'credit' if k in ('credit', 'refund') else 'tax' if k == 'tax' else 'service'
+    require(not s or s.isascii(), 'Use plain line categories for charges and summaries.')
     if k in ('total', 'totaldue', 'invoicetotal', 'statementtotal', 'grandtotal', 'amountdue',
              'balancedue', 'totalamount', 'nettotal', 'totalbilled', 'totalcharges'):
         return 'total'
@@ -282,31 +284,13 @@ def candidates(lines, fields, cols, currency, choice):
     return options[0]
 
 
-def summarize(lines, fields, cols, profile, choice):
-    currency = profile['currency'] if profile else first(fields, CURRENCY)
-    identifier = profile['id'] if profile else first(fields, ID)
-    ix = profile['date'] if profile else first(fields, DATE)
-    end = None if profile else first(fields, END)
-    low, high, date_note, dated = dates(lines, fields, ix, end, choice)
-    i, style, values = candidates(lines, fields, cols, fields[currency] if currency is not None else '', choice)
-    unit = cols[i][1]
-    notes = [date_note or 'No service dates', f'Amount {letter(i)} · ' +
-             ('minor units' if unit.startswith(('minor', 'cent')) else 'major units') +
-             (' · decimal comma' if style == 'comma' else ' · decimal point') +
-             (' · currency ' + letter(currency) if currency is not None else '')]
-    groups, seen, loose, repeats = {}, {}, set(), []
-    rows = []
-    for (row, d), (code, n) in zip(lines, values):
-        k = d['type']
-        g = groups.setdefault(code, dict(total=0, parts={}, checks=[], statement=None, trace=[]))
-        if k in SUMMARY:
-            require(not profile and g['parts'], f'Check summary row {row}. Put totals below the line items.')
-            if k == 'total':
-                require(g['statement'] is None, 'Use one statement total per currency and table.')
-                g['statement'] = n
-            g['checks'].append((row, k, n, g['total'] - n))
+def distinct(lines, fields, identifier):
+    seen, loose, repeats = {}, set(), []
+    entries = []
+    for row, d in lines:
+        if d['type'] in SUMMARY:
+            entries.append((row,d))
             continue
-        require(g['statement'] is None, f'Row {row} follows a statement total. Separate the invoices.')
         line = d.get(fields[identifier]) if identifier is not None else None
         scope = tuple(d.get(f) for f in ('provider','vendor','account','accountid','billingaccountid',
                                          'workspace','project','projectid','invoiceid','invoicenumber'))
@@ -321,6 +305,39 @@ def summarize(lines, fields, cols, profile, choice):
             signature = tuple(d.values())
             require(signature not in loose, f'Row {row} repeats a charge without an ID. Include unique line IDs.')
             loose.add(signature)
+        entries.append((row,d))
+    return entries, repeats
+
+
+def summarize(lines, fields, cols, profile, choice):
+    currency = profile['currency'] if profile else first(fields, CURRENCY)
+    identifier = profile['id'] if profile else first(fields, ID)
+    ix = profile['date'] if profile else first(fields, DATE)
+    end = None if profile else first(fields, END)
+    # Exclude replays before calculating *any* amount, including the alternatives
+    # on a mapping question. Contradictory versions invalidate every alternative.
+    lines, repeats = distinct(lines, fields, identifier)
+    low, high, date_note, dated = dates(lines, fields, ix, end, choice)
+    i, style, values = candidates(lines, fields, cols, fields[currency] if currency is not None else '', choice)
+    unit = cols[i][1]
+    notes = [date_note or 'No service dates', f'Amount {letter(i)} · ' +
+             ('minor units' if unit.startswith(('minor', 'cent')) else 'major units') +
+             (' · decimal comma' if style == 'comma' else ' · decimal point') +
+             (' · currency ' + letter(currency) if currency is not None else '')]
+    groups = {}
+    rows = []
+    for (row, d), (code, n) in zip(lines, values):
+        k = d['type']
+        g = groups.setdefault(code, dict(total=0, parts={}, checks=[], statement=None, trace=[]))
+        if k in SUMMARY:
+            require(not profile and g['parts'], f'Check summary row {row}. Put totals below the line items.')
+            if k == 'total':
+                require(g['statement'] is None, 'Use one statement total per currency and table.')
+                g['statement'] = n
+            g['checks'].append((row, k, n, g['total'] - n))
+            continue
+        require(g['statement'] is None, f'Row {row} follows a statement total. Separate the invoices.')
+        line = d.get(fields[identifier]) if identifier is not None else None
         g['total'] += n
         g['parts'][k] = g['parts'].get(k, 0) + n
         if len(g['trace']) < 10:

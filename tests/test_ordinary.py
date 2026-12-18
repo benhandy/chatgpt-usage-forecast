@@ -79,3 +79,22 @@ class Ordinary(TestCase):
         for label in (b'Amount due',b'Subtotal for November'):
             r,_ = review([b'Type,Description,Amount,Currency\nService,usage,9.12,USD\n,'+label+b',9.12,USD'])
             self.assertEqual(r['total'],'9.12')
+
+    def test_options_match_final_after_deduplication(self):
+        data = b'Line ID,Amount,Cost,Currency\na,9,8,USD\na,9,8,USD'
+        q = review([data])[0]['items'][0]['question']
+        for option in q['options']:
+            r,_ = review([data],{'0':{'amount':option['value']}})
+            self.assertTrue(option['detail'].startswith(r['title']+' in rows'))
+        for amount in (b'Amount (%)',b'Amount ($)'):
+            r,_ = review([b'Type,'+amount+b',Currency\nService,7,EUR'])
+            self.assertFalse(r['ready'])
+
+    def test_saved_layout_is_never_authority(self):
+        data = b'Type,Amount,Cost,Currency,Notes\nService,11,10,USD,N\nTotal,11,11,USD,N'
+        a = review([data],{'0':{'amount':'1'}})[0]['items'][0]['layout']
+        valid = data.replace(b'Amount,Cost',b'Cost,Amount').replace(b'11,10',b'10,11')
+        for doc in (valid,data.replace(b'Notes',b'Project ID'),data.replace(b'11,10',b'-11,10'),
+                    data.replace(b'11,11',b'10,10')):
+            r,_ = review([doc],memory={a['key']:a['value']})
+            self.assertEqual(r['ready'],doc == valid)

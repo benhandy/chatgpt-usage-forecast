@@ -80,8 +80,11 @@ def _layout(fields, cols, lines, selected, header, role):
         return
     # Only closed-vocabulary roles go into a key. Never hash customer labels.
     shape = sorted(set(fields) & (set(c.DATE+c.END+c.ID+c.KIND+c.CURRENCY) |
-                   LAYOUT | {'account','project','provider','model','workspace','vendor'}))
-    token = repr([VERSION,selected,header,role,shape,sorted(codes),len(fields)])
+                   LAYOUT | {'account','project','provider','model','workspace','vendor','projectid',
+                             'accountid','billingaccountid','workspaceid','modelid','workflow','workflowid',
+                             'region','team','costcenter','department','organizationid','subscriptionid'}))
+    signs = sorted({(d['type'],fields[i],d[fields[i]].startswith(('-', '('))) for _,d in lines for i in cols})
+    token = repr([VERSION,selected,header,role,shape,sorted(codes),len(fields),signs])
     return sha256(token.encode()).hexdigest()
 
 
@@ -105,6 +108,9 @@ def _parse(raw, choices, memory, item):
     if role not in ('invoice','reported'):
         item['notes'].append('Separate evidence · adds no charges.')
         return role, [d for row,d in lines]
+    for i in cols:
+        require(not any(ch in sheet[offset][1][i] for ch in '$€£¥%'),
+                f'Column {c.letter(i)} needs a currency code and explicit monetary units.')
     if any(key in fields for key in ('linetype','type','kind','chargetype')):
         require(sum(key in fields for key in ('linetype','type','kind','chargetype')) == 1,
                 'Use one line type column for checks, charges and credits.')
@@ -117,6 +123,9 @@ def _parse(raw, choices, memory, item):
     if reused:
         choices = dict(choices, amount=str(fields.index(match)))
     ledger = c.summarize(lines, fields, cols, profile, choices)
+    if reused and any(diff for g in ledger['groups'].values() for _,_,_,diff in g['checks']):
+        # A previous mapping is a convenience, never permission to ignore a new discrepancy.
+        c.summarize(lines,fields,cols,profile,{k:v for k,v in choices.items() if k != 'amount'})
     item['notes'].extend(ledger['notes'])
     if layout and len(sheets) == 1:
         item['layout'] = dict(key=layout,value=ledger['field'],reused=reused)
