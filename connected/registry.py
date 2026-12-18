@@ -6,7 +6,7 @@ import re
 import stat
 from datetime import date
 
-from evidence.ingest import check, loads
+from evidence.ingest import check, code, loads
 
 MAX_PACKAGE = 22_000_000
 MAX_CONFIG = 64_000
@@ -56,6 +56,7 @@ class Registry:
         files = set()
         for name, rule in self.sources.items():
             check(matches(ALIAS, name) and isinstance(rule, dict))
+            code(name)
             fields = {'kind', 'period', 'metrics', 'workspaces', 'complete_pool'}
             check(fields <= rule.keys() <= fields | {'file', 'crosswalk'})
             check(matches(PERIOD, rule['period']))
@@ -72,7 +73,7 @@ class Registry:
                 check(filename not in files and filename != self.path.name)
                 files.add(filename)
             if 'crosswalk' in rule:
-                check(rule['kind'] == 'bill' and isinstance(rule['crosswalk'], dict))
+                check(rule['kind'] == 'bill' and isinstance(rule['crosswalk'], list) and 1 <= len(rule['crosswalk']) <= 64)
 
     def load(self, name, incoming=None):
         rule = self.sources[name]
