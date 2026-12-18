@@ -31,3 +31,17 @@ class ColumnTest(unittest.TestCase):
         for label in ('Extra fee','Unknown','Unit price','Total','Amount'):
             self.assertFalse(bill(f'Description,Qty,Rate,Amount,{label}', 'A,3,4,12,12')['ready'])
         self.assertFalse(bill('Offering,Consumed,Total','Compute,3,12')['ready'])
+
+    def test_included_dispute(self):
+        for key, prefix in (('', ''), ('Line ID,', 'L1,')):
+            header = key + 'Category,Service,Units,Rate,Amount,Dispute status'
+            row = prefix + 'Usage,Compute,3,4,12,'
+            v = bill(header, row + 'Disputed in full (included in total)')
+            self.assertTrue(v['contested'])
+            self.assertEqual((v['due'], v['total']), ('12', '12'))
+            self.assertFalse(bill(header, row + 'Not disputed')['contested'])
+            for status in ('Disputed', 'Excluded', 'Pending', ''):
+                self.assertFalse(bill(header, row + status)['ready'])
+            self.assertFalse(bill(header, row + 'Undisputed',
+                                  'Disputed item included,Compute,12\n')['ready'])
+            self.assertFalse(bill(header, row.replace('Usage','Payment') + 'Undisputed')['ready'])
