@@ -19,3 +19,11 @@ class StatementEvidence(TestCase):
         self.assertEqual(r['total'], '-110')
         self.assertFalse(r['reconciled'])
         self.assertFalse(review([table.replace(b'B,A,',b'B,B,')])[0]['ready'])
+
+    def test_local_mismatch_precedes_a_cascading_balance_issue(self):
+        table = (b'Type,Project,Amount,Currency\nService,A,10,USD\nSubtotal,A,12,USD\n'
+                 b'Service,B,3,USD\nTotal,,17,USD\nAmount due,,17,USD')
+        result = review([table])[0]
+        self.assertEqual(result['residual'],'-2')
+        self.assertIn('group subtotal',result['discrepancies'][-1]['label'])
+        self.assertNotIn('due',result)

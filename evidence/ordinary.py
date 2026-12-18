@@ -263,6 +263,8 @@ def _parse(raw, choices, memory, item, *, standalone=False):
             if notes:
                 prepared[idx] = notes
         elif len(sheets) > 1 and (entry := statements.vertical(idx, sheet)):
+            if 'invoiceid' in entry[2][1]:
+                identities.add('invoiceid')
             candidates.append(entry)
         elif len(sheets)>1 and _may_hold_money(sheet):
             raise Invalid(f'Sheet {idx} may contain additional money. Check its headers or separate it.')
@@ -306,6 +308,7 @@ def _parse(raw, choices, memory, item, *, standalone=False):
 def _separate(entries):
     """Partition only on one explicit, complete invoice key. Never join by value."""
     by_id = defaultdict(list)
+    references = set()
     common = None
     for entry in entries:
         _, sheet, (off, fields, role, profile, _) = entry
@@ -316,6 +319,9 @@ def _separate(entries):
         if fields.count(name) != 1 or common and common != name:
             return None
         common = name
+        for i, key in enumerate(fields):
+            if key in {'originalinvoiceid','originalinvoicenumber','replacesinvoiceid','supersedesinvoiceid'}:
+                references.update(row[i].strip() for _, row in sheet[off+1:] if i < len(row))
         col = fields.index(name)
         values = {row[col].strip() if col < len(row) else '' for _, row in sheet[off+1:]}
         if len(values) != 1 or '' in values:
@@ -323,6 +329,8 @@ def _separate(entries):
         by_id[values.pop()].append(entry)
     if len(by_id) <= 1:
         return None
+    require(not references.intersection(by_id),
+            'A bill references another invoice in this workbook. Review the original and its adjustment separately.')
     require(all(any(statements.section(e) == 'detail' for e in g) for g in by_id.values()),
             'An invoice ID on a summary has no matching detail. Check the invoice IDs on both sheets.')
     return list(by_id.values())
@@ -498,14 +506,14 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
     return role, ledger
 
 
-def _balance(result, group, code, ledger, gap, settled):
+def _balance(result, group, code, ledger, gap, settled, checks):
     account = group['account']
     due = account['amount due'][1]
     carry = group['carry']
     result.update(caption=('in new charges' if settled else 'in charge lines') + ' · ' +
                   ledger['dates'] + ' · ' + code, printedDue=display(due))
     if gap:
-        which, printed = next((k,n) for _,k,n,d in reversed(group['checks']) if d)
+        _, which, printed, _ = checks[-1][1]
         label = 'amount due' if which == 'amount due' else 'subtotal' if 'subtotal' in which else 'charges'
         expected = printed + gap
         explanation = ''
@@ -542,7 +550,11 @@ def _describe(result, ledger, reported):
         return
     code, g = next(iter(groups.items()))
     n = g['total']
-    gap = next((diff for row,k,printed,diff in reversed(g['checks']) if diff), None)
+    # Show the most local mismatch before its consequences in an invoice
+    # total or balance. Keep coordinates tied to the original control index.
+    checks = [(i, check) for i, check in enumerate(g['checks']) if check[-1]]
+    checks.sort(key=lambda pair: pair[1][1] == 'group subtotal')
+    gap = checks[-1][1][-1] if checks else None
     settled = g['statement'] is not None and gap is None and not reported
     result.update(title=fmt(n,code), total=display(n), currency=code, reconciled=settled,
                   caption=('billed' if settled else 'reported cost' if reported else 'in imported lines')
@@ -552,7 +564,7 @@ def _describe(result, ledger, reported):
             dict(label=ledger.get('control_locations',{}).get(idx,f'Row {row}') + f' · printed {k}',
                  amount=fmt(printed,code), calculated=fmt(printed+diff,code),
                  difference=fmt(abs(diff),code), relation='above' if diff > 0 else 'below')
-            for idx,(row,k,printed,diff) in enumerate(g['checks']) if diff]
+            for idx,(row,k,printed,diff) in checks]
     if settled and g['services'] >= 2 and 0 < g['leader'][0] <= g['parts']['service']:
         top, row = g['leader']
         service = g['parts']['service']
@@ -563,10 +575,10 @@ def _describe(result, ledger, reported):
             next='Check that row in your export. Add an earlier statement to compare periods.')
     if 'account' in g:
         require(not reported, 'A cost report cannot verify an account balance.')
-        _balance(result, g, code, ledger, gap, settled)
+        _balance(result, g, code, ledger, gap, settled, checks)
         return
     if gap:
-        which = next(k for row,k,printed,diff in reversed(g['checks']) if diff)
+        which = checks[-1][1][1]
         result['detail'] = f'Lines are {fmt(abs(gap),code)} {"above" if gap > 0 else "below"} the printed {which}. Check the invoice.'
         result['residual'] = display(gap)
     elif reported:

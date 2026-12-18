@@ -41,3 +41,11 @@ class IndependentInvoices(TestCase):
         s = summary('001')
         s[0][1][0] = 'Statement ID'
         self.assertFalse(book(detail('001'), s)['ready'])
+
+    def test_cross_referenced_versions_are_not_independent(self):
+        revised = detail('02')
+        revised[0][1].append('Original invoice ID')
+        revised[1][1].append('01')
+        result = book(detail('01'), revised)
+        self.assertFalse(result['ready'])
+        self.assertNotIn('sections',result)
