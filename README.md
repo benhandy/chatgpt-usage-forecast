@@ -2,7 +2,7 @@
 
 **AI Spend Intelligence** · [![Tests](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/benhandy/chatgpt-usage-forecast/actions/workflows/tests.yml) · [MIT](LICENSE) · Python 3.10+
 
-**What’s driving your AI bill?** Compare provider totals from a spreadsheet or check one invoice against a budget. With contract and quality evidence, test what would change the bill after setup and see where a slower rollout would leave you.
+**What’s driving your AI bill?** See where the money went in one spreadsheet. Add an earlier export to trace the change to providers and dates. With contract and quality evidence, test what would change the bill after setup and see where a slower rollout would leave you.
 
 [![yawn.spend Home with a trail of three-circle marks passing behind an engraved glass case.](docs/home.png)](docs/vitrine.md)
 
@@ -15,6 +15,8 @@ python3 dashboard.py --demo
 ```
 
 Open [Home](http://127.0.0.1:8765/home) and choose **Start an analysis**. [Workspace](http://127.0.0.1:8765/workspace) opens empty. Enter one total or try the [sample charge CSV](web/inbox/charges.csv). Choose **Compare with a budget** and enter `250`. You should see **$2.25 under budget**. Select the number to [check the arithmetic](docs/workspace.md#check-the-sample-bill). The local Python server checks your input. Use de-identified data. [Formats, limits, retention and recovery](docs/workspace.md).
+
+**Who drove the increase?** North has the largest bill. South rose $100 while two other providers fell $20 combined. [Try the two-week example](docs/workspace.md#which-provider-changed-the-bill) to check the dates behind the $80 increase, then see why three missing days change the budget decision.
 
 **Why might a switch cost more?** In the [fictional example](http://127.0.0.1:8765/demo#allowance), both models fit the allowance. The service bill stays flat and setup costs extra. A total or ordinary spreadsheet alone cannot establish this.
 

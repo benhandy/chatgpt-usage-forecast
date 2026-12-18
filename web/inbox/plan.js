@@ -315,6 +315,15 @@ function recommendation(r, a) {
     parts.push(`${a.skipped ? "send" : "Send"} ${n(a.routed)} calls to ${esc(r.candidate)}`);
   return parts.join(", then ") || "Keep the current calls";
 }
+function ownerCheck(row, item) {
+  const checks = [];
+  if (item.skipped) checks.push("verify duplicate IDs");
+  if (item.routed) {
+    const q = row.quality;
+    checks.push(`check quality (${n(q.passed)}/${n(q.count)} passed) and fallback delays`);
+  }
+  return `<small>Owner ${esc(row.owner)} · ${checks.join(" and ")}</small>`;
+}
 function changeRows(c, test) {
   const { m, plan: p } = c;
   return [...p.items].sort((a, b) => b.net - a.net).map((a, i) => {
@@ -333,6 +342,7 @@ function changeRows(c, test) {
       <span class="ordinal" aria-hidden="true">${String(i+1).padStart(2, "0")}</span>
       <span class="task"><b>${label(w)} <i aria-hidden="true">↗</i></b>
         <span>${pair(recommendation(w, a), e && recommendation(w, e))}</span>
+        ${c.upload ? ownerCheck(w, a) : ""}
       </span>
       <span class="effect">
         <strong>${pair(amount(a.net), e && amount(slower))}</strong>
@@ -396,9 +406,35 @@ export function planNotice(c) {
   if (p.headroom < 0)
     return "This plan still leaves a gap. Compare plans to see which meet the target.";
   if (p.items.length) return "";
+  if (c.upload)
+    return !r.plans.largest.items.length
+      ? "No eligible change reduces the bill after setup within these limits."
+      : v.budget == null && s.budget - s.reserve === v.amount
+        ? "No changes selected. You can compare plans without setting a budget."
+        : "No changes needed to meet the target.";
   return v.budget == null && s.budget - s.reserve === v.amount
     ? "Set a target to compare the options."
     : "No changes needed. Compare plans to look for further reductions.";
+}
+
+function unchanged(c) {
+  const { result: r, plan: p, index, m } = c;
+  const alternative = r.plans.largest;
+  const lead = [...alternative.items].sort((a, b) => b.net - a.net)[0];
+  if (lead) {
+    const row = index.get(lead.id);
+    return `<p>Optional simulation · The largest reduction plan could lower costs by ${m(alternative.net)} after ${m(alternative.fee)} setup. Worst test · ${stresses[alternative.worstScenario]} · ${balance(alternative.worstHeadroom, m)}. No savings verified.</p>
+      <p><strong>${label(row)}</strong>${alternative.items.length > 1 ? " · " + m(lead.net) + " of that reduction" : ""} · ${recommendation(row, lead)}. ${ownerCheck(row, lead)}</p>`;
+  }
+  if (r.included)
+    return `<p>Keep ${label(index.get(r.included.id))} as is. Both models fit the allowance. Switching would add ${m(r.included.fee)} in setup without lowering the service charge.</p>`;
+  const row = c.v.rows.find(w => !w.pick && w.reasons.length);
+  return row ? inspect(row, m) : `<p>With no changes · ${balance(p.headroom, m)}.</p>`;
+}
+
+function inspect(row, m) {
+  return `<p><button class="link" data-proof="${esc(row.id)}">Check ${label(row)} · ${m(row.amount)} →</button>
+    ${row.owner ? "Owner " + esc(row.owner) + " · " : ""}${esc(row.reasons[0])}.</p>`;
 }
 
 function story(c) {
@@ -407,21 +443,25 @@ function story(c) {
   const target = s.budget - s.reserve;
   const empty = !p.items.length;
   const issue = planNotice(c);
+  const allowance = r.included && c.upload && !empty;
   return `<div class="decision">
     ${issue ? `<p class="warning">${issue}</p>` : ""}
+    ${allowance ? `<p><button id="includedCost" class="link">${label(c.index.get(r.included.id))} · ${m(r.included.amount)} →</button>
+      Both models fit the allowance. Switching would add ${m(r.included.fee)} in setup.</p>` : ""}
+    ${c.upload && !empty ? "<p>Contract simulation · Ranked by planned reduction after setup. No savings verified.</p>" : ""}
     <section class="estimate" aria-label="Estimated outcome">
       ${empty ? "" : `<div class="picked">${changeRows(c, test)}</div>`}
-      ${test ? line(p, test, target, m) : `<h2>${m(p.bill)} <span>estimated bill</span></h2>
+      ${empty && c.upload ? unchanged(c) : test ? line(p, test, target, m) : `<h2>${m(p.bill)} <span>estimated bill</span></h2>
       <p><strong>${p.headroom === 0 ? "Matches" : m(Math.abs(p.headroom)) + (p.headroom < 0 ? " over" : " below")} the ${m(target)} target</strong>. Includes ${m(p.fee)} setup.</p>
       <p>Estimated reduction after setup <b>${m(p.net)}</b>.</p>`}
       ${test && p.worstScenario !== "Slower adoption" ? `<p><strong>Largest tested risk</strong> · ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}</p>` : ""}
       <div class="takeAction">
         <div id="bundle" tabindex="-1" aria-live="polite">Checking local rules…</div>
-        <button class="link" id="stress">Compare plans →</button>
+        ${!c.upload || r.plans.largest.items.length ? '<button class="link" id="stress">Compare plans →</button>' : ""}
         ${!empty ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}
       </div>
       <div class="auditLinks">
-        ${r.included ? `<button id="includedCost" class="link">Why keep ${label(c.index.get(r.included.id))} at ${m(r.included.amount)}?</button>` : ""}
+        ${r.included && !allowance ? `<button id="includedCost" class="link">Why keep ${label(c.index.get(r.included.id))} at ${m(r.included.amount)}?</button>` : ""}
         ${explanation(c, test)}
       </div>
     </section>
@@ -469,16 +509,18 @@ export function recordedEvidence(v) {
   return { notes, issues, coverage };
 }
 
-function recordedBill({ m, v }) {
+function recordedBill({ m, v, upload }) {
   const { notes, issues } = recordedEvidence(v);
   const gap = v.amount - v.budget;
   const caption = v.budget == null ? "No budget supplied"
     : issues.length ? "Budget comparison withheld"
     : !gap ? "Exactly on budget"
     : `${m(Math.abs(gap))} ${gap > 0 ? "over" : "under"} budget`;
+  const kind = issues.length ? "Recorded charges" : "Recorded bill";
+  const budget = caption + (v.budget != null ? " (" + m(v.budget) + ")" : "");
   return `<div class="recorded">
-    <span><b>${issues.length ? "Recorded charges" : "Recorded bill"}</b> <span>${caption}${v.budget != null ? " (" + m(v.budget) + ")" : ""}</span></span>
-    <strong>${m(v.amount)}</strong>
+    ${upload ? `<h1>${m(v.amount)} <span>${kind}</span></h1><b>${budget}</b>`
+      : `<span><b>${kind}</b> <span>${budget}</span></span><strong>${m(v.amount)}</strong>`}
     <small>${notes.join(" · ")}</small>
     ${issues.length ? `<small><b>${issues.join(" ")}</b></small>` : ""}
   </div>`;
@@ -497,13 +539,13 @@ function evidenceIssue(v, status) {
     return "Only USD contracts support price comparisons. You can still inspect charges in Explore.";
   if (v.rows.some((row) => row.reasons?.includes("Stale or future evidence")))
     return "Open a recent file in Data. Pricing needs a period closed and recorded within the past seven days.";
-  return "Open workflow decisions to check prices, ownership and eligibility for each change.";
+  return v.rows.length ? inspect(v.rows[0], currency(v.currency)) : "No workflow records supplied.";
 }
 
 export async function overview(c, root, refresh) {
   const { m, v, settings: s, plan: p, result: r, index } = c;
   const limits = [
-    v.budget == null && s.budget === v.amount ? "Recorded spend is the starting target" : "",
+    p && v.budget == null && s.budget === v.amount ? "Recorded spend is the starting target" : "",
     s.budget !== (v.budget ?? v.amount) ? "Planning budget " + m(s.budget) : "",
     s.reserve ? m(s.reserve) + " reserved" : "",
     s.ceiling != null ? "Setup capped at " + m(s.ceiling) : "",
@@ -512,19 +554,18 @@ export async function overview(c, root, refresh) {
   ].filter(Boolean);
   root.className = "statement";
   root.innerHTML = `<div class="mast">
-    <div class="kicker">${when(v)} · Closed period</div>
-    <h1>${opening(c)}</h1>
-    ${p?.items.length ? "<p>Simulation only. No savings verified.</p>" : ""}
+    <div class="kicker">${when(v)} · ${c.upload ? esc(v.currency) : "Closed period"}</div>
+    ${c.upload ? "" : `<h1>${opening(c)}</h1>${p?.items.length ? "<p>Simulation only. No savings verified.</p>" : ""}`}
     ${recordedBill(c)}
     ${limits.length ? `<p>${limits.join(" · ")}</p>` : ""}
     ${s.reserve > s.budget ? '<p class="warning">Reserve exceeds the budget. Reduce the reserve or increase the budget in Plan settings.</p>' : ""}
     </div>
-    ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2><p>${evidenceIssue(v, r.status)} <a href="#archive">Compare a past approval →</a></p><div id="bundle" tabindex="-1" aria-live="polite">Checking saved decisions…</div></article>`}
+    ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2>${evidenceIssue(v, r.status)}<p><a href="#archive">Compare a past approval →</a></p><div id="bundle" tabindex="-1" aria-live="polite">Checking saved decisions…</div></article>`}
     <div class="mastActions">
       <button id="editGoal" class="link">Plan settings</button>
       ${v.simulated && v.rows.length ? '<button id="startGuide" class="link">Start walkthrough</button>' : ""}
     </div>
- <div class="row closing"><details><summary>${n(v.rows.length)} records · ${v.totals.statement_delta === "0" ? "Statement matched" : "Check statement"}</summary>
+ <div class="row closing"><details><summary>${n(v.rows.length)} ${v.rows.length === 1 ? "record" : "records"} · ${v.totals.statement_delta === "0" ? "Statement matched" : "Check statement"}</summary>
  <p>${v.coverage.represented} of ${v.coverage.days} days covered · ${v.currency} ${v.totals.unallocated} unallocated. ${v.totals.statement_delta === "0" ? "The recorded charges add up to the statement. This does not verify savings." : "Check the statement total in Data before relying on the estimate."}</p>
  <p>${esc(v.source)} · ${v.start} to ${v.end} (end excluded, UTC) · recorded ${v.recorded}</p></details>
  ${v.rows.length ? `<a href="#opportunities?row=${c.ref(v.rows[0])}">All workflow decisions →</a>` : ""}</div>`;
@@ -543,10 +584,10 @@ export async function overview(c, root, refresh) {
         $("seeTerms").onclick = () => c.evidence(row);
       };
     }
-    $("stress").onclick = () => compare(c, refresh);
-    for (const btn of root.querySelectorAll("[data-proof]"))
-      btn.onclick = () => c.evidence(index.get(btn.dataset.proof));
+    if ($("stress")) $("stress").onclick = () => compare(c, refresh);
   }
+  for (const btn of root.querySelectorAll("[data-proof]"))
+    btn.onclick = () => c.evidence(index.get(btn.dataset.proof));
   const el = $("bundle");
   try {
     const st = r.initial || (await c.request("bundle-state"));

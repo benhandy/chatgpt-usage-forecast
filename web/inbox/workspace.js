@@ -2,6 +2,8 @@
 // node that initiated a request owns its response, even across rapid retries.
 import { $, esc, close, modal } from "/decisions/ui.js";
 import { api, rows } from "./common.js";
+import { investigation, percentage } from "./drivers.js";
+import { bindEarlier, columnFields, earlierTools } from "./earlier.js";
 import { check, preview } from "./importer.js";
 
 const problem = "Could not check the input. Check file access and the local server, then retry.";
@@ -23,11 +25,11 @@ const dates = new Intl.DateTimeFormat("en-US", {
   month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
 });
 
-function reading(v) {
+function reading(v, story) {
   const days = (Date.parse(v.end) - Date.parse(v.start)) / 86400000 + 1;
   const partial = v.kind === "charges" && days > v.days;
   const credits = v.kind === "credits";
-  const [first, second] = v.providers ?? [];
+  const first = v.providers?.[0];
   const amount = x => money(v, x);
   const total = credits ? number(v.total) : amount(v.total);
   const delta = v.difference;
@@ -35,23 +37,29 @@ function reading(v) {
   const under = delta?.startsWith("-");
   const same = delta === "0";
   const compare = delta != null && !partial;
-  const figure = compare && !same ? gap : total;
-  const caption = credits ? "credits used" : !compare ? (v.kind === "manual" ? "spent" : "in recorded charges")
-    : same ? "on budget" : under ? "under budget" : "over budget";
+  const figure = compare && !same && !v.change ? gap : total;
+  const caption = story?.caption || (credits ? "credits used" : !compare ? (v.kind === "manual" ? "spent" : "in recorded charges")
+    : same ? "on budget" : under ? "under budget" : "over budget");
+  const relative = story && compare && !same && v.budget !== "0"
+    ? ` (${percentage(delta, v.budget)} ${under ? "below" : "above"})` : "";
   let detail = "";
-  if (credits) detail = "To price these credits, check your plan’s allowance and rates.";
-  else if (compare) detail = `${total} spent against a budget of ${amount(v.budget)}.`;
-  else if (partial && gap != null)
-    detail = same ? "Recorded charges alone match the budget."
-      : `Recorded charges are ${gap} ${under ? "below" : "above"} the ${amount(v.budget)} budget.`;
-  else if (!first) detail = "Add a budget to see how this compares with your target.";
-  if (first && v.kind === "charges") {
-    const tied = second && first.amount === second.amount;
-    const who = tied ? `${v.providers.filter(p => p.amount === first.amount).length} providers tie at ${amount(first.amount)} each.`
-      : second ? `${esc(first.name)} leads at ${amount(first.amount)}.` : `All recorded charges are from ${esc(first.name)}.`;
-    detail += " " + who;
+  if (credits) {
+    const peak = v.peak;
+    detail = v.total === "0" ? "Every recorded day shows zero usage."
+      : peak.count === 1 ? `Highest daily use · ${number(peak.amount)} credits on ${dates.format(new Date(peak.date))}.`
+      : `${peak.count} days tied at ${number(peak.amount)} credits. First on ${dates.format(new Date(peak.date))}.`;
+    detail += " A bill needs the plan’s rates and allowance.";
   }
-  if (first && v.unallocated !== "0") detail += ` ${amount(v.unallocated)} of the total has no provider assigned.`;
+  else if (v.change && gap != null)
+    detail = same ? "On budget." : `${gap} ${under ? "under" : "over"} the ${amount(v.budget)} budget${relative}.`;
+  else if (compare) detail = `${total} spent against a budget of ${amount(v.budget)}${relative}.`;
+  else if (partial && gap != null)
+    detail = (same ? "Recorded charges alone match the budget."
+      : `Recorded charges alone are ${gap} ${under ? "below" : "above"} the ${amount(v.budget)} budget.`)
+      + " The final difference is unknown.";
+  else if (!first) detail = "Add a budget to see how this compares with your target.";
+  if (first && v.unallocated !== "0")
+    detail += ` ${amount(v.unallocated)} of the total has no provider assigned. Check the split against the invoice before ranking providers.`;
   const caution = partial
     ? `<p class="missing"><b>Only ${v.days} of ${days} days show charges.</b> The rest are unknown. Check for missing records.</p>`
     : "";
@@ -71,7 +79,8 @@ function reading(v) {
     [credits ? "Recorded credits" : "Recorded spend · " + v.currency]: total,
     ...(delta == null ? {} : {
       "Budget": amount(v.budget),
-      [same ? "Difference" : under ? "Below budget" : "Above budget"]: gap,
+      [partial ? "Difference on recorded days only" :
+        same ? "Difference" : under ? "Below budget" : "Above budget"]: gap,
     }),
   });
   const equation = delta == null ? "" :
@@ -86,7 +95,9 @@ function reading(v) {
     dates: dates.formatRange(new Date(v.start), new Date(v.end)),
     caution,
     lead: detail ? `<p>${detail.trim()}</p>` : "",
-    proof: `<section id="proof" aria-label="Calculation" hidden>${sum}${equation}${ranges}${facts}<p>${note}</p></section>`,
+    proof: `<section id="proof" aria-label="Calculation" hidden>${sum}${equation}${v.budget && v.budget !== "0" && !partial && !same ?
+      `<p>${percentage(delta, v.budget)} ${under ? "below" : "above"} budget (rounded).</p>` : ""}
+      ${story?.proof || ""}${ranges}${facts}<p>${note}</p></section>`,
   };
 }
 
@@ -99,7 +110,7 @@ function breakdown(v) {
   if (!v.providers.length)
     return `<div class="legend"><h2>Period totals</h2><span>${v.currency}</span></div>
       ${rows({ "Amount spent": money(v, v.total), Budget: v.budget == null ? "Not supplied" : money(v, v.budget) })}
-      <p>Edit your figures to show how much each provider contributed.</p>`;
+      <p>Only a total was supplied. Edit your figures to add a provider split from the invoice.</p>`;
   const render = items => `<dl class="contributions">${items.map(p =>
     `<div><dt>${esc(p.name)}</dt><dd>${money(v, p.amount)}</dd>
     ${v.total === "0" ? "" : `<svg aria-hidden="true" viewBox="0 0 ${v.total} 1" preserveAspectRatio="none"><rect width="${p.amount}" height="1" /></svg>`}</div>`).join("")}</dl>`;
@@ -132,7 +143,7 @@ async function read(file) {
   } catch {
     return { hint: "Save the CSV as UTF-8 text." };
   }
-  const data = { kind: "csv", raw };
+  const data = { kind: "csv", raw, details: true };
   const v = await analyze(data);
   return v.columns ? { ...v, data } : v;
 }
@@ -149,15 +160,22 @@ const decimal = 'inputmode="decimal"';
 const budget = (value) => input("budget", "Budget (optional)", decimal, value);
 
 export function createDesk({ init, hasBill, restore, release }) {
-  let current, draft, previewToken, expiry, timer;
+  let current, draft, previewToken, expiry, timer, returnView;
   const active = () => current || hasBill();
   const resume = () => {
+    if (expiry && Date.now() >= expiry) return expire();
     draft = null;
     if (hasBill()) {
       surface(true);
       restore();
-    } else if (current) result();
-    else setup();
+    } else if (current) {
+      result();
+      if (returnView) {
+        returnView();
+        returnView = null;
+        $("showMath").focus({ preventScroll: true });
+      }
+    } else setup();
   };
   function discard() {
     releaseToken(previewToken);
@@ -166,7 +184,7 @@ export function createDesk({ init, hasBill, restore, release }) {
   function reset() {
     discard();
     clearTimeout(timer);
-    current = draft = expiry = null;
+    current = draft = expiry = returnView = null;
     release();
   }
   function clear(message) {
@@ -225,7 +243,7 @@ export function createDesk({ init, hasBill, restore, release }) {
     }
   }
   function openBill(upload, deadline) {
-    current = draft = null;
+    current = draft = returnView = null;
     clearTimeout(timer);
     expiry = null;
     if (upload) startTimer(deadline);
@@ -292,6 +310,7 @@ export function createDesk({ init, hasBill, restore, release }) {
         foot: `<p class="privacy">Use aliases and remove names, prompts and keys. A local server checks your data on this computer. Sessions end on reload or after an hour. Saved reviews stay on disk.</p><div>${sample()}</div>`,
       });
     const file = $("file");
+    if (active()) $("choose").focus({ preventScroll: true });
     $("choose").onclick = () => file.click();
     $("manual").onclick = () => manual();
     file.onchange = async () => {
@@ -317,14 +336,9 @@ export function createDesk({ init, hasBill, restore, release }) {
   }
 
   function mapping(v) {
-    const fields = Object.entries(v.mapping).map(([name, known]) =>
-      `<label>${name[0].toUpperCase() + name.slice(1)}
-        <select name="${name}" required><option value="">Select…</option>
-        ${v.columns.map((column, i) => `<option value="${i}" ${known === String(i) ? "selected" : known ? "disabled" : ""}>${esc(column)}</option>`).join("")}
-        </select></label>`).join("");
     page("Match your columns",
       `<p>${esc(v.hint)} Amount must be a charge in major currency units.</p>
-      <form id="match"><div class="fields">${fields}</div>${hint}${actions(submit("Check columns") + back())}</form>`);
+      <form id="match"><div class="fields">${columnFields(v)}</div>${hint}${actions(submit("Check columns") + back())}</form>`);
     bind($("match"), form => ({ ...v.data, mapping: Object.fromEntries(new FormData(form)) }));
   }
 
@@ -427,20 +441,26 @@ export function createDesk({ init, hasBill, restore, release }) {
   }
 
   function report(v, opened) {
-    const view = reading(v);
+    const story = v.kind === "charges" ? investigation(v, x => money(v, x), dates) : null;
+    const view = reading(v, story);
     const edit = v.kind === "manual" ? button("edit", "Edit figures") : "";
     const replace = !opened && active() ? "<small>Opening replaces the current analysis in this tab.</small>" : "";
     const comparison = v.kind === "credits" ? "" :
       button("compareBudget", v.budget == null ? "+ Compare with a budget" : "Change budget");
     const controls = opened ? edit : button("openAnalysis", "Open analysis →", true) + edit;
+    const earlier = opened && v.kind === "charges" ? earlierTools(v) : "";
     const title = `<button type="button" id="showMath" aria-expanded="false" aria-controls="proof">
       ${view.title}<span class="explain">Check the math</span></button>`;
     const foot = opened ? `${actions(button("change", "Change source") + button("clear", "Clear session"))}
       <div>${sample()}</div>` : actions(back());
     const sourceNote = opened ? "This session ends on reload or after an hour." : "Checked locally. Open to use these figures in this tab.";
-    page(title, breakdown(v) + comparison + replace + (controls ? actions(controls) : ""),
-      (opened ? "Analysis" : "Preview") + " · " + source[v.kind] + " · " + view.dates, true, {
-        lead: view.caution + view.lead + view.proof,
+    const guide = story && !opened && !v.gaps ? "<small>Open analysis to compare with an earlier charge CSV.</small>" : "";
+    const offer = earlier && !v.change && !v.gaps;
+    const sheet = (story?.statement ?? breakdown(v)) + guide + comparison +
+      (offer ? "" : earlier) + (opened && story ? story.note : "") + replace;
+    page(title, sheet + (controls ? actions(controls) : ""),
+      (opened ? "Analysis" : "Preview") + " · " + source[v.kind] + " · " + view.dates + (story ? " · " + v.currency : ""), true, {
+        lead: view.caution + view.lead + (story?.lead || "") + view.proof + (offer ? earlier : ""),
         foot: `<p class="privacy">${sourceNote}</p>${foot}`,
       });
     $("showMath").onclick = () => {
@@ -448,23 +468,64 @@ export function createDesk({ init, hasBill, restore, release }) {
       proof.hidden = !proof.hidden;
       $("showMath").setAttribute("aria-expanded", String(!proof.hidden));
     };
+    $("showMath").focus({ preventScroll: true });
+    const foldedLabel = $("more")?.textContent;
     if ($("more")) $("more").onclick = () => {
       const hidden = !$("remaining").hidden;
       $("remaining").hidden = hidden;
       $("more").setAttribute("aria-expanded", String(!hidden));
-      $("more").textContent = hidden ? `Show ${v.providers.length - 4} more` : "Show fewer";
+      $("more").textContent = hidden ? foldedLabel : "Show fewer";
     };
+    story?.bind();
     bindComparison(v, opened);
+    if (earlier) bindEarlier(v, {
+      read, analyze, money,
+      valid() {
+        if (current !== v) return false;
+        if (Date.now() < expiry) return true;
+        expire();
+        return false;
+      },
+      apply(earlier, change) {
+        const showProof = !$("proof").hidden;
+        current = { ...v, earlier, change };
+        report(current, true);
+        if (showProof) $("showMath").click();
+      },
+    });
     if (edit) $("edit").onclick = () => manual(opened ? v : draft, v);
     if (opened) {
-      $("change").onclick = () => setup();
+      $("change").onclick = () => {
+        returnView = rememberDetails();
+        setup();
+      };
       $("clear").onclick = confirmClear;
     } else $("openAnalysis").onclick = () => {
+      const restore = rememberDetails();
       release();
       draft = null;
+      returnView = null;
       current = v;
       history.replaceState(null, "", "/workspace#analysis");
       result();
+      restore();
+      $("showMath").focus({ preventScroll: true });
+    };
+  }
+
+  function rememberDetails() {
+    // Remember disclosure ids only. Never carry a draft, note or label across views.
+    const buttons = Array.from(document.querySelectorAll(
+      '#showMath[aria-expanded=true], #more[aria-expanded=true], .ledger .columns[aria-expanded=true]'
+    ), b => b.id);
+    return () => {
+      const y = window.scrollY;
+      for (const id of buttons) {
+        const control = $(id);
+        if (control?.getAttribute("aria-expanded") === "false" && !control.closest("[hidden]"))
+          control.click();
+      }
+      window.scrollTo(0, y);
     };
   }
 
@@ -477,6 +538,8 @@ export function createDesk({ init, hasBill, restore, release }) {
       if (open) open.disabled = true;
       if (edit) edit.disabled = true;
       start.hidden = true;
+      const reference = $("reference");
+      if (reference) reference.hidden = true;
       const form = document.createElement("form");
       form.id = "comparison";
       form.autocomplete = "off";
@@ -493,6 +556,7 @@ export function createDesk({ init, hasBill, restore, release }) {
         if (open) open.disabled = false;
         if (edit) edit.disabled = false;
         start.hidden = false;
+        if (reference) reference.hidden = false;
         start.focus();
       };
       $("cancelBudget").onclick = cancel;
@@ -518,11 +582,9 @@ export function createDesk({ init, hasBill, restore, release }) {
           const next = { ...v, budget: delta.budget, difference: delta.difference };
           if (opened) current = next;
           else if (draft) draft.budget = delta.budget ?? "";
-          const expanded = !$("proof").hidden;
-          const allProviders = $("remaining") && !$("remaining").hidden;
+          const restore = rememberDetails();
           report(next, opened);
-          if (expanded) $("showMath").click();
-          if (allProviders) $("more").click();
+          restore();
           $("showMath").focus({ preventScroll: true });
         } catch {
           if (form.isConnected) showError("Could not compare. Check the local server and try again.");

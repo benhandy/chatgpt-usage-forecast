@@ -68,18 +68,17 @@ export function preview(pre) {
     );
   if (!pre.eligible && !notes.length)
     notes.push(
-      "No supported change was found. Review ownership, contract prices and quality checks in workflow decisions.",
+      "No change shows a supported reduction after setup. Open the source to check eligibility and contract terms.",
     );
-  return `<h3 tabindex="-1">Check before opening</h3>
+  return `<h3 tabindex="-1">Preview · ${m(pre.amount)} recorded</h3>
     <p>${esc(pre.currency)} · Recorded ${esc(pre.recorded)} · Revision ${n(pre.revision)}</p>
     ${notes.length ? `<div class="notice"><strong>${pre.eligible ? "Check the evidence" : "Exploration only"}</strong>${notes.map((note) => `<p>${note}</p>`).join("")}</div>` : ""}
     ${rows({
       "Period (end exclusive)": pre.start + " to " + pre.end,
-      "Service charges": m(pre.amount),
       Budget: pre.budget == null ? "Not supplied" : m(pre.budget),
       "Statement less charges":
         delta == null ? "No statement" : pre.currency + " " + delta,
-      "Records with a recommendation": n(pre.eligible) + " / " + n(pre.records),
+      "Records with a modeled reduction": n(pre.eligible) + " / " + n(pre.records),
     })}
     <details><summary>Coverage and ownership</summary>
     ${rows({

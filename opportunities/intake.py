@@ -7,6 +7,7 @@ import re
 import forecast
 from evidence.ingest import SCALE, code, display, money
 from operations import utc
+from . import drivers
 
 MAX_BYTES = 16_000_000
 MAX_ROWS = 100_000
@@ -161,7 +162,7 @@ def mapping(labels, data):
     return chosen
 
 
-def credits(labels, rows, today):
+def credits(labels, rows, today, details):
     samples = []
     for number, row in enumerate(rows, 1):
         day, value = row if labels[0] == 'date' else reversed(row)
@@ -179,11 +180,16 @@ def credits(labels, rows, today):
                       'Check for missing or duplicate dates and enter zero only if verified.') from None
     scaled = sum(values) * SCALE
     require(scaled.denominator == 1, 'Use at most 12 decimal places for daily credits.')
-    return dict(kind='credits', start=start.isoformat(), end=end.isoformat(),
-                count=len(values), days=len(values), total=display(scaled.numerator))
+    result = dict(kind='credits', start=start.isoformat(), end=end.isoformat(),
+                  count=len(values), days=len(values), total=display(scaled.numerator))
+    if details:
+        peak = max(values)
+        result['peak'] = dict(date=(start + forecast.DAY * values.index(peak)).isoformat(),
+                              amount=display((peak * SCALE).numerator), count=values.count(peak))
+    return result
 
 
-def charges(columns, rows, today, budget):
+def charges(columns, rows, today, budget, details):
     indices = [int(columns[field]) for field in FIELDS]
     dates, seen, providers, aliases = set(), set(), {}, {}
     unit = None
@@ -207,6 +213,8 @@ def charges(columns, rows, today, budget):
     first, last = min(dates), max(dates)
     result = summary('charges', first, last, len(seen), len(dates),
                      unit, sum(providers.values()), budget, providers)
+    if details:
+        drivers.enrich(result, providers, seen)
     if (last - first).days + 1 > len(dates):
         # Only gaps between supplied dates are knowable. Bound the response
         # without enumerating every day in a potentially very long period.
@@ -221,11 +229,83 @@ def charges(columns, rows, today, budget):
     return result
 
 
+MAX_CHARGE = 10**15 * SCALE - 1
+EVIDENCE = 'Reopen the original charge CSV to check the dates and provider totals.'
+
+
+def aggregate(value):
+    try:
+        return money(value, aggregate=True)
+    except ValueError:
+        raise Invalid(EVIDENCE) from None
+
+
+def window(data, today):
+    """Check a bounded summary, never an approval, source attestation or bill."""
+    require(isinstance(data, dict) and data.keys() ==
+            {'start', 'end', 'days', 'currency', 'total', 'providers'}, EVIDENCE)
+    start, end = closed(data['start'], today), closed(data['end'], today)
+    days = data['days']
+    require(type(days) is int and 0 < days <= MAX_ROWS and (end - start).days + 1 == days,
+            'Check missing dates. Each period needs charges recorded on every day.')
+    rows = data['providers']
+    require(isinstance(rows, list) and 1 <= len(rows) <= MAX_PROVIDERS, EVIDENCE)
+    ledger, aliases, represented = {}, set(), set()
+    count = omitted = 0
+    for row in rows:
+        require(isinstance(row, dict) and row.keys() ==
+                {'name', 'amount', 'entries', 'omitted', 'rest'}, EVIDENCE)
+        name = provider(row['name'])
+        require(name.casefold() not in aliases, EVIDENCE)
+        aliases.add(name.casefold())
+        amount, rest = aggregate(row['amount']), aggregate(row['rest'])
+        entries, tail = row['entries'], row['omitted']
+        require(isinstance(entries, list) and 1 <= len(entries) <= drivers.DAY_LIMIT
+                and type(tail) is int and 0 <= tail <= days - len(entries)
+                and (tail == 0 or len(entries) == drivers.DAY_LIMIT), EVIDENCE)
+        offsets = {}
+        for item in entries:
+            require(isinstance(item, dict) and item.keys() == {'date', 'amount', 'count'}, EVIDENCE)
+            offset = (closed(item['date'], today) - start).days
+            require(0 <= offset < days and offset not in offsets
+                    and type(item['count']) is int and 1 <= item['count'] <= MAX_ROWS, EVIDENCE)
+            # Identical charges for this provider and day were rejected on import.
+            # The lowest possible n distinct values are 0, 1, ... n-1 trillionths.
+            n = item['count']
+            amount_today = aggregate(item['amount'])
+            spread = n * (n - 1) // 2
+            require(spread <= amount_today <= n * MAX_CHARGE - spread, EVIDENCE)
+            count += n
+            offsets[offset] = (item['date'], amount_today)
+        represented.update(offsets)
+        count += max(tail, (rest + MAX_CHARGE - 1) // MAX_CHARGE)
+        omitted += tail
+        values = [value for _, value in offsets.values()]
+        require(rest <= min(values) * tail and sum(values) + rest == amount, EVIDENCE)
+        ledger[name] = (amount, offsets)
+    require(count <= MAX_ROWS and len(represented) + omitted >= days and
+            sum(value for value, _ in ledger.values()) == aggregate(data['total']), EVIDENCE)
+    return start, end, currency(data['currency']), ledger
+
+
+def period(data, today):
+    require(set(data) == {'kind', 'current', 'earlier', 'sameScope'} and data['sameScope'] is True,
+            'Check that both files cover the same billing scope and use consistent aliases.')
+    start, end, unit, current = window(data['current'], today)
+    before, stop, other, earlier = window(data['earlier'], today)
+    require(unit == other, 'Choose an earlier file in the same currency. No exchange rates are applied.')
+    require(stop < start, 'Choose an earlier period ending before the current one. Dates cannot overlap.')
+    require(end - start == stop - before, 'Choose an earlier file with the same number of calendar days.')
+    return drivers.explain(current, earlier, start, before)
+
+
 def analyze(data):
     """Return one summary, safe column choices, or a fixed correction hint. Retain nothing."""
     try:
         require(isinstance(data, dict), FORMAT)
         today = utc().date()
+        if data.get('kind') == 'period':
+            return period(data, today)
         budget = None if data.get('budget', '') == '' else decimal(data['budget'], 'Budget')
         if data.get('kind') == 'compare':
             # Stateless arithmetic only. A comparison cannot open or amend evidence.
@@ -237,8 +317,9 @@ def analyze(data):
             return comparison(total, budget)
         if data.get('kind') == 'manual':
             return manual(data, today, budget)
+        details = data.get('details', False)
         require(data.get('kind') == 'csv' and {'kind', 'raw'} <= data.keys()
-                <= {'kind', 'raw', 'budget', 'mapping'}, FORMAT)
+                <= {'kind', 'raw', 'budget', 'mapping', 'details'} and type(details) is bool, FORMAT)
         reader = csv.reader(lines(data['raw']), strict=True)
         fields = next(reader, [])
         require(reader.line_num == 1 and fields, ROWS)
@@ -247,12 +328,12 @@ def analyze(data):
         if sorted(labels) == ['credits', 'date']:
             require(budget is None and 'mapping' not in data,
                     'Daily credits use only date and credits. Remove the budget and column mapping.')
-            return credits(labels, rows, today)
+            return credits(labels, rows, today, details)
         columns = mapping(labels, data)
         if 'columns' in columns:
             require(sum(1 for row in rows) > 0, ROWS)
             return columns
-        return charges(columns, rows, today, budget)
+        return charges(columns, rows, today, budget, details)
     except Invalid as error:
         return {'hint': str(error)}
     except UnicodeError:

@@ -14,13 +14,45 @@ Start with `python3 dashboard.py --demo`. The printed address opens [Home](http:
 
 A replacement stays separate until you open it. If a check fails, correct the indicated field and retry the same file or return to the previous analysis. In a CSV, data row 1 follows the header on file line 2.
 
+## Which provider changed the bill?
+
+Try these de-identified fictional exports in [Workspace](http://127.0.0.1:8765/workspace). Save the raw CSV files first.
+
+1. Choose [current.csv](../examples/periods/current.csv). North accounts for $265.15 of $602, just $3.90 more than South. Select a provider to see its daily totals. This file alone cannot tell you whose charges grew.
+2. Choose **Open analysis** and **Compare with an earlier period**. Select [earlier.csv](../examples/periods/earlier.csv). These examples cover the same accounts, billing basis, filters and aliases. Review both periods, confirm the scope and choose **Compare periods**.
+3. South increased by $100 while North fell $15 and Harbor fell $5. Select **Check South on Tue, Feb 3**. The matched Tuesdays explain $89.75 of the rise. The Fridays explain $10.25. Check usage and rates separately to investigate why. Press Escape or **Close details** to return.
+4. Select **Check the math** to reconcile $522 + $100 − $20 = $602. A budget of $580 puts this bill $22 over. Change it to $625 and the bill is $23 under. The contribution of each provider stays the same.
+
+![The largest expense is North, while South accounts for the increase. Its matched days explain the full $100.](drivers.png)
+
+**Try an incomplete export.** Choose **Change source** and select [incomplete.csv](../examples/periods/incomplete.csv). Only February 9 and 13 have entries. The $366.25 recorded is $33.75 below $400. Request the February 10–12 records or verify no activity. The application withholds the full-period verdict and period comparison.
+
+**To brief someone**, open **Prepare a note for the budget owner** after opening the bill. Review dates and amounts for sensitivity. Including a provider alias requires opting in. Only **Copy note** requests clipboard access. If the browser declines, use the selected text. The application sends nothing. The operating system may retain or synchronize your clipboard.
+
+### How to interpret the finding
+
+| Evidence | What to do first |
+|---|---|
+| Missing dates, incomplete allocation or a disputed statement | Verify the missing records, split or statement before deciding. A budget comparison describes only the supplied amounts. |
+| One charge CSV | Read the ranked provider totals, then check the largest observed provider-day against the statement. Exact ties are acknowledged. A large amount by itself does not imply waste. |
+| A name appears in just one export | Check the aliases and export scope. **Absent** means no matching entry. Its signed amount contributes to the arithmetic difference. This cannot establish a provider started or stopped. |
+| Two comparable files | Read the current leader separately from change. For a rising or level total, inspect the largest increase. For a falling total, inspect the largest decrease. The action opens one example when contributors tie. Offsets remain visible even if the net is zero. |
+| No movement in provider totals | No change is indicated at this level. Dates can still differ. All-zero spend has no percentage shares. A zero budget has no relative difference. |
+| Detailed JSON | Verify eligibility first. Review the selected plan's largest modeled net contribution, owner, quality and downside. With no changes selected, inspect an optional plan or why changing would cost more. Setup can erase a gain. Use the [follow-up checks](follow.md) for a subsequent invoice. |
+
+The [validator](../opportunities/intake.py) requires an earlier, nonoverlapping, equal-length interval in the same currency, with entries on every calendar date in both windows. A weekend between two workweeks is fine. Confirm equivalent accounts, terms, filters and aliases yourself. The application cannot verify export completeness, including missing rows on represented dates or missing days outside the supplied dates. Different starting weekdays permit a totals comparison only. No currency conversion, normalization or fuzzy alias matching occurs.
+
+The [calculation](../opportunities/drivers.py) uses integer trillionths. For each provider it keeps up to eight largest daily totals per file, breaking equal amounts by earliest date. The exact remainder includes all other observed days. Each daily amount can combine multiple rows. Dates are paired only at the same calendar offset, with matching weekdays and a displayed observation on both sides. A subset of pairs may explain only part of the change. The browser chooses the largest displayed pair in the direction of the change. Displayed shares use recorded period spend and round to a tenth of a percentage point. The server checks consistency of the bounded summaries. It cannot authenticate them or reconstruct omitted dates.
+
+**Change earlier period** keeps the current comparison until a valid replacement is confirmed. **Remove comparison** drops the reference and leaves the bill and budget in place. The reference has no budget, approval or planning authority. A canceled replacement preserves the analysis. Activating another source, clearing the session, expiry or reload discards the comparison. No raw CSV is required for drill-down.
+
 ## Choose the evidence you have
 
 | What you have | What you can learn |
 |---|---|
 | One completed period | Enter inclusive dates, a currency code and actual spend. A budget adds an exact over/under comparison. Optional provider amounts can leave a visible remainder. |
 | [Charge spreadsheet](../web/inbox/charges.csv) | Replace the example rows and choose the saved CSV. Check dates, rows, currency and total. The preview includes the provider breakdown and an optional budget comparison. Gaps are unknown. |
-| [Daily credits](../examples/daily-credits.csv) | One total per UTC day with no gaps or duplicate dates. The forecast validator checks coverage. Pricing requires a compatible [plan](../README.md#1-set-the-billing-assumptions). |
+| [Daily credits](../examples/daily-credits.csv) | One total per UTC day with no gaps or duplicate dates. The preview shows the highest daily total and identifies ties. The forecast validator checks coverage. Pricing requires a compatible [plan](../README.md#1-set-the-billing-assumptions). |
 | [Spend JSON](evidence.md) | Check the statement, ownership and supporting records. A missing agreement, stale evidence or disputed amount can limit the analysis. |
 | [Opportunity scenario](opportunities.md) | Reprice supported independent contracts, inspect quality, protect calls and rehearse changes. A [second comparable invoice](follow.md) supports a follow-up comparison. |
 | No data | [Try the fictional example](http://127.0.0.1:8765/demo#allowance). Each fixture has its own clock, units and database context. |
