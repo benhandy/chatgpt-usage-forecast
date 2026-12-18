@@ -186,3 +186,12 @@ class BillScope(TestCase):
         self.assertEqual(result['metrics']['gap']['value'], '-0.01')
         self.assertIn('Sheet 2 · row 2 · printed total $23.01', result['facts'])
         self.assertNotIn('Private', json.dumps(result))
+
+        # The primary gap is the most local failing control. Point to it
+        # even if the invoice also contains several other disagreements.
+        raw = b'Type,Project,Service date,Amount,Currency\n' + b''.join(
+            f'Service,{key},2025-04-04,10,USD\nSubtotal,{key},,1,USD\n'.encode()
+            for key in 'ABCD')
+        doc['payload'].update(file=base64.b64encode(raw).decode(), sha256=digest(raw))
+        result = bill(doc, rule)
+        self.assertIn('Row 9 · printed group subtotal $1', result['facts'])

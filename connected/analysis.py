@@ -94,10 +94,10 @@ def bill(package, rule):
     elif gap is not None:
         # A calculation needs its printed comparator, even when that
         # control sits on a different tab. Admit only generated locations.
-        for control in view.get('discrepancies', [])[:3]:
+        for control in view.get('discrepancies', [])[-1:]:
             location = control['label']
             if re.fullmatch(r'(?:Sheet [0-9]+ · row |Row )[0-9]+(?: · column [A-Z]+)?'
-                            r' · printed (?:total|subtotal|amount due)', location):
+                            r' · printed (?:total|subtotal|group subtotal|amount due)', location):
                 facts.append(f"{location} {control['amount']}")
         metrics['gap'] = dict(value=gap,unit=unit,authority='calculated minus printed')
         rows.append(dict(label='Calculated less printed',value=f'{unit} {gap}'))
