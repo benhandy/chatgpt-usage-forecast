@@ -1,0 +1,167 @@
+{
+  "amendment": {
+    "reason": "First development-only run stopped on dev-18-06 with csv.Error in the naive comparator. Added import csv and csv.Error to the comparator exception tuple in run.py. No scores had been published or withheld applications run. No change to data, scorer, application or naive arithmetic. Preserve the initial manifest for comparison.",
+    "utc": "2026-12-18T17:38:44.789791+00:00"
+  },
+  "checks": [
+    "normalized layout signature",
+    "organization",
+    "statement ID",
+    "sorted amount and currency multiset",
+    "ordered document bytes"
+  ],
+  "field_sets": 47,
+  "field_sets_across_splits": 2,
+  "files": {
+    "README.md": "9827b2bb7785efb5661d6442997e09f8ee2107d16c255749327f4a55d677e2b6",
+    "adapter.py": "ff8087c4236d5ff032d1cca1c3edd97009bcbcc555846b1d111ae6a73b2704e2",
+    "amendments.md": "32609f6bc270ca3f2029c2f861c83ea978288c0e0dc824c54b07ac7e9c79c37a",
+    "annex.py": "f56196f19c9a4ee2017032d7aef7387bdbc0d133bec5df822ae5960bf7e1b739",
+    "check_score.py": "e9ba3933961234072b71b63c5d17bf0e6fc48859cc388a6f549d2e75fdde277a",
+    "commitment.json": "9251f45ea7af1ac9391d5b3a9000161cd7eba03a9f1e01719a7de4a7fa0b15c6",
+    "corpus.py": "fb0aa772e3c43ce10892f5f4b50b901d2ad039a74635f4954022dba264128929",
+    "finance.md": "224d7fde420d9ec94d4623778a77da6f2871d0770812f353735dc89dafeef795",
+    "freeze-driver.json": "88e0d28116b964c36729c1a3dd1c44dd5a83418eed046ee065fb94b840cb0c85",
+    "freeze-initial.json": "93792941b4b97a5b5ff82883ab2d2c2dadcf52b12aa87e91bc652bc3a51b7163",
+    "hashes.py": "83b8a55d664003c2fc769570161b272cf99f135c1ad789b0b46d284d5d41f77d",
+    "layouts.md": "60207710d0c30ceec09db23e40ffc77d19e48698d15a2cae7339a8b3c9feed9a",
+    "layouts.py": "e1bfe8036bc4f8d436b1260466bef9b560bb7e5ea2841656d1a03be676b27a87",
+    "ledger.py": "0d5cddae4236579f421d70ecb9b6badc2a8c39810b27e465a5b42c3b052d2d39",
+    "naive.py": "a2f34a54dde38726976acf117ec4e3bf6623c2a149cde84a13953cdc8576eea6",
+    "protocol.md": "88eb1ba2b5eb88cc68a4af8b7064394c3b032ff13592ae6868c222b56292969f",
+    "reports.py": "067f4818bf711ce97e6884ce6cf33d731137d13518e0e2a68f7e0e0c0c12c0df",
+    "run.py": "3c7a6420beb62bd0b984348ca79826452059f4b42c8e64637d1fcbb8a338361b",
+    "score.py": "b564b46a222826f5373edeefa867c28d48f48e6eaedd0bd2ef83ddf2bf70c308",
+    "score_initial.py": "05a8c0e7ba072583fd09af1b766314d6e7c9d6fcc4251aa9ee20643a2a4c043e",
+    "workbook.py": "9c412ebf9c9484edfaaa58a58a1891d35ce66a72493f9d55f0531dfd8fc2ce0a"
+  },
+  "format_amendment": {
+    "log": "amendments.md",
+    "utc": "2026-12-18T17:39:55.635626+00:00"
+  },
+  "partitions": {
+    "dev": {
+      "count": 600,
+      "dispositions": {
+        "auto": 338,
+        "disputed": 44,
+        "incompatible": 36,
+        "incomplete": 66,
+        "one": 88,
+        "unsafe": 28
+      },
+      "layouts": 24,
+      "mixes": {
+        "challenge": 252,
+        "ordinary": 348
+      },
+      "modes": {
+        "billed": 108,
+        "cents": 24,
+        "credit": 26,
+        "dual": 44,
+        "due": 10,
+        "duplicate": 22,
+        "fractional": 24,
+        "lines": 72,
+        "list": 26,
+        "mismatch": 22,
+        "missing": 22,
+        "mixed": 22,
+        "near": 10,
+        "paid": 6,
+        "reported": 38,
+        "revision": 6,
+        "scale": 44,
+        "scoped": 10,
+        "sections": 8,
+        "support": 6,
+        "unknown": 22,
+        "unsafe": 28
+      },
+      "sha256": "2bf00c3b2243934996de51f7359e2722bd06add89295dcfd0ded23a2484a5afc"
+    },
+    "eval": {
+      "count": 300,
+      "dispositions": {
+        "auto": 167,
+        "disputed": 24,
+        "incompatible": 19,
+        "incomplete": 30,
+        "one": 48,
+        "unsafe": 12
+      },
+      "layouts": 12,
+      "mixes": {
+        "challenge": 128,
+        "ordinary": 172
+      },
+      "modes": {
+        "billed": 58,
+        "cents": 13,
+        "credit": 14,
+        "dual": 24,
+        "due": 5,
+        "duplicate": 12,
+        "fractional": 13,
+        "lines": 39,
+        "list": 15,
+        "mismatch": 12,
+        "missing": 12,
+        "mixed": 12,
+        "paid": 3,
+        "reported": 4,
+        "revision": 3,
+        "scale": 24,
+        "scoped": 6,
+        "sections": 4,
+        "support": 3,
+        "unknown": 12,
+        "unsafe": 12
+      },
+      "sha256": "0e3ccf4dbd523b543b22f874715ed1dfca4c810810711207a412af00fe0d15ff"
+    },
+    "final": {
+      "count": 325,
+      "dispositions": {
+        "auto": 184,
+        "disputed": 28,
+        "incompatible": 21,
+        "incomplete": 32,
+        "one": 48,
+        "unsafe": 12
+      },
+      "layouts": 13,
+      "mixes": {
+        "challenge": 139,
+        "ordinary": 186
+      },
+      "modes": {
+        "billed": 62,
+        "cents": 14,
+        "credit": 17,
+        "dual": 24,
+        "due": 8,
+        "duplicate": 14,
+        "fractional": 14,
+        "lines": 41,
+        "list": 16,
+        "mismatch": 14,
+        "missing": 14,
+        "mixed": 14,
+        "paid": 3,
+        "reported": 4,
+        "revision": 3,
+        "scale": 24,
+        "scoped": 8,
+        "sections": 4,
+        "support": 3,
+        "unknown": 12,
+        "unsafe": 12
+      },
+      "sha256": "f285277349d76330d30dbd53144d283b5f4887fa474f1b86ba1ec2a2c73b0634"
+    }
+  },
+  "utc": "2026-12-18T17:38:23.693401+00:00",
+  "version": 1
+}
