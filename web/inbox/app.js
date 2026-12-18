@@ -53,6 +53,10 @@ async function inbox(v, root, r) {
 let ctx;
 const nav = async (focus) => {
   const source = ctx;
+  if (ctx?.invoiceReview && $("invoiceProof") && document.querySelector(".billOriginal")) {
+    ctx.invoiceReview.scroll = window.scrollY;
+    ctx.invoiceReview.disclosed = ["outcomeWhy","invoiceProof","ownerPreview"].filter(id => $(id)?.open);
+  }
   const revision = ++navigation;
   // Retire the old step before replacing the bill. Otherwise a keyboard
   // activation can race the receipt lookup and land on a detached button.

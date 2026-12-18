@@ -351,3 +351,14 @@ dialog .briefActions {
     display: block;
   }
 }
+
+/* Reserve the display scale for the result once the file is in use. */
+.invoice.hasOutcome .billOrigin, .invoice.hasOutcome .billOriginal { display: none }
+.invoice.hasOutcome .billTop { margin: 0 0 6px }
+.invoice.hasOutcome .billTop h1 { font-size: 17px; letter-spacing: -.025em; color: var(--quiet) }
+.invoice.hasOutcome #invoiceProof { border-bottom: 1px solid var(--line) }
+.invoice.hasOutcome #invoiceProof > summary { font-weight: 520 }
+.invoice.hasOutcome .billDetail { max-width: 640px }
+.invoice.hasOutcome #billExport { display: block; margin-top: 10px }
+.invoice #billProgress:empty { display: none }
+.invoice:not(.hasOutcome) .billOriginal { max-width: 60ch }
