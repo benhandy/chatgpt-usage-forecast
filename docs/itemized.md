@@ -6,28 +6,74 @@ A prior USD 10 and USD 2 payment leave a printed balance of USD 12.30.
 Open **How we read this** to trace the signed lines. Confirm the disputed credit
 with the issuer before using the balance. Opening a review never approves payment.
 
-## Evidence and limits
+Try [two fictional bills](../examples/imports/linked.csv) in the same export.
+Choose the first to check USD 6.00 less a USD 1.00 discount. Undo and choose
+the second to review USD 8.00. The amounts are never added together.
 
-The ordinary reader retains the existing dated ledger, export profiles and
-crosswalk path. For supported itemized statements, regions.py reads bounded
-tables and structured_bill.py walks labeled JSON records. They supply the same
-private evidence object to settlement.py. Printed controls check the charges
-and add no spend. An opening balance and a positive payment magnitude must be
-explicit, even when zero. The reader checks each quantity times its unit rate
-against the extension, then checks subtotal and balance using integer trillionths.
-The basis column can specify 1, 1000 or 1000000. Explicit signed rows can include
-credits, allowances, discounts or tax. No guessed rounding or tax calculations.
+## From source to decision
 
-Keep a single invoice in one file. Use unique identifiers and explicit roles.
-A separate sheet may supply an unambiguous component. Repeated detail sheets,
-unknown financial records and unresolved references can require a clearer export.
-The reader cannot establish whether the issuer omitted activity. The first 100
-line equations are shown. All recognized lines participate in the check.
-This check does not cover every ordinary ledger, locale, PDF or document layout.
+```text
+Local file → bounded decoder → candidate table or record roles
+                                      ↓
+     private Document with source locations and signed line references
+                                      ↓
+       check scope → check extensions → check adjustments → check payable
+                                      ↓
+      source-backed review  /  one question  /  hold and request evidence
+```
 
-When both decimal conventions fit, compare a known unit price with the two
-readings. Undo restores the question. A contradiction requires a corrected
-source. Replacing a file drops its previous answer.
+The ordinary reader retains its dated ledger, export profile and crosswalk
+paths. The browser routes by filename and a bounded prefix. A label late in
+a nested JSON file can be missed. For itemized statements, regions.py tests
+heading combinations, control positions and vertical tables. structured_bill.py
+walks recognized envelopes and record streams. For example, a total inside an
+item can be an extension while a total inside a summary checks the adjusted
+invoice. Unknown financial roles stop the review. A matching sum cannot
+turn a reference into an invoice ID.
+
+Settlement checks quantity × unit rate divided by the printed price basis
+(1, 1000 or 1000000). When both quantity and price are absent, only the
+printed amounts can be summed. The interface calls out this limitation.
+Printed controls never add spend. The charge equation uses the line subtotal
+plus signed tax, nonnegative shipping and signed promotional credit, less
+the discount magnitude. Adjustments require a printed invoice total.
+Credit-like descriptions are conservative checks that can also stop legitimate
+purchases. Use explicit signed entries and distinct line IDs for repeat charges.
+
+A statement adds the opening balance and subtracts payments. An invoice with
+neither field can establish only that printed due matches current charges.
+It establishes no account history. With just one field missing, the ordinary
+review may explain verified charges while withholding the balance. These
+findings carry no numeric analysis fields. A contradiction requires a
+corrected source. No result authorizes payment or verifies external accuracy.
+
+Amounts use integer trillionths. A typed worksheet number below that
+resolution may end one final digit from a two-place amount at 16 significant
+digits. This narrow storage convention is a disclosed inference. Each
+conversion appears beside its original value. It excludes quantities, typed
+JSON decimals and text. A unit-rate conversion must change its extension by
+less than a trillionth. At 12 or fewer decimal places even a one-unit
+difference stops reconciliation. No general balancing tolerance applies.
+
+## Scope and privacy
+
+An additional detail sheet must repeat the same invoice key. Payment
+schedules with unique receipt IDs and dates corroborate one payment total.
+Repeated controls on a supported flat invoice-only JSON register must agree
+on names, values and types. No payment is subtracted twice. The original
+single-purpose worksheet path still allows complementary unkeyed detail
+and settlement sections. Review the original source to verify ownership.
+
+When two decimal conventions fit, check a known price before choosing.
+For up to six clearly separated, complete bills with distinct invoice and
+account IDs, select the starting sheet and row. The choice is bound to the
+file. Undo or replace the file to discard it. Keep ambiguous accounts and
+multiple supplier statements in separate exports. The new path saves no
+document layouts and calls no model. Existing opt-in cost-column preferences
+remain separate. Worksheet formulas are never evaluated. PDFs, scanned
+documents, arbitrary formats and missing pages require further review.
+Evidence lists the first 100 line calculations and receipt locations.
+All recognized items participate in the checks.
 
 The [agent boundary](connected-review.md) additionally requires proven service
 dates in scope. Use Service start and Service end inclusive in YYYY-MM-DD format.
@@ -42,6 +88,8 @@ Run the following commands from the repository root with Python 3.11 or newer.
 ```sh
 python3 -B -m unittest discover -s tests -p '*folio*.py'
 python3 -B -m unittest discover -s tests -p 'test_regions.py'
+python3 -B -m unittest discover -s tests -p 'test_adaptive*.py'
+python3 -B -m unittest discover -s tests -p test_linked.py
 python3 dashboard.py --demo
 ```
 
