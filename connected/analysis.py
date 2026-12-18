@@ -2,6 +2,7 @@
 from base64 import b64decode
 from datetime import date, timedelta
 from decimal import Decimal
+import re
 
 from evidence import ordinary, tables
 from evidence.ingest import check, normalize
@@ -43,7 +44,9 @@ def bill(package, rule):
     if view.get('conflict') == 'invoice_reference':
         return dict(missing, status='disputed', headline='Invoice mismatch',
                     detail='The statement and the invoice reference disagree. No balance was confirmed.',
-                    action='Check the invoice number, account and revision with the issuer.')
+                    action='Check the invoice number, account and revision with the issuer.',
+                    facts=['A matching amount cannot resolve conflicting identifiers.',
+                           'No payment, spending limit or invoice mapping was changed.'])
     if not (view['ready'] or 'partial' in view) or 'total' not in line:
         return missing
     if line.get('from_date') and line.get('to_date'):
@@ -60,6 +63,15 @@ def bill(package, rule):
     rows = [dict(label='New charges' if settled else 'Supplied lines', value=f'{unit} {amount}')]
     facts = [f"Covered dates · {line['from_date']} to {line['to_date']}.",
              'Printed totals are checks. They add no new spending.']
+    # Export only generated coordinates, closed category names and monetary
+    # values. Never pass through arbitrary notes or spreadsheet labels.
+    trail = []
+    for note in view['items'][0]['notes']:
+        if re.fullmatch(r'(?:Sheet [0-9]+ · )?Row [0-9]+ · (?:service|credit|tax|discount|setup|fixed|adjustment) '
+                        r'−?(?:[$]|[A-Z]{3} )[0-9,.]+', note):
+            trail.append(note)
+    if trail:
+        facts.extend(trail[:10])
     action = 'Compare like-for-like periods before attributing a change.'
     detail = 'These lines alone cannot establish a balance due.'
     if view.get('due_authority') == 'printed only' and gap is None:

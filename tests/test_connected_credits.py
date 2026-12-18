@@ -28,6 +28,7 @@ class PoolTests(unittest.TestCase):
         got = {k:v['value'] for k,v in ans['metrics'].items()}
         self.assertEqual(got, dict(used='5600',included='12000',pace='520',projected='13920',
                                    extra='1920',rate='0.06',overage='115.20',target='400'))
+        self.assertIn('from 280 to 520', ans['detail'])
         self.assertIn('$0.00', ' '.join(ans['facts']))
         self.assertEqual(credits(self.doc,self.policy,'150')['metrics']['difference']['value'],'-34.80')
         del self.plan['overage_price_usd_per_credit']

@@ -66,7 +66,7 @@ def credits(package, policy, budget=None):
                     action=action, metrics=metrics, rows=rows, facts=facts)
 
     combined = [Fraction(0)] * through.day
-    missing = False
+    incomplete = set()
     for part in work:
         check(isinstance(part, dict) and part['workspace'] in scopes)
         scopes.remove(part['workspace'])
@@ -82,11 +82,15 @@ def credits(package, policy, budget=None):
             quantity(value)
         check(len(set(d for d,_ in entries)) == len(entries))
         if len(entries) != through.day:
-            missing = True
+            incomplete.update(set(range(1,through.day+1)) - {day.day for day,_ in entries})
             continue
         values = validate_days(entries, start, cutoff)
         combined = [a+b for a,b in zip(combined,values)]
-    if missing or scopes:
+    if incomplete or scopes:
+        facts.append(f'The review needs {through.day} completed UTC days from every approved source.')
+        if incomplete:
+            facts.append('Incomplete dates · ' + ', '.join(start.replace(day=i).isoformat() for i in sorted(incomplete)) + '.')
+        facts.append('No missing day was counted as zero. No allowance or price was applied.')
         return result('partial','Missing usage','Forecast on hold',
                       'Some completed days or sources are missing. Missing usage is unknown.',
                       'Refresh the full period before estimating overage.')
@@ -122,8 +126,15 @@ def credits(package, policy, budget=None):
                   'Overage only. Excludes base fees and tax. Displayed dollar amounts round to cents.',
                   f'At the cycle average of {readable(avg.pace)} credits a day, overage would be ${fmt(avg.over_cost)}.',
                   f'Lower and higher recent paces give ${fmt(low.over_cost)} and ${fmt(high.over_cost)}. These are scenarios, not probabilities.'])
+    context = (f'At {readable(recent.pace)} credits a day, this cycle would finish at '
+               f'{readable(recent.end_total)} of {readable(allowance)} included credits.')
     if len(combined) >= 2 * window:
         previous = sum(combined[-2*window:-window]) / window
+        if previous != recent.pace:
+            verb = 'rose' if recent.pace > previous else 'fell'
+            change = 'week' if window == 7 else f'{window} days'
+            context = (f'Daily use {verb} from {readable(previous)} to {readable(recent.pace)} credits '
+                       f'over the last {change}. The estimate assumes that pace continues.')
         facts.append(f'The previous {window} days averaged {readable(previous)} credits per day. '
                      'Daily totals cannot identify which workflow changed.')
     if budget is not None:
@@ -138,6 +149,4 @@ def credits(package, policy, budget=None):
     else:
         add('target','Daily limit to stay included',target,'credits/day','scenario')
         action = f'Keep the remaining average at or below {readable(target)} credits a day to stay within the allowance.'
-    return result('estimate', '$'+fmt(recent.over_cost), 'in estimated overage',
-                  f'At {readable(recent.pace)} credits a day, this cycle would finish at '
-                  f'{readable(recent.end_total)} of {readable(allowance)} included credits.', action)
+    return result('estimate', '$'+fmt(recent.over_cost), 'in estimated overage', context, action)
