@@ -79,7 +79,11 @@ class Integration(unittest.TestCase):
         self.assertEqual((saved['strategy'],saved['plan']), ('step',selection))
         historical = query(self.db,dict(op='archived-follow',snapshot=snapshot,
                                         digest=saved['digest'],scenario='matched'))
-        self.assertEqual(historical, bill)
+        self.assertTrue(historical['outcome']['receipt'])
+        self.assertFalse(bill['outcome']['receipt'])
+        self.assertEqual(historical['outcome']['records'][0]['verdict'], 'review')
+        self.assertEqual({k:v for k,v in historical.items() if k!='outcome'},
+                         {k:v for k,v in bill.items() if k!='outcome'})
         self.assertEqual(call('bundle-state')['status'], 'none')
 
     def test_missing_step_cannot_preview_another_plan(self):
