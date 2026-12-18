@@ -214,7 +214,7 @@ class Handler(BaseHTTPRequestHandler):
                 file = None if self.path == "/example-data" else getattr(server.args, 'opportunities', None)
                 if not hasattr(server, 'uploads'):
                     server.uploads = Uploads()
-                path = server.db_path.with_name('imports.sqlite3' if file or 'upload' in data or data.get('op')=='preflight'
+                path = server.db_path.with_name('imports.sqlite3' if file or 'upload' in data or data.get('op') in ('preflight','onboard')
                                                 else 'opportunities.sqlite3')
                 try:
                     result = inbox.query(path, data, file, server.uploads)

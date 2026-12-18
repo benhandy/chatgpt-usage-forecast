@@ -248,6 +248,9 @@ def _review(view, request, saved, original, uploads, token):
 
 
 def query(path, request, file=None, uploads=None):
+    if request.get('op') == 'onboard':
+        from .onboard import preview
+        return preview(path, request, file)
     if request == {'op':'workflow-example'}:
         from evidence.follow import pair
         return pair(strict=True)[0]
