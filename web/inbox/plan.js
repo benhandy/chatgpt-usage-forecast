@@ -580,12 +580,7 @@ export async function overview(c, root, refresh) {
     button.disabled = true;
     c.reopen(() => button.isConnected).catch(() => { button.disabled = false; });
   };
-  if (ledger) {
-    const holder = $("work");
-    const {work} = await import("./work.js");
-    if (!root.isConnected) return;
-    work(c, holder);
-  }
+  if (ledger) c.work(c, $("work"));
   if (p) {
     bindLine(root.querySelector(".rollout"), c);
     if (r.included) {

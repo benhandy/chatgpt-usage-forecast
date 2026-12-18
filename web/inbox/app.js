@@ -188,7 +188,10 @@ async function init(upload = null, present = () => true, deadline, options = {})
       else $("backReview")?.focus();
     }
   };
-  await next.load(settings, selection ? "largest" : undefined);
+  await Promise.all([
+    next.load(settings, selection ? "largest" : undefined),
+    !v.simulated && !selection && import("./work.js").then(({work}) => { next.work = work; }),
+  ]);
   if (!valid()) throw Error();
   desk.openBill(!!upload, deadline);
   const old = ctx?.upload;
