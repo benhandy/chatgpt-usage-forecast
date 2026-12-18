@@ -139,7 +139,7 @@ def number(text, style, unit, code, row):
     hint = f'Row {row} needs a signed amount with the same decimal convention as the other lines.'
     require(len(text) <= 60 and bool(text), hint)
     if text.endswith('-'):
-        require(re.fullmatch(r'[0-9][0-9., \u00a0\u202f]*-', text), hint)
+        require(re.fullmatch(r'[0-9][0-9., \u00a0\u2009\u202f]*-', text), hint)
         text = '-' + text[:-1].strip()
     typed = isinstance(text, Numeric)
     negative = text.startswith('(') and text.endswith(')')
@@ -153,12 +153,12 @@ def number(text, style, unit, code, row):
         if text.startswith(sym) or text.endswith(sym):
             require(code in allowed and not unit.startswith(('minor','cent')),
                     f'Check the currency and amount unit on row {row}.')
-            text = text.removeprefix(sym).removesuffix(sym).strip()
+            text = (text.removeprefix(sym) if text.startswith(sym) else text.removesuffix(sym)).strip()
             break
     if style == 'comma' and not typed:
         text = text.translate(str.maketrans(',.', '.,'))
     if ',' in text or any(ch.isspace() for ch in text):
-        require(re.fullmatch(r'[0-9]{1,3}([, \u00a0\u202f])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]+)?', text), hint)
+        require(re.fullmatch(r'[0-9]{1,3}([, \u00a0\u2009\u202f])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]+)?', text), hint)
         text = re.sub(r'[,\s]', '', text)
     require(re.fullmatch(r'(?:[0-9]+(?:\.[0-9]{1,12})?|\.[0-9]{1,12})', text), hint)
     if unit.startswith(('minor','cent')):
@@ -314,10 +314,230 @@ def read_numbers(lines, field, unit, currency, style, positive_credit):
     return amounts
 
 
-def candidates(lines, fields, cols, currency, choice):
+_DECIMAL_MARK = {'decimalmark', 'decimalseparator', 'decimalsymbol', 'decimalnotation'}
+_MARKS = {'.':'dot', 'point':'dot', 'period':'dot', 'dot':'dot', 'decimal point':'dot',
+          ',':'comma', 'comma':'comma', 'decimal comma':'comma'}
+
+
+def _declared_style(lines, fields):
+    """Only a complete structured declaration can constrain the text column."""
+    mark = None
+    for field in sorted(_DECIMAL_MARK.intersection(fields)):
+        for index, (row, d) in enumerate(lines):
+            if index % 2048 == 0:
+                checkpoint()
+            style = _MARKS.get(d[field].lower())
+            require(style and mark in (None, style),
+                    f'Row {row} needs the same explicit decimal separator as the other rows.')
+            mark = style
+    return mark
+
+
+def _independent(lines, fields, samples, independent_total, weights):
+    """Compare both readings. A moving check cannot certify a moving sum.
+
+    A subtotal applies only to its own rows. A separate statement may be
+    consulted only after the caller has established identity and scope.
+    Never use the payable balance in place of current charges.
+    """
+    left, right = (sample[2] for sample in samples)
+    code = left[0][0]
+    if independent_total is not None:
+        currency, amount = independent_total
+        require(currency == code and type(amount) is int,
+                'Check the currency and current charges on the matching statement.')
+    scopes, shapes = control_scopes(lines, fields)
+    # Only keep buckets actually requested by a printed control.
+    running = {(scopes[row],tuple(d[x] for x in scopes[row])): [0,0,False]
+               for row,d in lines if row in scopes}
+    total, checks = [0, 0, False], []
+    printed, detail = None, False
+    for index, ((row,d), (ccy,a), (_,b)) in enumerate(zip(lines,left,right)):
+        if index % 2048 == 0:
+            checkpoint()
+        if ccy != code:
+            return
+        kind = d['type']
+        if kind in SETTLEMENT:
+            continue
+        if kind in SUMMARY:
+            if len(checks) >= 100:
+                return
+            if row in scopes:
+                keys = scopes[row]
+                group = running.get((keys,tuple(d[x] for x in keys)))
+            else:
+                group = total if detail else None
+                if kind == 'total':
+                    printed = (a,b,row)
+            if group:
+                checks.append((tuple(group), (a,b), f'{kind} on row {row}'))
+            continue
+        detail = True
+        count = weights[row] if weights else 1
+        groups = [total]
+        for keys in shapes:
+            bucket = keys, tuple(d.get(x) for x in keys)
+            if bucket in running:
+                groups.append(running[bucket])
+        for group in groups:
+            group[0] += a * count
+            group[1] += b * count
+            group[2] |= a != b
+    if independent_total is not None:
+        if detail:
+            checks.append((total, (amount, amount), 'matched statement total'))
+        elif printed:
+            a,b,row = printed
+            checks.append(((amount,amount,False), (a,b), f'sum of charge lines against row {row}'))
+    proof = None
+    for (left,right,changed), (a,b), source in checks:
+        if changed and a != b:
+            continue
+        matches = (left == a, right == b)
+        if not any(matches):
+            return
+        if not all(matches):
+            winner = matches.index(True)
+            if proof and winner != proof[0]:
+                raise Invalid('The printed checks require conflicting number formats. Verify the amounts.')
+            proof = winner, f'Only this reading matches the {source} exactly.'
+    return proof
+
+
+def _line_sum(lines, values, weights):
+    return sum(n * (weights[row] if weights else 1) for (row,d),(_,n) in zip(lines,values)
+               if d['type'] not in SUMMARY)
+
+
+def _example(raw):
+    # Only expose an already parsed, short numeric token. A cell may also
+    # contain a currency symbol, but arbitrary cell text is never forwarded.
+    match = re.fullmatch(r'([+(-]?)([0-9]{1,3}[.,][0-9]{3})([)-]?)', raw)
+    return match[0] if match else None
+
+
+def _reading(n, code, grouped):
+    if code == 'KWD':
+        whole, fraction = divmod(abs(n), SCALE)
+        words = f'{whole:,} dinar' + ('s' if whole != 1 else '')
+        if fraction:
+            words += f' and {fraction // (SCALE // 1000)} fils'
+        return ('Minus ' if n < 0 else '') + words
+    return fmt(n, code) + (' · whole units' if grouped else ' · decimal amount')
+
+
+def _number_question(lines, fields, samples, weights):
+    i, _, left = samples[0]
+    right = samples[1][2]
+    # Prefer a contributing line whose interpretation actually changes.
+    first = next(j for j,(a,b) in enumerate(zip(left,right)) if a != b)
+    j = next((k for k in range(first,len(left)) if left[k] != right[k]
+              and lines[k][1]['type'] not in SUMMARY), first)
+    row, d = lines[j]
+    raw = _example(d[fields[i]])
+    code = left[j][0]
+    text = f'What does {raw} mean in this file?' if raw else f'What amount is in {letter(i)}{row}?'
+    one_currency = all(c == code for c,n in left)
+    options = []
+    for _, style, values in samples:
+        n = values[j][1]
+        grouped = abs(n) > min(abs(left[j][1]), abs(right[j][1]))
+        label = _reading(n,code,grouped)
+        detail = 'Grouped thousands' if grouped else ('Decimal point' if style == 'dot' else 'Decimal comma')
+        if one_currency and d['type'] not in SUMMARY:
+            detail += ' · ' + fmt(_line_sum(lines, values, weights),code) + ' in charge lines'
+        else:
+            detail += ' · ' + fmt(n,code) + ' on this row'
+        options.append(dict(value=style, label=label, detail=detail))
+    raise Question('numbers', text, options,
+                   f'Row {row}, column {letter(i)}. This sets the format for text amounts in this column.')
+
+
+def _column_question(lines, fields, cols, options, weights):
+    # Keep the same physical row on both sides of the comparison, even
+    # when one column still has two possible number formats.
+    chosen = next((j for j,(_,d) in enumerate(lines) if d['type'] not in SUMMARY), 0)
+    for j,(_,d) in enumerate(lines):
+        if j % 2048 == 0:
+            checkpoint()
+        if d['type'] not in SUMMARY and len({d[fields[i]] for i in cols}) > 1:
+            chosen = j
+            break
+    row, d = lines[chosen]
+    choices, totals = [], []
+    for i,(field,unit) in cols.items():
+        readings = [values for column,_,values in options if column == i]
+        name = field.replace('cost', ' cost').replace('amount', ' amount').strip().capitalize()
+        if ' ' in field:
+            name = field.split()[0].capitalize() + ' ' + field.split()[1].upper()
+        if unit.startswith('cent'):
+            name += ' (cents)'
+        elif unit.startswith('minor'):
+            name += ' (minor units)'
+        item = dict(value=str(i), label=f'{letter(i)} · {name}')
+        code, n = readings[0][chosen]
+        if all(c == code for c,_ in readings[0]):
+            sums = [_line_sum(lines,v,weights) for v in readings]
+            if len(readings) == 1:
+                totals.append((code,sums[0]))
+                item['detail'] = fmt(sums[0],code) + f' in rows · Row {row} ' + fmt(n,code)
+            else:
+                example = _example(d[fields[i]]) or fmt(n,code)
+                possible = ' or '.join(dict.fromkeys(fmt(t,code) for t in sums))
+                item['detail'] = f'Row {row} · {example} · Possible line sum {possible}'
+        choices.append(item)
+    if len(options) > len(cols):
+        why = 'Compare the same row on your invoice. We’ll check the number format next if needed.'
+    elif len(totals) == len(cols) == 2 and totals[0][0] == totals[1][0]:
+        difference = abs(totals[0][1] - totals[1][1])
+        why = ('The totals differ by ' + fmt(difference, totals[0][0]) + '.' if difference
+               else 'The totals agree. Check which column represents the charges.')
+    else:
+        why = 'Compare the rows before choosing.'
+    raise Question('amount', 'Which amount appears on the invoice?', choices, why)
+
+
+def _readings(lines, fields, i, unit, currency, choice, declared):
+    samples, error = [], None
+    # With no textual punctuation both conventions are identical.
+    # Scan to the end before dropping an alternative.
+    styles = ('dot', 'comma')
+    if declared:
+        styles = (declared,)
+    elif 'numbers' not in choice and not any(
+            not isinstance(v, Numeric) and ('.' in v or ',' in v)
+            for _, d in lines for v in (d[fields[i]],)):
+        styles = ('dot',)
+    for style in styles:
+        if choice.get('numbers', style) != style:
+            continue
+        try:
+            values = read_numbers(lines, fields[i], unit, currency, style, choice.get('credit'))
+        except Invalid as e:
+            if 'direction of credits' in str(e):
+                raise Question('credit', 'How does this export show positive credits?',
+                               [dict(value='subtract', label='Subtract from charges'),
+                                dict(value='signed', label='Keep the printed sign')],
+                               'This changes whether a positive credit reduces the bill.')
+            error = error or e
+            continue
+        if samples and values == samples[0][-1]:
+            continue
+        samples.append((i, style, values))
+    if not samples:
+        raise error or Invalid('Check the number convention.')
+    return samples, styles, error
+
+
+def candidates(lines, fields, cols, currency, choice, *, independent_total=None, weights=None, notes=None):
     if 'amount' in choice:
         cols = {i: spec for i, spec in cols.items() if str(i) == choice['amount']}
     require(0 < len(cols) <= 6, 'Choose a table with up to six monetary columns.')
+    declared = _declared_style(lines,fields)
+    require(not declared or choice.get('numbers',declared) == declared,
+            'The selected format disagrees with the decimal separator in the file.')
+    notes = notes if notes is not None else []
     options = []
     for i, (field, unit) in cols.items():
         if unit == 'usd?':
@@ -328,72 +548,35 @@ def candidates(lines, fields, cols, currency, choice):
             else:
                 alternatives, totals = [], []
                 for mode,label,scale in (('major','USD · dollars','USD'),('cents','USD cents','cents-usd')):
-                    values = read_numbers(lines,fields[i],scale,currency,'dot',choice.get('credit'))
-                    total = sum(n for (_,d),(_,n) in zip(lines,values) if d['type'] not in SUMMARY)
-                    totals.append(total)
-                    alternatives.append(dict(value=mode,label=label,detail=fmt(total,'USD')+' in charge lines'))
-                raise Question('scale', f'Which unit does column {letter(i)} use?', alternatives,
-                               'The two readings differ by ' + fmt(abs(totals[0]-totals[1]),'USD') + '.')
-        samples, error = [], None
-        # With no textual punctuation both conventions are identical.
-        # Scan to the end before dropping an alternative.
-        styles = ('dot', 'comma')
-        if 'numbers' not in choice and not any(
-                not isinstance(v, Numeric) and ('.' in v or ',' in v)
-                for _, d in lines for v in (d[fields[i]],)):
-            styles = ('dot',)
-        for style in styles:
-            if choice.get('numbers', style) != style:
-                continue
-            try:
-                values = read_numbers(lines, fields[i], unit, currency, style, choice.get('credit'))
-            except Invalid as e:
-                if 'direction of credits' in str(e):
-                    raise Question('credit', 'How does this export show positive credits?',
-                                   [dict(value='subtract', label='Subtract from charges'),
-                                    dict(value='signed', label='Keep the printed sign')],
-                                   'This changes whether a positive credit reduces the bill.')
-                error = error or e
-                continue
-            if samples and values == samples[0][-1]:
-                continue
-            samples.append((i, style, values))
-        if not samples:
-            raise error or Invalid('Check the number convention.')
+                    readings, _, _ = _readings(lines, fields, i, scale, currency, choice, declared)
+                    sums = [_line_sum(lines, values, weights) for _,_,values in readings]
+                    totals.extend(sums)
+                    possible = ' or '.join(dict.fromkeys(fmt(t,'USD') for t in sums))
+                    alternatives.append(dict(value=mode,label=label,detail=possible+' in charge lines'))
+                why = ('The two readings differ by ' + fmt(abs(totals[0]-totals[1]),'USD') + '.'
+                       if len(totals)==2 else 'The dollar amounts also depend on the decimal separator.')
+                raise Question('scale', f'Which unit does column {letter(i)} use?', alternatives, why)
+        samples, styles, error = _readings(lines, fields, i, unit, currency, choice, declared)
+        if len(samples) > 1:
+            proof = _independent(lines, fields, samples, independent_total, weights)
+            if proof:
+                selected, why = proof
+                samples = [samples[selected]]
+                notes.append(why)
+        elif declared:
+            notes.append('The decimal separator is stated on every row.')
+        elif 'numbers' in choice:
+            notes.append('You selected the number format for text amounts.')
+        elif len(styles) == 1:
+            if any(isinstance(d[fields[i]], Numeric) for _,d in lines):
+                notes.append('Numeric cells keep their exact values. No text separator needed a choice.')
+        elif error:
+            notes.append('Only one number format fits every amount in this column.')
         options.extend(samples)
+    if len(cols) > 1:
+        _column_question(lines, fields, cols, options, weights)
     if len(options) > 1:
-        ambiguous = len(cols) == 1
-        choices = []
-        for i, style, values in options:
-            if not ambiguous and any(x['value'] == str(i) for x in choices):
-                continue
-            name = cols[i][0].replace('cost', ' cost').replace('amount', ' amount').strip().capitalize()
-            if ' ' in cols[i][0]:
-                name = cols[i][0].split()[0].capitalize() + ' ' + cols[i][0].split()[1].upper()
-            if cols[i][1].startswith('cent'):
-                name += ' (cents)'
-            elif cols[i][1].startswith('minor'):
-                name += ' (minor units)'
-            item = dict(value=style if ambiguous else str(i), label=(
-                ('1,234.56' if style == 'dot' else '1.234,56') if ambiguous else f'{letter(i)} · {name}'))
-            if len({c for c, n in values}) == 1 and (ambiguous or len(options) == len(cols)):
-                code = values[0][0]
-                included = [(row, n) for (row, d), (_, n) in zip(lines, values) if d['type'] not in SUMMARY]
-                example = ' · '.join(f'Row {r} {fmt(n,code)}' for r, n in included[:2])
-                item['detail'] = fmt(sum(n for _, n in included), code) + ' in rows · ' + example
-            choices.append(item)
-        if len(options) == 2 and all('detail' in x for x in choices) and len({n[0] for opt in options for n in opt[2]}) == 1:
-            def sum_rows(values):
-                return sum(n for (_, d), (_, n) in zip(lines, values) if d['type'] not in SUMMARY)
-            difference = abs(sum_rows(options[0][-1]) - sum_rows(options[1][-1]))
-            comparison = 'The totals differ by ' + fmt(difference, options[0][-1][0][0]) + '.' if difference else 'The totals agree. Check the basis.'
-        else:
-            comparison = 'Compare the rows before choosing.'
-        if ambiguous:
-            raise Question('numbers', 'How are decimals written?', choices,
-                           'A separator can mean thousands or a decimal point. ' + comparison)
-        raise Question('amount', 'Which amount appears on the invoice?', choices,
-                       comparison)
+        _number_question(lines, fields, options, weights)
     return options[0]
 
 
@@ -412,7 +595,11 @@ def distinct(lines, fields, identifier):
         if line:
             ident = (scope, line)
             if ident in seen:
-                require(seen[ident] == d, f'Conflicting line ID at row {row}. Keep just the current revision.')
+                # Numeric is a str subclass. A repeated text "1.234" need
+                # not mean the same amount as a machine number 1.234.
+                previous = seen[ident]
+                require(previous == d and all(type(previous[k]) is type(v) for k,v in d.items()),
+                        f'Conflicting line ID at row {row}. Keep just the current revision.')
                 repeats.append(row)
                 continue
             seen[ident] = d
@@ -469,7 +656,7 @@ def settle(group, code, notes):
     group['expected_due'] = group['total'] + group['carry']
 
 
-def summarize(lines, fields, cols, profile, choice, *, weights=None):
+def summarize(lines, fields, cols, profile, choice, *, weights=None, independent_total=None):
     currency = profile['currency'] if profile else first(fields, CURRENCY)
     identifier = profile['id'] if profile else first(fields, ID)
     ix = profile['date'] if profile else first(fields, DATE)
@@ -491,7 +678,9 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None):
                             'A payment or balance has a different scope. Check the account entries.')
     lines, repeats = distinct(lines, fields, identifier)
     low, high, date_note, dated, grain = dates(lines, fields, ix, end, choice)
-    i, style, values = candidates(lines, fields, cols, fields[currency] if currency is not None else '', choice)
+    evidence = []
+    i, style, values = candidates(lines, fields, cols, fields[currency] if currency is not None else '', choice,
+                                  independent_total=independent_total, weights=weights, notes=evidence)
     if len(cols)==1 and cols[i][0].startswith(('column ', 'field ')) and 'amount' not in choice:
         require(len({code for code,_ in values})==1, 'Separate currencies before assigning a column.')
         total = sum(n for (_,d),(_,n) in zip(lines,values) if d['type'] not in SUMMARY)
@@ -504,6 +693,7 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None):
              ('minor units' if unit.startswith(('minor', 'cent')) else 'major units') +
              (' · decimal comma' if style == 'comma' else ' · decimal point') +
              (' · currency ' + letter(currency) if currency is not None else '')]
+    notes.extend(evidence)
     groups = {}
     rows = []
     scopes, shapes = control_scopes(lines, fields)
