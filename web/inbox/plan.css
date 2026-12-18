@@ -63,6 +63,21 @@ header #import {
   color: var(--quiet);
 }
 .recorded small b { color: var(--ink) }
+.mast .recorded:has(h1) {
+  border-top: 0;
+  margin: 0;
+}
+.mast .recorded h1 { margin: 0 }
+.recorded h1 span {
+  display: inline-block;
+  font-size: 18px;
+  letter-spacing: -.03em;
+}
+.task > small {
+  flex-basis: 100%;
+  color: var(--quiet);
+  font-size: 14px;
+}
 .estimate { position: relative; margin-top: 0 }
 .estimate > h2 { margin-top: 18px }
 .picked {
@@ -399,7 +414,7 @@ dialog:has(.alternatives) {
   header .inline { gap: 0 }
   .compareStats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .task { display: block }
-  .task > span { display: block }
+  .task > span, .task > small { display: block }
 }
 @media (max-width: 640px) {
   header { padding: 8px 0 }
@@ -412,7 +427,7 @@ dialog:has(.alternatives) {
   .proposalLine { grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 9px 0 }
   .ordinal { display: none }
   .task b { font-size: 16px }
-  .task > span { font-size: 13px; margin-top: 2px }
+  .task > span, .task > small { font-size: 13px; margin-top: 2px }
   .effect strong { font-size: 18px }
   .effect small { font-size: 12px }
   .readout > div { display: block; padding: 14px 0 0 }
@@ -569,7 +584,7 @@ dialog:has(.alternatives) {
 }
 
 @media print {
-  .play, .trace, #includedCost, .calculation:not([open]) { display: none }
+  .play, .trace, .auditLinks #includedCost, .calculation:not([open]) { display: none }
   .readout p { padding-bottom: 0 }
   body:has(.decision) :is(.takeAction,.mastActions,nav,.budgetAxis,footer,.closing,.skip,header .inline,#stress) { display: none }
   .statement .layers > * { visibility: visible !important; grid-area: auto }

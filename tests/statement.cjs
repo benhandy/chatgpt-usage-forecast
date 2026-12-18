@@ -2,6 +2,7 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { execFileSync } = require("node:child_process");
 const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
 
 (async () => {
@@ -170,6 +171,50 @@ const base = "http://127.0.0.1:" + (process.env.DEMO_PORT || 8765);
     await p.clock.runFor(6000);
     await stopped();
     await shown(plan);
+    // Uploaded contracts must distinguish recorded costs, the selected action
+    // and a switch that only adds setup inside a paid allowance.
+    const sample = JSON.parse(execFileSync("python3", ["-m", "evidence.follow", "baseline"]));
+    const upload = async () => {
+      await p.click("#import");
+      await p.setInputFiles("#baseFile", {
+        name: "synthetic.json", mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(sample)),
+      });
+      await p.waitForSelector("#useFile");
+      assert.match(await p.innerText("#preflight h3"), /Preview .* recorded/);
+      await p.click("#useFile");
+      await p.waitForSelector("dialog", { state: "hidden" });
+    };
+    await upload();
+    assert.match(await p.innerText("h1"), /\$7,940 Recorded bill/);
+    assert.match(await p.innerText("#includedCost"), /Research synthesis.*\$3,200/);
+    const first = p.locator(".proposalLine").first();
+    assert.match(await first.innerText(), /Owner ops-support.*99\/100.*fallback delays/);
+    assert.match(await p.innerText("[data-proof=extract]"), /ops-finance.*verify duplicate IDs/);
+    await first.press("Enter");
+    assert.match(await p.innerText("dialog"), /Selected plan[\s\S]*\$492[\s\S]*75%[\s\S]*\$344/);
+    await p.keyboard.press("Escape");
+    assert(await first.evaluate(el => el === document.activeElement));
+    await p.click("#editGoal");
+    await p.fill("#ceiling", "0");
+    await p.click("#applyGoal");
+    await p.waitForSelector("dialog", { state: "hidden" });
+    assert.equal(await p.locator(".proposalLine, #planPreview, #stress").count(), 0);
+    assert.match(await p.innerText(".decision"), /fit the allowance.*\$140/);
+    sample.budget = null;
+    await upload();
+    assert.match(await p.innerText(".decision"), /Optional simulation[\s\S]*ops-support/);
+    assert.equal(await p.locator("#planPreview").count(), 0);
+    const row = sample.evidence.rows.find(w => w.id === "research");
+    delete row.owner;
+    sample.evidence.rows = [row];
+    sample.evidence.statement = row.amount;
+    sample.terms = { research: sample.terms.research };
+    await upload();
+    assert.match(await p.innerText(".panel"), /No verified workflow and owner/);
+    await p.click("[data-proof=research]");
+    assert.match(await p.innerText("dialog"), /No owner/);
+    await p.keyboard.press("Escape");
     // A partial or disputed statement is still inspectable, without a budget verdict.
     await p.setViewportSize({ width: 320, height: 760 });
     const evidence = {
