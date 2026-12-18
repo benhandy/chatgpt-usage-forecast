@@ -1,0 +1,193 @@
+"""Read one itemized document from bounded, decoded worksheet regions."""
+import re
+
+from .charges import Invalid
+from .folio import Document, column, field
+from .tables import checkpoint
+
+_CONTROLS = {'prior', 'paid', 'subtotal', 'payable'}
+_DETAIL = {'description', 'line', 'qty', 'rate', 'basis', 'amount'}
+_SCOPE = {'issuer', 'customer', 'invoice', 'account', 'internal', 'workspace', 'currency',
+          'issued', 'due_date', 'start', 'end', 'reference'}
+_LABELS = {('record type', 'label', 'value'), ('header', 'value'),
+           ('account movement', 'value'), ('invoice particulars', 'entry'),
+           ('field', 'value'), ('label', 'value')}
+_TITLE = re.compile(r'(?:(?:[a-z]+ ){0,4}(?:invoice|billing)|master folio|'
+                    r'invoice details|line items|account summary|payment summary|'
+                    r'(?:page )?[0-9]+ of [0-9]+)', re.I)
+_UNSAFE = re.compile(r'draft|provisional|cancel|supersed|void|pro ?forma|estimate|'
+                     r'budget|forecast|sample|example|previous|original|other|'
+                     r'amend|revis|replace|credit|disput|cents|thousand|million|micro', re.I)
+_JOIN = 'Export one invoice with its own header, item table and settlement.'
+
+
+def interest(sheets):
+    """Keep single flat exports on their existing path, even for very large tables."""
+    roles = set()
+    for _, rows in sheets:
+        for _, cells in rows[:24]:
+            keys = [field(v) for v in cells]
+            if 'dispute' in keys:
+                return True
+            if len(cells) > 1 and (keys[0] or all(keys[1:])):
+                roles.update(keys)
+            if not all(keys):
+                roles.update(column(v) for v in cells)
+        # A long item table may precede all the closing controls.
+        for _, cells in rows[-8:]:
+            if cells:
+                roles.add(field(cells[0]))
+    return bool(roles & _CONTROLS and
+                ({'qty', 'rate'} & roles or {'issuer', 'customer'} <= roles))
+
+
+def _location(sheet, row, index):
+    name = ''
+    n = index + 1
+    while n:
+        n, digit = divmod(n - 1, 26)
+        name = chr(65 + digit) + name
+    return f'Sheet {sheet} · row {row} · column {name}'
+
+
+def _data(cells):
+    return [(i, v.strip()) for i, v in enumerate(cells) if v.strip()]
+
+
+def _header(cells):
+    roles = [column(v) for v in cells]
+    if (set(roles) <= _DETAIL | _SCOPE and len(roles) == len(set(roles))
+            and 'amount' in roles and {'description', 'line'} & set(roles)):
+        return roles
+    return None
+
+
+def _line(doc, entries):
+    record = {}
+    for role, value, loc in entries:
+        if role in _SCOPE:
+            doc.fields.append((role, value, loc))
+        record[role] = (value, loc)
+    doc.lines.append(record)
+
+
+def _vertical(doc, sheet, rows, offset):
+    """A complete rectangular item matrix with named axes down the left."""
+    matrix = {}
+    indices = None
+    for number, cells in rows[offset:offset + len(_DETAIL)]:
+        data = _data(cells)
+        role = column(data[0][1])
+        if role not in _DETAIL or role in matrix:
+            break
+        cols = [i for i, _ in data[1:]]
+        if not cols or indices is not None and cols != indices:
+            break
+        indices = cols
+        matrix[role] = (number, cells)
+    if not {'description', 'qty', 'rate', 'amount'} <= matrix.keys():
+        return 0
+    for i in indices:
+        _line(doc, ((role, cells[i].strip(), _location(sheet, number, i))
+                    for role, (number, cells) in matrix.items()))
+    return len(matrix)
+
+
+def _sheet(doc, sheet, rows):
+    offset = 0
+    active = None
+    pending = False
+    fields, lines = len(doc.fields), len(doc.lines)
+    while offset < len(rows):
+        if not offset % 128:
+            checkpoint()
+        number, cells = rows[offset]
+        data = _data(cells)
+        indices, values = zip(*data)
+        labels = tuple(v.casefold() for v in values)
+        first = labels[0]
+        error = f'Check sheet {sheet}, row {number}. Label each field or align it with the item headings.'
+        offset += 1
+
+        tagged = first == 'detail'
+        roles = _header(values[int(tagged):])
+        if not roles and not active and not tagged and offset < len(rows):
+            # Split headings such as "Unit"/"price". Both rows must be
+            # purely alphabetic and every combined column must be known.
+            next_number, following = rows[offset]
+            if (next_number == number + 1 and len(cells) == len(following)
+                    and all(re.fullmatch('[a-zA-Z ]*', v) for v in cells + following)):
+                combined = [f'{a} {b}'.strip() for a, b in zip(cells, following)]
+                roles = _header(combined)
+                if roles:
+                    indices = tuple(range(len(combined)))
+                    offset += 1
+        if roles:
+            if pending:
+                raise Invalid(error)
+            active = (indices, roles, tagged)
+            pending = True
+            continue
+        if (active and indices == active[0] and (not active[2] or first == 'work')
+                and any(ch.isdigit() for ch in values[active[1].index('amount') + int(active[2])])):
+            # Distinguish a new metadata block from a row of the same width.
+            if field(first) in _CONTROLS | {'dispute'}:
+                raise Invalid(error)
+            _line(doc, ((role, value, _location(sheet, number, i))
+                        for role, (i, value) in zip(active[1], data[int(active[2]):])))
+            pending = False
+            continue
+        if pending:
+            raise Invalid(error)
+        active = None
+        if labels in _LABELS:
+            continue
+        if len(data) == 1 and _TITLE.fullmatch(first) and not _UNSAFE.search(first):
+            continue
+
+        if first in ('header', 'control') and len(data) == 3:
+            data = data[1:]
+        keys = [field(v) for _, v in data]
+        if keys[0] == 'dispute' and len(data) == 3:
+            doc.disputes.append((data[1][1], data[2][1], _location(sheet, number, data[2][0])))
+            continue
+        if (len(set(keys)) > 1 and all(keys) and 'dispute' not in keys
+                and offset < len(rows)):
+            below, row = rows[offset]
+            body = _data(row)
+            if [i for i, _ in body] != [i for i, _ in data] or field(body[0][1]):
+                raise Invalid(error)
+            doc.fields.extend((role, v, _location(sheet, below, i))
+                              for role, (i, v) in zip(keys, body))
+            offset += 1
+            continue
+        if len(data) % 2 == 0 and all(keys[::2]) and 'dispute' not in keys[::2]:
+            doc.fields.extend((role, v, _location(sheet, number, i))
+                              for role, (i, v) in zip(keys[::2], data[1::2]))
+            continue
+        consumed = _vertical(doc, sheet, rows, offset - 1)
+        if consumed:
+            offset += consumed - 1
+            continue
+        raise Invalid(error)
+
+    if pending:
+        raise Invalid(_JOIN)
+    roles = {role for role, _, _ in doc.fields[fields:]}
+    return (len(doc.lines) > lines, 'invoice' in roles, bool(roles & _CONTROLS))
+
+
+def extract(sheets):
+    """Each component may occupy its own sheet, but cannot have two owners."""
+    if not interest(sheets):
+        return None
+    doc = Document()
+    owned = set()
+    for sheet, rows in sheets:
+        if not rows:
+            continue
+        parts = {i for i, present in enumerate(_sheet(doc, sheet, rows)) if present}
+        if not parts or parts & owned:
+            raise Invalid(_JOIN)
+        owned.update(parts)
+    return doc
