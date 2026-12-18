@@ -189,7 +189,9 @@ def _records(text):
     # Bound container allocations *before* json.loads, including adversarial
     # scalar arrays and deeply nested input. The decoder checks actual syntax.
     stack, quoted, fields, objects = [], False, 0, 0
-    for token in re.finditer(r'"|\\.|[][{},]', text):
+    for n, token in enumerate(re.finditer(r'"|\\.|[][{},]', text)):
+        if not n % 4096:
+            checkpoint()
         char = token[0]
         if char == '"':
             quoted = not quoted
@@ -207,8 +209,11 @@ def _records(text):
             _check(stack[-1] <= MAX_ROWS, SIZE)
 
     def decode(raw):
-        return json.loads(raw, object_pairs_hook=_object, parse_float=Numeric,
+        checkpoint()
+        result = json.loads(raw, object_pairs_hook=_object, parse_float=Numeric,
                           parse_int=str, parse_constant=lambda _: _check(False, FLAT))
+        checkpoint()
+        return result
 
     try:
         records = decode(text)
@@ -240,7 +245,15 @@ def _json(text):
                 cells[columns[key]] = str(value).lower() if isinstance(value, bool) else value
         _check(any(value.strip() for value in cells), FLAT)
         budget.add(output, number, cells)
-    for _, row in output:
+    # Late keys widen earlier records. Count their implied blank cells
+    # against the shared request limit before materializing padding.
+    limits = _limits.get()
+    if limits:
+        limits[1] -= len(output) * len(columns) - budget.cells
+        _check(limits[1] >= 0, SIZE)
+    for n, (_, row) in enumerate(output):
+        if not n % 2048:
+            checkpoint()
         row.extend([''] * (len(columns) - len(row)))
     if output:
         header = []
