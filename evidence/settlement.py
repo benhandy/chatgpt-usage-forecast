@@ -119,9 +119,6 @@ def _scope(doc, workspace):
                 f'{loc}. Separate settlement and dispute records from itemized charges.')
         require(not re.search(r'void|cancelled|canceled|superseded|paidin|amountpaid|waived|reversed|estimate|draft|proforma|provisional', label),
                 f'{loc}. Confirm which lines are still active.')
-        if 'tax' in fields:
-            require(not re.search(r'\b(?:tax|vat|gst|hst)\b', description, re.I),
-                    f'{loc}. Check whether the line already includes the separate tax.')
         if 'qty' not in row and not doc.register:
             require(field(description) not in ADJUSTMENTS and label not in ('receipt','previousinvoicenumber'),
                     f'{loc}. Separate adjustments and references from item amounts.')
