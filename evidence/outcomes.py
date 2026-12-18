@@ -1,7 +1,8 @@
 """Receipt-bound, read-only post-rollout advice. Never authorizes a rule."""
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from decimal import Decimal
 
+from decisions.quality import CEILING
 from opportunities.continuation import forecast
 from opportunities.engine import price, settlement
 from opportunities.portfolio import exact, validate
@@ -35,7 +36,7 @@ def _per(cost, successes):
 def _goals(view, saved, proposed):
     constraints = saved['constraints'] if saved else {}
     pref = (saved or {}).get('selection', {}).get('basis', {}).get('preference', {})
-    explicit = pref.get('explicit', view['budget'] is not None)
+    explicit = pref.get('explicit', bool(saved) or view['budget'] is not None)
     budget = constraints.get('budget', view['budget']) if explicit else None
     reserve = constraints.get('reserve', 0)
     prior = budget - reserve if budget is not None else None
@@ -96,24 +97,34 @@ def _decision(rec, b, old, row, item, obs, ctx):
     if not match or not obs or b['implementation'] != 'documented':
         if b['volumeAdjusted'] == b['service'] and b['service'] is not None and b['requests'] != old['requests']:
             return 'review', 'Demand alone explains the service charge. Confirm implementation before claiming savings.'
-        if not match and obs:
+        if 'Different or missing approval receipt' in b['reasons']:
             return 'review', 'The receipt does not match. Choose the invoice for this saved decision.'
         return 'review', 'Add the implementation record and measured call counts for this decision.'
     if saved['policy'] != 'strict-v1' or not terms or row is None:
         return 'review', 'Supply the original independent terms and a matched approval under strict checks.'
     from .follow import SCOPE
     candidate = terms['evaluation']['candidate'] if item['routed'] else ''
-    if (any(row[k] != old[k] for k in SCOPE) or row['attribution'] not in ('direct','mapped')
+    if (any(row[k] != old[k] for k in (*SCOPE,'attribution')) or row['attribution'] not in ('direct','mapped')
             or obs['action'] != item['action'] or obs['baseline'] != old['model']
             or obs['candidate'] != candidate or not later['start'] <= obs['started'] < later['end']
             or obs['eligible'] != row['eligible'] or not terms['independent']
             or (row['start'],row['end']) != (later['start'],later['end'])
-            or 'Shared account in later window' in b['reasons']):
+            or obs['protectedTouched'] > (row['protected'] or 0)
+            or obs['skipped'] > (row['duplicates'] or 0)
+            or obs['switched'] + obs['skipped'] > (row['requests'] or 0)
+            or (obs['lostTasks'] or 0) > obs['skipped']
+            or (item['action']=='route' and (obs['skipped'] or not obs['switched']))
+            or (item['action']=='clean' and (obs['switched'] or not obs['skipped']))
+            or (item['action']=='both' and not (obs['switched'] and obs['skipped']))):
         return 'review', 'Match the owner, models, dates and eligible calls to the approved record.'
+    if not goals['fictional'] and datetime.fromtimestamp(saved['at'], tz=timezone.utc).date().isoformat() > obs['started']:
+        return 'review', 'The recorded start predates the approval. Check the implementation record.'
     rec.update(implementation='measured' if obs['active'] else 'ended',
                percent=obs['percent'], switched=obs['switched'], skipped=obs['skipped'],
                eligible=obs['eligible'], fallbacks=obs['returns'])
     q = assess(old, terms, obs, later['start'], later['end'], now[:10])
+    if (row['latency_ms'] or 0) > CEILING and q['status'] != 'critical':
+        q = dict(q, status='fail', summary=f"Observed response time at the 95th percentile was {row['latency_ms']:,} ms, above {CEILING} ms.")
     rec['quality'] = q
     historical = (not saved['unchanged'] or saved['until'] <= datetime.fromisoformat(now.replace('Z','+00:00')).timestamp()
                   or 'Stale follow-up evidence' in b['reasons'] or not obs['active'])
@@ -136,6 +147,8 @@ def _decision(rec, b, old, row, item, obs, ctx):
         return 'pause', 'Reconcile every workspace charge before expanding.'
     if obs['percent'] > terms['rollout']:
         return 'pause', 'The measured share exceeds the approved limit. Check the rollout policy.'
+    if rec['estimated'] is not None and rec['estimated'] < 0:
+        return 'pause', 'This change cost more after setup. Review the overrun before committing more.'
     if not goals['single']:
         return 'review', 'Review all linked changes together before adjusting this plan.'
     budget = goals['budget']
@@ -166,6 +179,10 @@ def _note(rec, invoice, bill):
                'expand':'Consider expansion', 'hold':'Hold steady'}[rec['verdict']]
     lines = [f"{verdict}. {rec['reason']}", rec['quality']['summary'],
              f"Period ending {bill['end']} UTC (exclusive). Expected {amount(invoice['planned'])}. Billed {actual}."]
+    if rec['plannedPercent'] is not None:
+        lines.append(f"Planned share {rec['plannedPercent']}%.")
+    if rec['percent'] is not None:
+        lines.append(f"Measured share {rec['percent']}%.")
     if rec['estimated'] is not None:
         lines.append(f"Estimated reduction excluding credits and adjustments {amount(rec['estimated'])}.")
     if rec['verdict'] == 'expand':
@@ -183,12 +200,17 @@ def outcomes(view, plan, bill, later, lines, observations, receipt, saved, origi
     goals = _goals(view, saved, proposed)
     workspace = _total(later, lines)
     target = goals['originalTarget']
+    same = old.keys() == new.keys() and all(
+        all(r[k] == new[key][k] for k in ('provider','product','account','project','attribution','team','owner','model','workflow'))
+        and (new[key]['start'],new[key]['end']) == (later['start'],later['end']) for key,r in old.items())
+    if not same or any('Setup line missing' in b['reasons'] for b in bill['rows']):
+        workspace = None
+    if any('Different service window lengths' in b['reasons'] or
+           'Different or missing approval receipt' in b['reasons'] for b in bill['rows']):
+        target = None
     delta = exact(workspace-target) if target is not None and workspace is not None else None
     out = dict(**goals, receipt=bool(saved), version=saved['version'] if saved else None,
                workspace=workspace, workspaceVariance=delta, records=[])
-    same = old.keys() == new.keys() and all(
-        all(r[k] == new[key][k] for k in ('provider','product','account','project'))
-        and (new[key]['start'],new[key]['end']) == (later['start'],later['end']) for key,r in old.items())
     total_service = sum(l['service'] for l in lines.values())
     for b, item in zip(bill['rows'], plan['items'], strict=True):
         key = item['id']
@@ -199,11 +221,12 @@ def outcomes(view, plan, bill, later, lines, observations, receipt, saved, origi
         actual = b['actual']
         rec = dict(plannedPercent=planned, percent=None, expected=item['net'], estimated=None,
                    observed=None if actual is None else exact(previous['amount']-actual),
+                   serviceVariance=exact(b['service'] - item['after']) if b['variance'] is not None else None,
                    switched=None, skipped=None, eligible=previous['eligible'], protected=previous['protected'],
                    fallbacks=None, quality=result(), future=None, bridge=None, savingGap=None,
                    implementation=b['implementation'], unitBefore=_per(previous['amount'], previous['outcomes']),
                    unitAfter=_per(actual, b['outcomes']))
-        ctx = (saved, later, lines, t, match, dict(goals, workspace=workspace, sameScope=same,
+        ctx = (saved, later, lines, t, match, dict(goals, workspace=workspace, sameScope=same, fictional=bill['simulated'],
                single=len(plan['items']) == 1, other=total_service-(b['service'] or 0)), now)
         verdict, reason = _decision(rec, b, previous, row, item, observations.get(key), ctx)
         rec.update(verdict=verdict, reason=reason)

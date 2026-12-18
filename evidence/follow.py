@@ -84,7 +84,7 @@ def _measure(old, item, row, lines, implementation, blocked):
     if row is None:
         result['reasons'].append('Workflow missing')
         return result
-    if any(old[k] != row[k] for k in SCOPE) or row['attribution'] not in ('direct', 'mapped'):
+    if any(old[k] != row[k] for k in SCOPE) or row['attribution'] != old['attribution'] or row['attribution'] not in ('direct', 'mapped'):
         result['reasons'].append('Owner changed' if old['owner'] != row['owner'] else
                                  'Workflow scope or attribution changed')
         return result
@@ -139,6 +139,8 @@ def compare(view, plan, scenario, raw=None, *, saved=None, original=None, propos
               'Use a corresponding synthetic import.')
         now = utc().strftime('%Y-%m-%dT%H:%M:%SZ')
     blocks = _gates(view, later, now)
+    if receipt and (not saved or receipt != saved['digest']):
+        blocks.append('Different or missing approval receipt')
     # Twelve full billing months do not all have the same number of days.
     def month(source):
         start, end = (date.fromisoformat(source[k]) for k in ('start','end'))
@@ -161,7 +163,11 @@ def compare(view, plan, scenario, raw=None, *, saved=None, original=None, propos
                 reasons.append('Shared account in later window')
             if (row['start'], row['end']) != (later['start'], later['end']):
                 reasons.append('Partial service window')
-        rows.append(_measure(before[key], item, row, lines[key], documented.get(key), reasons))
+        measured = _measure(before[key], item, row, lines[key], documented.get(key), reasons)
+        if receipt and key in observations and item['fee'] and 'setup' not in lines[key]:
+            measured.update(setup=None, actual=None, variance=None)
+            measured['reasons'].append('Setup line missing')
+        rows.append(measured)
 
     def total(field):
         if rows and all(r[field] is not None for r in rows):
@@ -172,7 +178,7 @@ def compare(view, plan, scenario, raw=None, *, saved=None, original=None, propos
     reasons = list(dict.fromkeys(reason for r in rows for reason in r['reasons']))
     if not rows:
         reasons.append('No changed workflows to compare')
-    bill = dict(scenario=scenario, simulated=data['simulated'], rows=rows, matched=matched,
+    bill = dict(scenario=scenario, simulated=data['simulated'] or view['source']=='synthetic-import', rows=rows, matched=matched,
                 total=len(rows), status='unresolved' if not matched else
                 'matched' if matched == len(rows) else 'partial',
                 reasons=reasons, verifiedSavings=None, duplicates=duplicates,

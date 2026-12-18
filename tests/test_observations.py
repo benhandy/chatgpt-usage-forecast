@@ -13,6 +13,7 @@ class OutcomeChecks(unittest.TestCase):
         self.period = window['start'], window['end'], window['end']
         self.after = synthetic_validation(self.t['evaluation'], 'later')
         self.after.update(tested=window['start'])
+        self.after["pairs"][1]["baseMs"] += 7
         self.obs = dict(action='route', protectedTouched=0, started=window['start'],
                         lostTasks=None, evaluation=self.after)
 

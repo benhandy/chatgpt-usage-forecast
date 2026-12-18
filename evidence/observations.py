@@ -1,9 +1,10 @@
 """Bounded post-change measurements. No prompts, pair IDs or references in results."""
-from datetime import date
+from collections import Counter
+from math import ceil
 import re
 
-from opportunities.engine import quality, validate
-from .ingest import check, code
+from opportunities.engine import CONTEXT, quality, validate
+from .ingest import check, code, day
 
 COUNTS = {'percent', 'eligible', 'switched', 'skipped', 'returns', 'protectedTouched'}
 FLAGS = {'active', 'termsConfirmed', 'remainingCovered'}
@@ -32,8 +33,7 @@ def separate(data):
             check(item[k] is None or type(item[k]) is int and 0 <= item[k] <= 10**12)
         for k in ('baseline', 'candidate'):
             check(isinstance(item[k], str) and len(item[k]) <= 160)
-        check(isinstance(item['started'], str) and
-              date.fromisoformat(item['started']).isoformat() == item['started'])
+        day(item['started'])
         check(item['evaluation'] is None or isinstance(item['evaluation'], dict))
         results[row] = item
     return core, key, results
@@ -65,14 +65,26 @@ def assess(old, terms, obs, start, end, as_of):
             any(e[key] != prior[key] for key in ('candidate','baseline','region','rubric','workflow'))):
         return result(summary='Test the same models and rubric during the rollout period.')
     used = {pair['id'] for pair in prior['pairs']}
-    if e['dataset'] == prior['dataset'] or any(p['id'] in used for p in e['pairs']):
+    def signatures(pairs):
+        return Counter(tuple(p[k] for k in ('base','candidate','critical','baseMs','candidateMs','fallbackMs'))
+                       for p in pairs)
+    if (e['dataset'] == prior['dataset'] or any(p['id'] in used for p in e['pairs'])
+            or signatures(prior['pairs']) == signatures(e['pairs'])):
         return result(summary='Use new test cases that were not used to choose the model.')
+    if 'validation' in e and any(e['validation'][key] != e[key] for key in CONTEXT):
+        return result(summary='Match the validation to the exact post-change tests.')
     if not e['pairs']:
         return result()
     q = quality(old, joined, as_of)
     facts = {k:q[k] for k in ('count','base','passed','lost','gained','before','latency','criticalCount')}
-    if q['criticalCount']:
+    if q['bound'] is not None:
+        facts['upperPct'] = ceil(q['bound'] * 10000) / 100
+    if any(p['critical'] and p['base'] and not p['candidate'] for p in e['pairs']):
         return result('critical', 'A fresh paired check flagged a critical failure.', **facts)
+    if q['criticalCount']:
+        return result('fail', 'Investigate critical flags without a new paired failure.', **facts)
+    if q['lost'] == 1:
+        return result('fail', 'One previously passing case now fails.', **facts)
     if q['lost']:
         return result('fail', f"{q['lost']:,} previously successful cases now fail.", **facts)
     if q['latency'] > q['ceiling']:
