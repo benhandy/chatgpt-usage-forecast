@@ -88,7 +88,7 @@ function receipt(c, r, p, percent, allowed, constraint) {
   const gap = bill - BigInt(s.budget) + BigInt(s.reserve);
   const against = !hasTarget ? "" : gap === 0n ? " · on target" :
     " · " + m(gap < 0 ? -gap : gap) + (gap > 0 ? " over " : " under ") + m(s.budget - s.reserve) + (s.reserve ? " target after reserve" : " budget");
-  const whole = `Whole bill ${m(bill)}${against}`;
+  const whole = `This change alone · Whole bill ${m(bill)}${against}`;
   const result = effect(p.net, m);
   const count = [
     p.action !== "route" && n(p.skipped) + " skipped",

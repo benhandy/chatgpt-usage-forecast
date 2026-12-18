@@ -461,10 +461,10 @@ export function createDesk({ init, hasBill, restore, release }) {
       ? `<div class="workAdd"><p>These charges show who billed you. Which work used it?</p>
           ${button("addWork", "Add workflow details →")}</div>` : "";
     const sheet = (story?.statement ?? breakdown(v)) + guide + comparison +
-      (offer ? "" : earlier) + work + (opened && story ? story.note : "") + replace;
+      (offer ? "" : earlier) + (opened && story ? story.note : "") + replace;
     page(title, sheet + (controls ? actions(controls) : ""),
       (opened ? "Analysis" : "Preview") + " · " + source[v.kind] + " · " + view.dates + (story ? " · " + v.currency : ""), true, {
-        lead: view.caution + view.lead + (story?.lead || "") + view.proof + (offer ? earlier : ""),
+        lead: view.caution + view.lead + (story?.lead || "") + view.proof + (offer ? earlier : "") + work,
         foot: `<p class="privacy">${sourceNote}</p>${foot}`,
       });
     $("showMath").onclick = () => {
