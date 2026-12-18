@@ -38,7 +38,7 @@ def interest(sheets):
             if cells:
                 roles.add(field(cells[0]))
     return bool(roles & _CONTROLS and
-                ({'qty', 'rate'} & roles or {'issuer', 'customer'} <= roles))
+                ('rate' in roles or {'issuer', 'customer'} <= roles))
 
 
 def _location(sheet, row, index):
