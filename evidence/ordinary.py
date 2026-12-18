@@ -506,7 +506,10 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
     if ledger['field'].startswith(('gross','list','pretax','unblended','reported')) or 'rate' == ledger['field']:
         role = 'reported'
         item['role'] = LABEL[role]
-    item['notes'].extend(ledger['notes'])
+    for text in ledger['notes']:
+        if paired and not partitions and text.startswith('Row '):
+            text = f'Sheet {index} · {text}'
+        item['notes'].append(text)
     if paired:
         require(role=='invoice', 'A reported price cannot establish the statement amount.')
         statements.attach(ledger, paired[1], control, item['notes'], choices)

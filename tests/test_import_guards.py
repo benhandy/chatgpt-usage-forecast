@@ -44,3 +44,28 @@ class ImportGuards(unittest.TestCase):
                       data.replace(b',100,',b',,'),data.replace(b',100,',b',bad,')):
             self.assertFalse(review([other],memory=memory)[0]['ready'])
         self.assertEqual(review([data],memory=memory)[0]['total'],'80')
+
+    def test_explicit_invoice_context_does_not_scope_a_running_check(self):
+        base = (b'Invoice ID,Account ID,Type,Project,Amount,Currency\n'
+                b'01,A,Service,X,10,USD\n01,A,Subtotal,,10,USD\n'
+                b'01,A,Tax,,1,USD\n01,A,Total,,11,USD')
+        self.assertTrue(review([base])[0]['reconciled'])
+        self.assertEqual(review([base.replace(b',,10,',b',,12,')])[0]['residual'],'-2')
+        self.assertFalse(review([base.replace(b'A,Total',b'B,Total')])[0].get('reconciled'))
+
+    def test_summary_annotations_do_not_establish_identity_or_units(self):
+        detail = [['Invoice ID','Team','Service date','Amount','Currency'],['01','X','2026-03-01','3','USD']]
+        control = [['Invoice ID','Type','Amount cents','Currency','Memo','Team'],
+                   ['01','Total','300','USD','not for display','X']]
+        def check():
+            tabs = [(i,list(enumerate(rows,1))) for i,rows in enumerate([detail, control],1)]
+            with patch('evidence.tables.read',return_value=tabs):
+                return review([b'book'])[0]
+        result = check()
+        self.assertTrue(result['reconciled'])
+        self.assertNotIn('not for display',str(result))
+        control[1][-1] = 'Y'
+        self.assertFalse(check()['ready'])
+        control[1][-1] = 'X'
+        control[0][2] = 'Amount micros'
+        self.assertFalse(check().get('reconciled'))

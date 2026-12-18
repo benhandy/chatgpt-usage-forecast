@@ -11,6 +11,7 @@ _SCOPE = c.ENTITY_KEYS | {'account', 'accountid', 'accountname', 'billingaccount
           'organization', 'organizationid', 'company', 'companyid', 'customer', 'customerid',
           'tenantid', 'revision', 'revisionid', 'version', 'invoicerevision', 'invoiceversion',
           'originalinvoiceid', 'originalinvoicenumber'}
+_DIMENSIONS = (set(c.DIMENSIONS) - _SCOPE) | {'recordsource','businessunit'}
 _KEYS = _INVOICE | _SCOPE | _PERIOD | set(c.CURRENCY)
 
 
@@ -138,7 +139,7 @@ def _schema(fields):
     # Only equivalent headings. Do not conflate invoice numbers with IDs,
     # gross with net, or identifiers with account or project names.
     aliases = {'type': 'linetype', 'kind': 'linetype', 'linekind': 'linetype',
-               'chargetype': 'linetype', 'lineamount': 'amount'}
+               'chargetype': 'linetype', 'lineamount': 'amount', 'linetotal': 'amount'}
     return [aliases.get(f, _name(f)) for f in fields]
 
 
@@ -220,6 +221,17 @@ def linked(entries, *, partitioned=False):
     detail, summary = sorted(entries, key=section)
     a, b = detail[2][1], summary[2][1]
     left, right = _facts(detail), _facts(summary, summary=True)
+    # Extra dimensions in a summary are scope claims. Verify them against
+    # all charge rows before using that control, including for scale.
+    for f in set(b) & _DIMENSIONS:
+        require(f in a, 'The summary has an additional group. Include matching detail for that group.')
+        for entry in (summary, detail):
+            ix, table, (offset, labels, _, _, _) = entry
+            col = labels.index(f)
+            for n, (row, cells) in enumerate(table[offset+1:]):
+                if not n % 1024:
+                    c.checkpoint()
+                _put(left, f, cells[col] if col < len(cells) else '', f'Sheet {ix}, row {row}')
     metric = set(b) == {'metric', 'currency', 'amount'}
     if metric:
         # Legacy three-column workbook control, never an external attachment.
@@ -255,10 +267,16 @@ class _Summary(list):
 
 def _controls(entry, lines, choices, independent_total=None, notes=None):
     index, sheet, (offset, fields, role, profile, cols) = entry
-    allowed = set(c.KIND) | _KEYS | {'amount', 'billedamount', 'totalamount', 'invoiceamount',
+    allowed = set(c.KIND) | _KEYS | _DIMENSIONS | {'memo','note','notes','comment','comments',
+        'linetotal','lineamount','amount', 'billedamount', 'totalamount', 'invoiceamount',
         'decimalmark', 'decimalseparator', 'decimalsymbol', 'decimalnotation'}
-    require(set(fields) <= allowed and len(set(fields) & set(c.KIND)) == 1 and len(cols) == 1
-            and not next(iter(cols.values()))[1],
+    # Use the same unit interpreter as detail rows. No guessed scale or
+    # second price column may become an independent control.
+    amount, unit = next(iter(cols.values())) if len(cols) == 1 else ('?', '?')
+    require(len(cols) == 1 and amount in allowed and unit in
+            ('', 'cent', 'cents', 'minor', 'minorunit', 'minorunits', 'cents-usd')
+            and all(f in allowed or i in cols for i, f in enumerate(fields))
+            and len(set(fields) & set(c.KIND)) == 1,
             'Use one signed amount column and one line type for the statement summary.')
     cf = fields[c.first(fields, c.CURRENCY)]
     choice = {'numbers': choices['summaryNumbers']} if 'summaryNumbers' in choices else {}
@@ -323,6 +341,8 @@ def attach(ledger, entry, lines, notes, choices=None):
         basis += f' The stated month matches the detail for {when}.'
     else:
         basis += f' The summary has no month. Every detail line places service in {when}.'
+    if cols[i][1]:
+        basis += ' Converted from the printed minor units before checking.'
     location = f'header row {sheet[offset][0]}' if sheet[offset][0] is not None else 'labels in A'
     notes.append(f'Sheet {index} · {location} · amount {c.letter(i)} · ' + basis)
     notes.extend(f'Summary sheet {index} · {why}' for why in proof)
