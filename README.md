@@ -16,6 +16,10 @@ python3 dashboard.py --demo
 
 Open [Home](http://127.0.0.1:8765/home) and choose **Start an analysis**. [Workspace](http://127.0.0.1:8765/workspace) opens empty. Enter one total or try the [sample charge CSV](web/inbox/charges.csv). Choose **Compare with a budget** and enter `250`. You should see **$2.25 under budget**. Select the number to [check the arithmetic](docs/workspace.md#check-the-sample-bill). The local Python server checks your input. Use de-identified data. [Formats, limits, retention and recovery](docs/workspace.md).
 
+**Finance** · In Workspace, choose **Use an agent → Run local example**. Two fictional teams share one allowance. See what changed, compare the pace needed to avoid overage and check the arithmetic under **How we read this**. Switch to the linked bill or the conflicting invoice. You can still choose files or enter a total directly.
+
+**Agent developers** · Run `python3 -m connected demo` on macOS or Linux. A separate local client discovers and calls three read-only tools over stdio. [Register a source or send an export](docs/connected-review.md) · [Protocol and client setup](docs/agent-protocol.md). The example requires no credentials, inference or network. Live hosts and provider accounts are unverified.
+
 **One invoice across three sheets.** [Try the two-department workbook](examples/imports/departments.xlsx). See why $200 in new charges leaves $215 due, then inspect the checks behind both numbers. [Read the engineering report and reproduce three synthetic studies](docs/reconciliation.md).
 
 **Why is the amount due higher than this month’s spend?** Open the [fictional workbook](examples/imports/carryover.xlsx) in Workspace. Four charge lines add up to $7,110. An unpaid $340 brings the amount due to $7,450. [Check the two calculations](docs/ordinary.md#read-a-statement) or [inspect the independent synthetic benchmark](docs/billing-benchmark.md).

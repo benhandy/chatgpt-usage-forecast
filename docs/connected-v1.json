@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "yawn.spend local operator policy or evidence envelope v1",
+  "oneOf": [{"$ref": "#/$defs/policy"}, {"$ref": "#/$defs/package"}],
+  "$defs": {
+    "alias": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
+    "period": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"},
+    "kind": {"enum": ["bill", "credits", "spend"]},
+    "policy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "organization", "sources"],
+      "properties": {
+        "version": {"const": 1},
+        "organization": {"$ref": "#/$defs/alias"},
+        "sources": {
+          "type": "object", "minProperties": 1, "maxProperties": 32,
+          "propertyNames": {"$ref": "#/$defs/alias"},
+          "additionalProperties": {"$ref": "#/$defs/rule"}
+        }
+      }
+    },
+    "rule": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "period", "metrics", "workspaces", "complete_pool"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/kind"},
+        "period": {"$ref": "#/$defs/period"},
+        "metrics": {"enum": ["full", "usage"]},
+        "workspaces": {
+          "type": "array", "minItems": 1, "maxItems": 32,
+          "uniqueItems": true, "items": {"$ref": "#/$defs/alias"}
+        },
+        "complete_pool": {"type": "boolean"},
+        "file": {"type": "string", "pattern": "^[a-z0-9_-]{1,50}\\.json$"},
+        "crosswalk": {
+          "type": "array", "minItems": 1, "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": ["issuer", "account", "period", "revision", "currency", "invoice_id", "invoice_number", "provenance"],
+            "propertyNames": {"enum": ["issuer", "account", "period", "revision", "currency", "invoice_id", "invoice_number", "provenance", "entity", "workspace"]},
+            "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 256}
+          }
+        }
+      },
+      "allOf": [
+        {"if": {"required": ["crosswalk"]}, "then": {"properties": {"kind": {"const": "bill"}}}},
+        {
+          "if": {"properties": {"kind": {"enum": ["bill", "spend"]}}},
+          "then": {"properties": {"metrics": {"const": "full"}, "complete_pool": {"const": false}, "workspaces": {"maxItems": 1}}}
+        }
+      ]
+    },
+    "package": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "source", "kind", "period", "through", "revision", "payload"],
+      "properties": {
+        "version": {"const": 1}, "kind": {"$ref": "#/$defs/kind"},
+        "source": {"$ref": "#/$defs/alias"}, "period": {"$ref": "#/$defs/period"},
+        "through": {"type": "string", "format": "date"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "payload": {"type": "object"}
+      },
+      "oneOf": [
+        {"properties": {"kind": {"const": "bill"}, "payload": {"$ref": "#/$defs/bill"}}},
+        {"properties": {"kind": {"const": "credits"}, "payload": {"$ref": "#/$defs/credits"}}},
+        {"properties": {"kind": {"const": "spend"}, "payload": {"required": ["schema", "workspace", "revision", "start", "end", "currency"], "properties": {"schema": {"const": "spend-1"}}}}}
+      ]
+    },
+    "bill": {
+      "type": "object", "additionalProperties": false, "required": ["file", "sha256", "workspace"],
+      "properties": {
+        "file": {"type": "string", "contentEncoding": "base64"},
+        "workspace": {"$ref": "#/$defs/alias"},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "credits": {
+      "type": "object", "additionalProperties": false, "required": ["workspaces"],
+      "properties": {
+        "plan": {
+          "type": "object", "required": ["cycle_start", "cycle_end", "recent_days", "included_credits"],
+          "propertyNames": {"enum": ["cycle_start", "cycle_end", "recent_days", "included_credits", "overage_price_usd_per_credit"]}
+        },
+        "workspaces": {
+          "type": "array", "minItems": 1, "maxItems": 32,
+          "items": {
+            "type": "object", "required": ["workspace"], "additionalProperties": false,
+            "oneOf": [{"required": ["days"]}, {"required": ["pages"]}],
+            "properties": {
+              "workspace": {"$ref": "#/$defs/alias"},
+              "days": {"type": "array", "maxItems": 31, "items": {"type": "object", "required": ["date", "credits"], "maxProperties": 2}},
+              "pages": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"type": "object", "required": ["data", "cursor", "next_page", "has_more"], "maxProperties": 4}}
+            }
+          }
+        }
+      }
+    }
+  }
+}
