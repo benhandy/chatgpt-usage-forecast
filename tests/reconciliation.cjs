@@ -65,6 +65,12 @@ const dispute = csv("Line ID,Type,Amount,Currency\nS1,Service,45.00,USD\n,Total,
     await seen(".disputed");
     assert.match(await text("h1"), /\$0\.01\s+below the printed total/);
     assert.deepEqual(await page.locator(".statement dd").allTextContents(), ["$45.01","$45"]);
+    assert.equal(await text("#openBatch"), "Open for review →");
+    await page.locator("#readFiles > summary").click();
+    assert.doesNotMatch(await text("#readFiles"), /KWD/);
+    assert.match(await text("#readFiles"), /Earlier files · excluded/);
+    await page.locator("#readFiles details summary").click();
+    assert.match(await text("#readFiles"), /Undid/);
     assert.deepEqual(errors, []);
     console.log("PASS · row comparison, separate format choice, correction, interrupted replacement and signed difference");
   } finally { await browser.close(); }

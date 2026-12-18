@@ -6,7 +6,7 @@ import { review, remember, remembered, forget, forgetAll, renderOutcome, wireOut
 const formats = ".csv,.tsv,.xlsx,.json,.jsonl,.ndjson";
 const quiet = (id, text) => button(id, text, "quiet");
 const lines = list => (list || []).map(line => `<li>${esc(line)}</li>`).join("");
-const source = file => ({ file, answers: [] });
+const source = file => ({ file, answers: [], id: Symbol() });
 function label(file, index) {
   const format = file.name.match(/\.(csv|tsv|xlsx|json|jsonl|ndjson|pdf|xls|xlsm|png|jpg|jpeg)$/i)?.[1];
   return `File ${index + 1}${format ? " · " + format.toUpperCase() : ""}`;
@@ -40,10 +40,19 @@ function ask(item, name, primary) {
 }
 
 function proof(v, sources, log) {
+  // Track the local source, not its position. A removed file can never
+  // donate a choice to its replacement. Retain no previous File handles.
+  const current = [], past = [];
+  for (const {id, name, entry} of log) {
+    const i = sources.findIndex(row => row.id === id);
+    if (i < 0) past.push(name + " · " + entry);
+    else current.push(label(sources[i].file, i) + " · " + entry);
+  }
   return `<details id="readFiles"><summary>How we read this</summary>
     ${v.items.map((item, i) => `<h2>${label(sources[i].file, i)} · ${esc(item.role)}</h2>
       <ul>${lines(item.notes)}</ul>`).join("")}
-    ${log.length ? `<h2>Corrections</h2><ol>${lines(log)}</ol>` : ""}
+    ${current.length ? `<h2>Corrections</h2><ol>${lines(current)}</ol>` : ""}
+    ${past.length ? `<details><summary>Earlier files · excluded</summary><ol>${lines(past)}</ol></details>` : ""}
     ${v.facts.length || v.operation?.facts?.length ?
       `<h2>Scope</h2><ul>${lines(v.facts)}${lines(v.operation?.facts)}</ul>` : ""}
     <div class="resetLayouts">${quiet("forgetLayouts", "Forget all saved layouts")}</div>
@@ -113,8 +122,8 @@ function statement(v) {
 }
 
 function actionLabel(v, active) {
-  if (active) return "Apply changes →";
   if (v.residual) return "Open for review →";
+  if (active) return "Update analysis →";
   if (v.bridge) return "Open analysis →";
   return v.driver && !v.operation ? "See what drove the bill →" : "Use these files →";
 }
@@ -214,7 +223,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const accept = ready ? button("openBatch", actionLabel(v, active), "primary") : "";
     const controls = opened ? quiet("change", "Change source") + quiet("clear", "Clear session")
       : accept + quiet("cancelBatch", active ? "Cancel changes" : "Cancel");
-    const foot = `<p class="privacy">${active && !opened ? "Your current analysis stays open until you apply changes."
+    const foot = `<p class="privacy">${active && !opened ? "Opening this preview replaces your analysis in this tab."
       : replacing && !opened ? "Opening replaces the current analysis in this tab."
       : "This session ends on reload or after an hour."}</p>
       ${opened ? `<div class="tools">${controls}</div>` : ""}`;
@@ -280,7 +289,8 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
     const modify = (i, replacement, entry, action) => {
       const next = sources.slice();
       next.splice(i, 1, ...replacement);
-      check({...state, sources:next, log:entry ? [...log, `File ${i + 1} · ${entry}`] : log}, action);
+      const record = {id:sources[i].id, name:label(sources[i].file, i), entry};
+      check({...state, sources:next, log:[...log, record]}, action);
     };
     if (index >= 0) {
       const q = v.items[index].question, row = sources[index];
@@ -338,7 +348,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
         const replacement = $("replaceFile");
         replacement.onchange = () => {
           const file = replacement.files[0];
-          if (file && replacement.isConnected) modify(i, [source(file)], "Replaced");
+          if (file && replacement.isConnected) modify(i, [source(file)], "Replaced", "replace");
           replacement.value = "";
         };
         replacement.click();
@@ -462,7 +472,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       const heading = document.querySelector(".outcomeVerdict h2");
       heading?.focus();
       heading?.scrollIntoView({block:"nearest"});
-    } else if (v.ready && before.open.includes("readFiles")) $("readFiles").open = true;
+    } else if (action !== "replace" && v.ready && before.open.includes("readFiles")) $("readFiles").open = true;
   }
 
   history.pushState(null, "");
