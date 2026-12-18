@@ -3,7 +3,7 @@ from datetime import date
 import re
 
 from .charges import SUPPORTED, ZERO, THREE, Invalid, Question, require
-from .folio import field, key
+from .folio import field, key as label_key
 from .ingest import SCALE, display, money
 from .tables import Numeric, checkpoint
 
@@ -76,7 +76,7 @@ def _scope(doc, workspace):
         # The description can carry the row's financial role even when
         # all numeric columns happen to balance after a duplicate pair.
         description, loc = row['description']
-        label = key(description)
+        label = label_key(description)
         require(field(description) not in (*CONTROLS, 'dispute') and
                 not re.search(r'disput|contest|subtotal|opening balance|amount due|payment received',
                               description, re.I) and
