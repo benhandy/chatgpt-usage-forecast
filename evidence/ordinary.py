@@ -181,21 +181,25 @@ def _layout(fields, cols, lines, selected, header, role):
 
 
 def _may_hold_money(sheet):
-    amounts = numbers = False
     for _,cells in sheet:
-        if len(cells) == 2 and c.key(cells[0]) in ('printedcopies', 'page', 'pages') and cells[1].isdigit():
-            continue
+        if len(cells) == 2:
+            metadata = c.key(cells[0])
+            if metadata in ('printedcopies', 'page', 'pages', 'pagesize') and cells[1].isdigit():
+                continue
+            if metadata in c.MONTH and re.fullmatch(r'[0-9]{4}-(?:0[1-9]|1[012])', cells[1]):
+                continue
         for cell in cells:
             if any(code.upper() in c.SUPPORTED for code in re.findall(r'\b[a-zA-Z]{3}\b',cell)):
                 return True
             if any(symbol in cell for symbol in '$€¥£¢') or c.key(cell) in c.CURRENCY:
                 return True
-            amounts |= bool(re.search(r'(?i)\b(?:amount|charges?|balance|total|cost|price|credits?|refunds?|tax|vat|gst|payments?|prepaid|adjustments?|discounts?|rebates?)\b',cell))
-            # Free-form references often contain digits, but are not amounts.
-            numbers |= bool(re.fullmatch(r'[+()\d.,\s-]+',cell.strip()))
-            if re.search(r'(?i)\b(?:credits?|refunds?|tax|payments?|prepaid|adjustments?|total|cost)\b.*\d', cell):
+            # Unknown labels and languages are common. Even a single
+            # unexplained number can be a material adjustment.
+            if re.fullmatch(r'[+()\d.,\s-]+',cell.strip()) and re.search(r'\d',cell):
                 return True
-    return amounts and numbers
+            if re.search(r'(?i)\b(?:credits?|refunds?|tax|payments?|prepaid|adjustments?|total|cost|fees?|surcharges?|chargebacks?|charges?|discounts?|balance)\b.*\d', cell):
+                return True
+    return False
 
 
 def _multiplicities(data, fields, cols):
@@ -401,6 +405,13 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
             item['notes'].append('To measure rollout, add eligible calls, switches and returns for the same deployment and period.')
         require(not cols, 'Keep charges in a separate table from deployment, routing or quality records.')
         return role, [d for row,d in lines]
+    if not profile and offset:
+        facts = statements.preamble(index, sheet[:offset], fields)
+        for field in fields:
+            if statements.fact_name(field) in facts:
+                for row, d in lines:
+                    if d.get(field):
+                        statements.check_fact(facts, field, d[field], f'Sheet {index}, row {row}')
     if role == 'invoice' and len(lines) > 2 and lines[0][1]['type']=='total':
         matches = [n for n,d in lines[1:] if c.same_record(d, lines[0][1])]
         if len(matches) == 1:

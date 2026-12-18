@@ -1,15 +1,12 @@
 """Relate complete, explicitly identified worksheet sections. Never search subsets by value."""
-from . import charges as c
+from . import charges as c, headings
 from .charges import require
 
 
 _INVOICE = set(c.INVOICE)
 _PERIOD = {'month', 'period', 'servicemonth', 'serviceperiod'}
-_START = {'servicedate', 'usagedate', 'serviceperiodstart', 'servicestart', 'billingperiodstart', 'periodstart'}
-_SCOPE = c.ENTITY_KEYS | {'account', 'accountid', 'accountname', 'billingaccount', 'billingaccountid',
-          'entity', 'entityid', 'legalentity', 'legalentityid', 'workspace', 'workspaceid',
-          'organization', 'organizationid', 'company', 'companyid', 'customer', 'customerid',
-          'tenantid', 'revision', 'revisionid', 'version', 'invoicerevision', 'invoiceversion',
+_START = {'servicedate', 'usagedate', 'serviceperiodstart', 'servicestart'}
+_SCOPE = c.ENTITY_KEYS | c.INVOICE_ACCOUNT | {'workspace', 'workspaceid',
           'originalinvoiceid', 'originalinvoicenumber'}
 _DIMENSIONS = (set(c.DIMENSIONS) - _SCOPE) | {'recordsource','businessunit'}
 _KEYS = _INVOICE | _SCOPE | _PERIOD | set(c.BILLING) | set(c.CURRENCY)
@@ -58,7 +55,7 @@ def vertical(index, sheet):
     return index, rows, (0, fields, 'invoice', None, {1: ('amount', '')})
 
 
-def _name(field):
+def fact_name(field):
     if field in c.CURRENCY:
         return 'currency'
     if field in c.BILLING:
@@ -68,8 +65,8 @@ def _name(field):
     return field
 
 
-def _put(facts, field, value, where):
-    name = _name(field)
+def check_fact(facts, field, value, where):
+    name = fact_name(field)
     value = value.strip()
     if name == 'currency':
         value = value.upper()
@@ -81,6 +78,26 @@ def _put(facts, field, value, where):
              else 'account or legal entity')
     require(value and facts.setdefault(name, value) == value,
             f'{where} has a missing or conflicting {label}. Separate the statements.')
+
+
+def preamble(index, rows, fields):
+    facts = {}
+    for row, cells in rows:
+        if not cells:
+            continue
+        label = cells[0].strip()
+        field = c.key(headings.metadata_name(label))
+        if field not in _KEYS | _DIMENSIONS | {'chargeperiod'}:
+            continue
+        # Group metadata cannot silently scope a whole invoice. Require
+        # dimensions on the rows so they can be checked on both sides.
+        require(len(cells) >= 2 and not any(cells[2:]) and field in _KEYS,
+                f'Sheet {index}, row {row} has additional scope. Put the group on each line.')
+        if field in _INVOICE:
+            require(field in fields and c.key(label) not in ('statementid','billingdocumentid'),
+                    f'Sheet {index}, row {row} has a competing document identifier.')
+        check_fact(facts, field, cells[1], f'Sheet {index}, row {row}')
+    return facts
 
 
 def _facts(entry, *, summary=False, standalone=False):
@@ -100,10 +117,7 @@ def _facts(entry, *, summary=False, standalone=False):
                 f'Sheet {index} has competing service dates. Keep one service window.')
     kind = c.first(fields, c.KIND)
     identifier = c.first(fields, c.ID)
-    facts, seen = {}, set()
-    for row, cells in sheet[:offset]:
-        if len(cells) >= 2 and not any(cells[2:]) and (field := c.key(cells[0])) in _KEYS:
-            _put(facts, field, cells[1], f'Sheet {index}, row {row}')
+    facts, seen = preamble(index, sheet[:offset], fields), set()
     for n, (row, cells) in enumerate(sheet[offset+1:]):
         if not n % 1024:
             c.checkpoint()
@@ -116,7 +130,7 @@ def _facts(entry, *, summary=False, standalone=False):
         for i, field in keys:
             value = cells[i].strip() if i < len(cells) else ''
             if value or not control or field in c.CURRENCY:
-                _put(facts, field, value, where)
+                check_fact(facts, field, value, where)
         if control or summary or identifier is None:
             continue
         line = cells[identifier].strip() if identifier < len(cells) else ''
@@ -144,7 +158,7 @@ def _schema(fields):
     # gross with net, or identifiers with account or project names.
     aliases = {'type': 'linetype', 'kind': 'linetype', 'linekind': 'linetype',
                'chargetype': 'linetype', 'lineamount': 'amount', 'linetotal': 'amount'}
-    return [aliases.get(f, _name(f)) for f in fields]
+    return [aliases.get(f, fact_name(f)) for f in fields]
 
 
 def partitions(entries):
@@ -235,7 +249,7 @@ def linked(entries, *, partitioned=False):
             for n, (row, cells) in enumerate(table[offset+1:]):
                 if not n % 1024:
                     c.checkpoint()
-                _put(left, f, cells[col] if col < len(cells) else '', f'Sheet {ix}, row {row}')
+                check_fact(left, f, cells[col] if col < len(cells) else '', f'Sheet {ix}, row {row}')
     metric = set(b) == {'metric', 'currency', 'amount'}
     if metric:
         # Legacy three-column workbook control, never an external attachment.

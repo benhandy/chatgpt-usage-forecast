@@ -91,6 +91,10 @@ def _rename(headers):
     return [aliases.get(_words(h), h) for h in headers]
 
 
+def metadata_name(label):
+    return _rename([label])[0]
+
+
 def date_order(headers):
     # Only supported service columns carry a date-order convention.
     names, conventions = [], set()

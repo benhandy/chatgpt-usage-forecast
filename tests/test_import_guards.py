@@ -31,7 +31,7 @@ class ImportGuards(unittest.TestCase):
         self.assertTrue(checked(detail, total))
         for label in ('Credit memo','Tax','Prepaid draw','Payment'):
             self.assertFalse(checked(detail, total, [[label,'89']]))
-        for field in ('Billing entity','Revision number','Tenant','Payer Account ID'):
+        for field in ('Billing entity','Revision number','Tenant','Payer Account ID','Company name','Customer name'):
             self.assertFalse(checked([detail[0]+[field], detail[1]+['A']],
                                      [total[0]+[field], total[1]+['B']]))
         self.assertFalse(checked(detail, [['Metric','Currency','Amount'],['Total','USD','3']]))
@@ -90,3 +90,29 @@ class ImportGuards(unittest.TestCase):
         result = review([example()])[0]
         self.assertTrue(result['reconciled'])
         self.assertEqual((result['total'],result['due']), ('200','215'))
+
+    def test_preamble_conflicts_and_unassigned_amounts(self):
+        from benchmark.workbook import workbook
+        lines = [['Invoice ID','Service date','Line ID','Project','Type','Currency','Amount'],
+                 ['01','2025-01-01','1','A','Service','USD',10],
+                 ['01','2025-01-02','2','B','Service','USD',20]]
+        summary = [['Invoice ID','Type','Amount','Currency'],['01','Total',30,'USD'],
+                   ['01','Previous balance',2,'USD'],['01','Amount due',32,'USD']]
+
+        def check(*prefix, **extra):
+            return review([workbook({'Lines':lines,'Summary':[*prefix,*summary],**extra})])[0]
+
+        self.assertEqual(check()['due'],'32')
+        for field,value in [('Project','A'),('Department','Other'),('Invoice identifier','02'),
+                            ('Invoice No','01'),('Service month','2025-03')]:
+            self.assertFalse(check([field,value])['ready'])
+        for role in ['Surcharge','Fee','Unfamiliar','Chargeback']:
+            self.assertFalse(check(unknown=[[role,99]])['ready'])
+        lines[0][1] = 'Billing period start'
+        self.assertFalse(check()['ready'])
+
+    def test_single_sheet_statement_scope(self):
+        for name in ('Company ID','Organization ID','Account name','Charge period','Customer ID'):
+            raw = (f'Invoice ID,{name},Type,Currency,Amount\n'
+                   'A,2026-03,Service,USD,30\nA,2026-04,Total,USD,30').encode()
+            self.assertFalse(review([raw])[0]['ready'])

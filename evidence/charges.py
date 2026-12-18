@@ -686,6 +686,9 @@ def settle(group, code, notes):
     group['expected_due'] = group['total'] + group['carry']
 
 
+INVOICE_ACCOUNT = {'company','companyid','companyname','customer','customerid','customername',
+                   'organization','organizationid','organizationname','account','accountid',
+                   'billingaccountid','billingaccount','billingaccountname','accountname'}
 ENTITY_KEYS = {'entity','legalentity','entityid','legalentityid','entityname','legalentityname',
                'billingentity','billingentityid','billto','billtoid','payee','payeeid','tenant',
                'tenantid','customeraccountid','payeraccountid','payeraccount','customeraccount',
@@ -706,6 +709,13 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None, independent
     if not profile:
         require(len(set(fields).intersection(ID)) <= 1,
                 'Use one line identifier to check for repeated charges.')
+        if set(fields).intersection(INVOICE):
+            require('chargeperiod' not in fields,
+                    'Use one explicit service month or service date instead of an additional charge period.')
+            if any(d['type'] in SUMMARY for _,d in lines):
+                for field in INVOICE_ACCOUNT.intersection(fields):
+                    require(len({d[field] for _,d in lines if d.get(field)}) <= 1,
+                            'Separate accounts or entities before checking this invoice.')
         for field in set(fields).intersection(MONTH):
             if any(d['type'] in SUMMARY and d.get(field) for _, d in lines):
                 require(len({d.get(field) for _, d in lines if d.get(field)}) == 1,
