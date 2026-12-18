@@ -1,0 +1,213 @@
+// A charge date identifies evidence to inspect. It says nothing about the
+// volume of work, the rate charged or the cause of a change.
+import { $, esc } from "/decisions/ui.js";
+
+const short = new Intl.DateTimeFormat("en-US", {
+  weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
+});
+const day = value => short.format(new Date(value));
+const magnitude = x => x.replace(/^-/, "");
+const negative = x => x.startsWith("-");
+
+// Only for ranking and presenting ratios. The server owns all bill amounts.
+function units(value) {
+  const [whole, fraction = ""] = magnitude(value).split(".");
+  return BigInt(whole + fraction.padEnd(12, "0"));
+}
+
+export function percentage(amount, base) {
+  if (base === "0") return "";
+  const a = units(amount), b = units(base);
+  const tenths = (2000n * a + b) / (2n * b);
+  if (!tenths && a) return "&lt;0.1%";
+  if (tenths === 1000n && a !== b) return a < b ? "&gt;99.9%" : "&lt;100.1%";
+  return `${tenths / 10n}${tenths % 10n ? "." + tenths % 10n : ""}%`;
+}
+
+function largest(items, key) {
+  return items.reduce((best, item) => !best || units(item[key]) > units(best[key]) ? item : best, null);
+}
+
+function ranking(v, m) {
+  const [first, second] = v.providers;
+  const name = esc(first.name);
+  if (v.total === "0") return "All recorded amounts are zero.";
+  if (!second) return `All recorded charges are from ${name}.`;
+  const count = v.providers.filter(p => p.amount === first.amount).length;
+  if (count > 1) return `${count} providers tie at ${m(first.amount)} each.`;
+  if (v.change) return `${name} cost the most.`;
+  return `${name} led ${esc(second.name)} by ${m(v.leadGap)}.`;
+}
+
+// Choose a verifiable next check. Never describe an unmatched alias as growth.
+function finding(v, m) {
+  const leader = ranking(v, m);
+  if (!v.change) {
+    if (v.total === "0") return { text: leader };
+    const highlights = v.providers.flatMap(p => p.entries.map(e => ({ ...e, name: p.name })));
+    const peak = largest(highlights, "amount");
+    const tie = highlights.some(e => e !== peak && e.amount === peak.amount);
+    return {
+      name: peak.name, text: leader, date: peak.date,
+      note: `${m(peak.amount)} was ${tie ? "a joint high" : "the high"} for one provider in a day.`,
+      action: `Check ${esc(peak.name)} on ${day(peak.date)}`,
+    };
+  }
+  const { rows, increases, decreases, delta } = v.change;
+  const unmatched = rows.filter(r => r.prior === null || r.now === null);
+  if (unmatched.length) {
+    const name = largest(unmatched, "delta").name;
+    return {
+      name, text: leader,
+      note: `${unmatched.length} provider name${unmatched.length === 1 ? " appears" : "s appear"} in only one file. Confirm the aliases and scope before attributing the difference.`,
+      action: "Check " + esc(name), unmatched: true,
+    };
+  }
+  if (increases === "0" && decreases === "0")
+    return { text: leader, note: "Recorded provider totals did not change." };
+  const down = negative(delta);
+  const focus = down ? rows.at(-1) : rows[0];
+  const peers = rows.filter(r => r.delta === focus.delta);
+  const opposite = down ? increases : decreases;
+  const name = esc(focus.name);
+  const direction = down ? "fell" : "rose";
+  let note = peers.length > 1
+    ? `${peers.length} providers ${direction} by ${m(magnitude(focus.delta))} each.`
+    : `${name} ${direction} ${m(magnitude(focus.delta))}.`;
+  if (opposite !== "0") note += ` ${down ? "Increases" : "Decreases"} offset ${m(opposite)}.`;
+  const matches = focus.pairs.filter(p => p.delta !== "0" && negative(p.delta) === down);
+  const pair = largest(matches, "delta");
+  return {
+    name: focus.name, text: leader, note, date: pair?.date,
+    action: pair ? `Check ${name} on ${day(pair.date)}` : `Inspect ${name}’s charges`,
+  };
+}
+
+function daily(p, label, m) {
+  if (!p) return `<p>${label} · No entry under this name. Check the export and spelling.</p>`;
+  const rows = p.entries.map(e => `<div class="entry">
+    <span>${day(e.date)}, ${e.date.slice(0, 4)}${e.count > 1 ? " · " + e.count + " rows" : ""}</span>
+    <span>${m(e.amount)}</span></div>`);
+  if (p.omitted) rows.push(`<div class="entry"><span>${p.omitted} other days combined</span><span>${m(p.rest)}</span></div>`);
+  return `<p>${label} · ${p.omitted ? "Eight largest daily totals" : "Daily totals"} · UTC</p>${rows.join("")}`;
+}
+
+function detail(v, row, m, signed) {
+  const match = file => file.providers.find(p => p.name === row.name);
+  const now = match(v);
+  const prior = v.earlier && match(v.earlier);
+  const share = now && percentage(now.amount, v.total);
+  const shareNote = share ? `<strong>${share} of current recorded charges</strong>` : "";
+  const label = esc(row.name);
+  let html = daily(now, label, m);
+  let check = "Match the daily totals to the statement before acting.";
+  if (v.change) {
+    const absent = !prior || !now;
+    const pairs = row.pairs;
+    check = absent ? "The signed amount explains the ledger difference only. Confirm the alias and export scope."
+      : "Check usage and rates separately. Charges alone cannot establish the cause.";
+    if (pairs.length && !now.omitted && !prior.omitted &&
+        pairs.length === now.entries.length && pairs.length === prior.entries.length) {
+      html = `<p>Daily totals · Same weekday · UTC</p>` + pairs.map(pair => `<div class="matched">
+        <div><span>${day(pair.earlier)}, ${pair.earlier.slice(0, 4)}</span><span>${m(pair.prior)}</span></div>
+        <div><span>${day(pair.date)}, ${pair.date.slice(0, 4)}</span><span>${m(pair.now)}</span></div>
+        <b>${signed(pair.delta)}</b></div>`).join("");
+    } else {
+      html = daily(prior, "Earlier", m) + daily(now, "Current", m);
+      if (pairs.length) html += "<p>Matched days only · UTC</p>" + pairs.map(pair =>
+        `<div class="entry"><span>${pair.earlier} → ${pair.date}</span><span>${signed(pair.delta)}</span></div>`).join("");
+      if (!absent) html += "<p>Only dates shown in both files at matching weekday positions can be paired. Unlisted dates are unknown.</p>";
+    }
+  }
+  return `${shareNote}${html}<p>${check}</p><button type="button" class="quiet" data-close>Close details ↑</button>`;
+}
+
+function ledger(v, list, m, signed) {
+  const paired = !!v.change;
+  const labels = paired ? ["Earlier", "Current", "Change"] : ["Share", "Recorded"];
+  const money = x => x == null ? "Absent" : m(x);
+  const cells = values => values.map((text, i) =>
+    `<span><i>${labels[i]} </i>${text}</span>`).join("");
+  const amounts = row => paired
+    ? [money(row.prior), money(row.now), signed(row.delta)]
+    : [percentage(row.amount, v.total) || "—", m(row.amount)];
+  const totals = paired ? [m(v.earlier.total), m(v.total), signed(v.change.delta)]
+    : [v.total === "0" ? "—" : "", m(v.total)];
+  const long = [...list.flatMap(amounts), ...totals].some(x => x.length > 10);
+  const entries = list.map((row, i) => `<div class="provider">
+    <button type="button" class="columns" id="provider${i}" aria-expanded="false" aria-controls="dates${i}">
+      <span><bdi>${esc(row.name)}</bdi></span>${cells(amounts(row))}
+    </button><div class="daily" id="dates${i}" hidden></div></div>`);
+  const visible = paired ? Math.min(6, list.length) : 4;
+  return `<section class="ledger${paired ? " paired" : ""}${long ? " lengthy" : ""}" aria-label="Provider totals">
+    <div class="columns labels"><h2>Provider</h2>${labels.map(s => `<span>${s}</span>`).join("")}</div>
+    ${entries.slice(0, visible).join("")}
+    ${entries.length > visible ? `<div id="remaining" hidden>${entries.slice(visible).join("")}</div>
+      <button id="more" class="quiet" aria-controls="remaining" aria-expanded="false">Show ${entries.length - visible} more</button>` : ""}
+    <div class="columns sum"><strong>Total</strong>${cells(totals)}</div>
+    ${paired && list.some(r => r.prior === null || r.now === null) ? "<small>Absent means no matching name. The change column includes the amount recorded in just one export.</small>" : ""}
+    </section>`;
+}
+
+export function investigation(v, m, dates) {
+  const signed = x => (x === "0" ? "" : negative(x) ? "−" : "+") + m(magnitude(x));
+  const list = v.change ? v.change.rows : v.providers;
+  const target = v.gaps ? {} : finding(v, m);
+  const i = list.findIndex(p => p.name === target.name);
+  const ranges = v.gaps?.ranges.map(([start, end]) => dates.formatRange(new Date(start), new Date(end)));
+  const missing = ranges && ranges.join(" · ") + (v.gaps.count > ranges.length ?
+    ` and ${v.gaps.count - ranges.length} more gaps` : "");
+  let lead = missing ? `<p class="dateCheck">Request the records for <strong>${missing}</strong> or confirm no activity on those dates.</p>`
+    : `<p class="finding">${target.text}</p>${target.note ? `<p class="movement">${target.note}</p>` : ""}`;
+  let proof = "", caption = "";
+  if (missing && v.providers[1]?.amount === v.providers[0].amount)
+    lead += `<small>Among the recorded charges, ${v.providers.filter(p => p.amount === v.providers[0].amount).length} providers tie for the lead.</small>`;
+  if (v.change) {
+    const { delta, increases, decreases, weekdayShift } = v.change;
+    const span = dates.formatRange(new Date(v.earlier.start), new Date(v.earlier.end));
+    caption = delta === "0" ? "unchanged" : `${negative(delta) ? "down" : "up"} ${m(magnitude(delta))}`;
+    lead = `<p class="prior">From ${m(v.earlier.total)} · ${span}</p>` + lead;
+    proof = `<p>Earlier total + increases − decreases</p>
+      <p class="equation">${m(v.earlier.total)} + ${m(increases)} − ${m(decreases)} = <b>${m(v.total)}</b></p>
+      <p>Net change ${signed(delta)}. Both files were confirmed to cover the same billing scope. Check the statements for completeness.</p>`;
+    if (weekdayShift) lead += "<small>Different starting weekdays. Compare period totals only.</small>";
+  }
+  if (target.action) lead += `<button class="quiet inspect" id="inspect" aria-controls="dates${i}">${target.action} →</button>`;
+  return { lead, caption, proof, statement: ledger(v, list, m, signed), bind() {
+    const more = $("more");
+    const buttons = Array.from(document.querySelectorAll(".provider button.columns"));
+    function show(index, origin, scroll) {
+      const button = buttons[index];
+      if (button.closest("[hidden]") && more) more.click();
+      const box = $("dates" + index);
+      const previous = window.scrollY;
+      const close = () => {
+        button.setAttribute("aria-expanded", "false");
+        box.hidden = true;
+        box.replaceChildren();
+        origin.focus({ preventScroll: true });
+        if (origin !== button) window.scrollTo(0, previous);
+        else button.scrollIntoView({ block: "nearest" });
+      };
+      button.setAttribute("aria-expanded", "true");
+      box.innerHTML = detail(v, list[index], m, signed);
+      box.hidden = false;
+      box.querySelector("[data-close]").onclick = close;
+      button.parentElement.onkeydown = event => {
+        if (event.key === "Escape" && !box.hidden) close();
+      };
+      if (scroll) {
+        button.focus({ preventScroll: true });
+        button.parentElement.scrollIntoView({ block: "nearest" });
+      }
+    }
+    buttons.forEach((button, index) => {
+      button.onclick = () => {
+        const close = $("dates" + index).querySelector("[data-close]");
+        if (close) close.click();
+        else show(index, button, true);
+      };
+    });
+    if ($("inspect")) $("inspect").onclick = () => show(i, $("inspect"), true);
+  }};
+}
