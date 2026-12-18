@@ -124,3 +124,14 @@ class StatementTests(TestCase):
         self.assertFalse(imported(a,a,check)['ready'])
         b[1][1][0]='B'
         self.assertNotIn('total',imported(a,b,check))
+
+    def test_informal_target_cannot_become_measured_exposure(self):
+        bill=b'Line ID,Charge in USD cents,Currency\n1,1260,USD'
+        deployment=b'Project,Model,Target adoption,Status\nA,X,60%,Planned'
+        for files in ([bill,deployment],[deployment,bill]):
+            r,doc=review(files)
+            self.assertEqual(r['total'],'12.6')
+            self.assertIn('target was 60%',str(r['operation']))
+            self.assertIsNone(doc)
+        r=review([deployment.replace(b'60%',b'60')])[0]
+        self.assertNotIn('60%',str(r['operation']))

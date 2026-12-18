@@ -64,7 +64,7 @@ def amounts(fields):
             field = field[:-5]+field[-3:]
         part = re.fullmatch(r'([a-z]+?)(cents?|minorunits?|minor|[a-z]{3})?', field)
         numbered = re.fullmatch(r'(cost|amount|column|field)([a-z]|[1-6])', field)
-        price = re.fullmatch(r'(?:charge|amount|cost|billedamount|netamount)?(usdorusdcents|usdorcents|usdollarsorcents|usdcents|uscents)', field)
+        price = re.fullmatch(r'(?:(?:charge|amount|cost|billedamount|netamount)(?:in)?)?(usdorusdcents|usdorcents|usdollarsorcents|usdcents|uscents)', field)
         if numbered:
             found[i] = (' '.join(numbered.groups()),'')
         elif price:
