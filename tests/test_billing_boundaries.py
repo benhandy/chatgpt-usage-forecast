@@ -118,3 +118,9 @@ class KeyedTables(TestCase):
                 notes = view['items'][0]['notes']
                 self.assertIn('Row 3 · tax $1', notes)
                 self.assertIn('Row 4 · credit −$5', notes)
+
+    def test_fee_is_a_posting_only_when_explicitly_typed(self):
+        evidence = b'Type,Amount,Currency\nUsage,10,USD\nFee,1,USD'
+        self.assertEqual(review([evidence])[0]['total'], '11')
+        ambiguous = b'Type,Amount,Currency,Fee\nUsage,10,USD,1'
+        self.assertFalse(review([ambiguous])[0]['ready'])

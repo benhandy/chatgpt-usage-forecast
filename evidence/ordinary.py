@@ -133,7 +133,7 @@ def _records(data, fields, role, profile):
                         f'Row {row} may be provisional or canceled. Export final charges only.')
                 if k is not None and fields[k] in ('type','linetype','chargetype','kind','chargekind','linekind'):
                     require(category != 'service' or normalized in {
-                            '','service','services','charge','charges','item','line','lineitem','servicecharge',
+                            '','service','services','charge','charges','item','line','lineitem','servicecharge','fee',
                             'usage','usagecharge','consumption','consumptioncharge','metered','meteredusage',
                             'overage','overagecharge','variable','compute','storage','support','purchase',
                             'recurring','recurringcharge','commitment','minimum','hosting','cost','expense'},
