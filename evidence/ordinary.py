@@ -3,7 +3,7 @@ from collections import defaultdict
 from hashlib import sha256
 import re
 
-from . import charges as c, export_profiles, headings, operational, statements, tables
+from . import charges as c, export_profiles, headings, invoice_identity, operational, statements, tables
 from .charges import Invalid, Question, fmt, require
 from .ingest import display
 
@@ -265,15 +265,19 @@ def _multiplicities(data, fields, cols):
 _PLAIN_AMOUNT = re.compile(r'-?(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,2})?')
 
 
-def _parse(raw, choices, memory, item, *, standalone=False):
+def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None):
     sheets = tables.read(raw)
     tables.checkpoint()
     candidates = []
     prepared = {}
     identities = set()
     covers = []
+    local_binding = None
+    if crosswalk is not None:
+        require(standalone, 'Check the scoped invoice reference against a single workbook.')
+        invoice_identity.validate(crosswalk)
     for idx, original in sheets:
-        sheet, notes = headings.prepare(original)
+        sheet, notes = headings.prepare(original, multi=len(sheets) > 1)
         if match := _detect(sheet):
             if len(sheets) > 1 and 'invoiceid' in match[1]:
                 # An alias useful for reading one export need not denote the
@@ -290,6 +294,9 @@ def _parse(raw, choices, memory, item, *, standalone=False):
             if 'invoiceid' in entry[2][1]:
                 identities.add('invoiceid')
             candidates.append(entry)
+        elif len(sheets)>1 and (binding := invoice_identity.binding(idx, sheet)):
+            require(local_binding is None, 'The workbook has competing invoice reference tables.')
+            local_binding = binding
         elif len(sheets)>1 and (cover := _monthly_cover(sheet)):
             covers.append((idx,cover))
         elif len(sheets)>1 and _may_hold_money(sheet):
@@ -299,6 +306,10 @@ def _parse(raw, choices, memory, item, *, standalone=False):
     groups = _separate(candidates) if len(candidates) > 1 else None
     require(not covers or (not groups and len(covers)==1),
             'Check the cover against a single statement.')
+    if crosswalk is not None or local_binding is not None:
+        require(not groups and len(candidates) >= 2 and
+                sum(statements.section(e) == 'summary' for e in candidates) == 1,
+                'Apply each invoice reference to one statement and its detail.')
     if groups:
         # A file-level mapping is unsafe across independently scoped bills.
         # Check the sections independently and retain qualified local facts.
@@ -330,7 +341,8 @@ def _parse(raw, choices, memory, item, *, standalone=False):
         if blocked:
             raise Invalid('Some bills need a separate check. See the sheet numbers in How we read this.')
         return 'separate', dict(count=count, sections=sections)
-    role, ledger = _section(raw, choices, memory, item, candidates, prepared, sheets, standalone)
+    role, ledger = _section(raw, choices, memory, item, candidates, prepared, sheets, standalone,
+                            crosswalk=crosswalk, local=local_binding)
     if covers:
         idx, (month, reference) = covers[0]
         require(role == 'invoice' and ledger['invoices'] == {reference} and ledger['dated']
@@ -371,9 +383,19 @@ def _separate(entries):
     return list(by_id.values())
 
 
-def _section(raw, choices, memory, item, candidates, prepared, sheets, standalone, separate=False):
+def _section(raw, choices, memory, item, candidates, prepared, sheets, standalone, separate=False,
+             *, crosswalk=None, local=None):
     candidates, partitions = statements.partitions(candidates) if len(candidates)>1 else (candidates,[])
-    paired = statements.linked(candidates, partitioned=bool(partitions))
+    unlinked = None
+    try:
+        paired = statements.linked(candidates, partitioned=bool(partitions), crosswalk=crosswalk, local=local)
+    except invoice_identity.MissingLink as error:
+        # Read only the intact detail, never using an unbound control to
+        # resolve a separator, select a column, establish scope or settle.
+        if separate or not standalone or crosswalk is not None or local is not None:
+            raise
+        detail, summary = sorted(candidates, key=statements.section)
+        candidates, paired, unlinked = [detail], None, (error, summary)
     if paired:
         candidates = [paired[0]]
     unique = len(candidates) == 1
@@ -395,7 +417,7 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
         item['notes'].extend(f'Sheet {idx} · {note}' for note in notes)
     if partitions:
         item['notes'].extend(statements.partition_notes(partitions))
-    if len(sheets) > 1 and not paired and not partitions and not separate:
+    if len(sheets) > 1 and not paired and not partitions and not separate and not unlinked:
         item['notes'].append('Only this sheet had a recognized table. Other sheets were excluded.'
                              if unique else 'You chose this sheet. Other sheets were excluded.')
     order = {note for notes in prepared.values() for note in notes if note.startswith('Header date convention')}
@@ -408,6 +430,8 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
             not prepared and len(sheets) == 1 and not raw.startswith(b'PK') and
             not raw.lstrip().startswith((b'{', b'[', b'\xff\xfe', b'\xfe\xff'))):
         detail, weights = _multiplicities(detail, fields, cols)
+    if role == 'invoice' and not profile:
+        statements.check_single(index, detail, fields)
     lines = _records(detail, fields, role, profile)
     if role not in ('invoice','reported'):
         item['notes'].append('Separate evidence · adds no charges.')
@@ -551,7 +575,7 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
         role = 'reported'
         item['role'] = LABEL[role]
     for text in ledger['notes']:
-        if paired and not partitions and text.startswith('Row '):
+        if (paired or unlinked) and not partitions and text.startswith('Row '):
             text = f'Sheet {index} · {text}'
         item['notes'].append(text)
     if paired:
@@ -560,6 +584,11 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
         detail_ids = partitions or [index]
         item['notes'].append('Counted details on sheet ' + ', '.join(map(str,detail_ids)) +
                              f'. Sheet {idx} contributes checks only.')
+    if unlinked:
+        error, summary_entry = unlinked
+        require(role == 'invoice' and len(ledger['groups']) == 1, str(error))
+        _partial(ledger, summary_entry, choices, item, error)
+        raise error
     if partitions or prepared:
         ledger['joined'] = True
     if layout and len(sheets) == 1:
@@ -567,6 +596,49 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
     if role == 'reported' and not profile and operational.role(fields) == 'usage':
         ledger['usage'] = [d for row,d in lines if d['type'] not in c.SUMMARY]
     return role, ledger
+
+
+def _bounds(result, ledger):
+    grain = ledger['grain']
+    if ledger['dated'] or (grain and grain[0] in c.BILLING and not grain[1]
+                           and all(d.get(grain[0]) for d in ledger['rows'])):
+        result.update(from_date=ledger['low'].isoformat(), to_date=ledger['high'].isoformat())
+
+
+def _partial(ledger, summary, choices, item, error):
+    index, sheet, (off, labels, _, _, _) = summary
+    code, group = next(iter(ledger['groups'].items()))
+    total = group['total']
+    amount = fmt(total, code)
+    caption = f'in detail lines · {ledger["dates"]} · {code}'
+    message = f'{amount} in detail lines. Sheet {index} is separate. {error}'
+    fact = dict(total=display(total), currency=code, reconciled=False, caption=caption, detail=message)
+    _bounds(fact, ledger)
+    item.update(partial=fact, error=message)
+    item['notes'].append(f'Sheet {index} excluded from the sum. {error}')
+    if (not error.review or 'account' in group or any(gap for *_,gap in group['checks'])
+            or 'from_date' not in fact or fact['from_date'][:7] != fact['to_date'][:7]):
+        return
+    # Even a provisional, user-labelled comparison needs complete, non-
+    # conflicting scope and independently readable printed controls.
+    try:
+        records = _records(sheet[off+1:], labels, 'invoice', None)
+        control = statements.control(summary, records, {})
+    except Invalid:
+        return
+    if not control or control[0] != code:
+        return
+    if choices.get('association') == 'review':
+        note = (f'Your association for review only. The lines total {amount}. '
+                f'Sheet {index} prints {fmt(control[1], code)} in current charges. '
+                'Invoice identity and amount due remain unverified.')
+        fact.update(association='user', detail=note)
+        item.update(error=note)
+        item['notes'].append(note)
+    else:
+        item['question'] = dict(key='association', text='Do the invoice ID and printed number refer to the same bill?',
+            why=message, options=[dict(value='review', label='Compare for review only',
+            detail='Your answer cannot verify the amount due or save a mapping.')])
 
 
 def _balance(result, group, code, ledger, gap, settled, checks):
@@ -704,7 +776,7 @@ def _compare(result, bills):
     result['detail'] = f'{change} than the {parts[0]["title"]} statement for {a["dates"]}. Demand may differ.'
 
 
-def review(files, choices=None, memory=None, *, original=None, saved=None):
+def review(files, choices=None, memory=None, *, original=None, saved=None, crosswalk=None):
     """Return only safe claims plus a private document for the existing comparison gate."""
     require(0 < len(files) <= 12 and sum(map(len,files)) <= tables.MAX_BYTES, 'Use up to 12 files, 16 MB combined.')
     choices, memory = choices or {}, memory or {}
@@ -722,7 +794,7 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
         seen[digest] = i
         try:
             tables.checkpoint()
-            role, parsed = _parse(raw, choices.get(str(i),{}), memory, item, standalone=len(files)==1)
+            role, parsed = _parse(raw, choices.get(str(i),{}), memory, item, standalone=len(files)==1, crosswalk=crosswalk)
             count += parsed['count'] if isinstance(parsed,dict) else len(parsed)
             require(count <= 100_000, 'Use at most 100,000 records across all attachments.')
             sources[role].append(parsed)
@@ -730,7 +802,11 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
             item['question'] = e.data
             result['ready'] = False
         except Invalid as e:
-            item['error'] = str(e)
+            item.setdefault('error', str(e))
+            if isinstance(e, invoice_identity.Conflict):
+                result['conflict'] = 'invoice_reference'
+            if 'partial' in item:
+                result['partial'] = item.pop('partial')
             result['ready'] = False
     bills = sources['invoice']
     costs = sources['reported']
@@ -755,6 +831,8 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
             result.update(title='Separate reports.',detail='Costs stay separate. Check for overlapping exports.')
         else:
             _describe(result,(bills or costs)[0], not bills)
+            if bills:
+                _bounds(result, bills[0])
     if costs and bills:
         result['facts'].append('Cost reports are separate. Only the invoice lines contribute to the bill.')
     attachments = {}
