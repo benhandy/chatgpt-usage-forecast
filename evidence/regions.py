@@ -1,4 +1,5 @@
 """Read one itemized document from bounded, decoded worksheet regions."""
+from datetime import date
 import re
 
 from .charges import Invalid
@@ -15,11 +16,16 @@ _LABELS = {('record type', 'label', 'value'), ('header', 'value'),
            ('field', 'value'), ('label', 'value')}
 _TITLE = re.compile(r'(?:(?:[a-z]+ ){0,4}(?:invoice|billing)|master folio|'
                     r'usage details?|consumption|job details|months billed individually|invoice details|line items)', re.I)
+_CAPTION = re.compile(r'[A-Z][a-zA-Z]+(?: [A-Z][a-zA-Z]+){1,5}')
 _BUSINESS = re.compile(r"(?:[a-z]+ ){1,5}(?:services|solutions|systems|industries|llc|inc|ltd|corp)\.?")
 _UNSAFE = re.compile(r'draft|provisional|cancel|supersed|void|pro ?forma|estimate|'
                      r'budget|forecast|sample|example|previous|original|other|'
                      r'amend|revis|replace|credit|disput|cents|thousand|million|micro|'
                      r'partial|refund|revers|exclud|duplicate|unpaid|overdue|quote', re.I)
+_RESERVED = re.compile(r'\b(?:invoice|subtotal|total|currency|tax|due|settlement|payment|'
+                       r'discount|balance|account|amount|price|paid|charge|charges|remit|'
+                       r'workspace|tenant|billing|customer|vendor|supplier|adjustment|'
+                       r'copy|test|not|pending|memo|statement)\b', re.I)
 _JOIN = 'Export one invoice with its own header, item table and settlement.'
 
 
@@ -38,7 +44,12 @@ def interest(sheets):
     for _, rows in sheets:
         for _, cells in rows[:24]:
             keys = [field(v) for v in cells]
-            dated |= any(v.strip().lower() == 'service date' for v in cells)
+            # A dated work order itemizes independently priced services.
+            # Other dated exports may include signed payments and fees.
+            if any(key(v) == 'servicedate' for v in cells):
+                labels = {key(v) for v in cells}
+                dated |= ('workorder' not in labels or
+                          not {'qty', 'rate', 'amount'} <= {column(v) for v in cells})
             if 'dispute' in keys:
                 return True
             if len(cells) > 1 and (keys[0] or all(keys[1:])):
@@ -91,8 +102,16 @@ _METER = {'hours':'hourly rate', 'mins':'rate per minute', 'seconds':'rate per s
           'days':'day rate', 'calls (thousands)':'per thousand', 'gpu count':'cost per gpu'}
 
 
+# These describe the individual item, never a document-level account.
+_ITEM_COLUMNS = {
+    'itemcode': 'asset', 'productcode': 'asset', 'servicecode': 'asset',
+    'chargedescription': 'description', 'productservice': 'description',
+    'department': 'department', 'glaccount': 'gl_account', 'servicedate': 'service_date',
+}
+
+
 def _header(cells):
-    roles = [column(v) for v in cells]
+    roles = [_ITEM_COLUMNS.get(key(v)) or column(v) for v in cells]
     labels = [x.lower() for x in cells]
     for i, label in enumerate(labels):
         if label == 'name':
@@ -107,7 +126,7 @@ def _header(cells):
             roles[labels.index(rate)] = 'rate'
     if 'rate' in roles and 'qty' in roles and 'subtotal' in roles:
         roles[roles.index('subtotal')] = 'amount'
-    if (set(roles) <= _DETAIL | _SCOPE and len(roles) == len(set(roles))
+    if (set(roles) <= _DETAIL | _SCOPE | {'department', 'gl_account', 'service_date'} and len(roles) == len(set(roles))
             and 'amount' in roles and {'description', 'line'} & set(roles)):
         return roles
     return None
@@ -116,6 +135,12 @@ def _header(cells):
 def _line(doc, entries):
     record = {}
     for role, value, loc in entries:
+        if role == 'service_date':
+            try:
+                if date.fromisoformat(value).isoformat() != value:
+                    raise ValueError
+            except ValueError:
+                raise Invalid(f'{loc}. Use YYYY-MM-DD for service dates.') from None
         if role in _SCOPE and role not in ('period','asset'):
             doc.fields.append((role, value, loc))
         record[role] = (value, loc)
@@ -202,9 +227,9 @@ def _sheet(doc, sheet, rows):
             active = (indices, roles, tagged)
             pending = True
             continue
-        # In amount-only tables the first control can align exactly with
-        # an item. End the table before evaluating that key/value pair.
-        if active and len(data) == 2 and _control(first):
+        # A control or multiple paired controls can have the same width
+        # as a detail row. Keep every label and its original location.
+        if active and len(data) % 2 == 0 and all(_control(v) for v in values[::2]):
             active = None
         if (active and indices == active[0] and (not active[2] or first == 'work')
                 and any(ch.isdigit() for ch in values[active[1].index('amount') + int(active[2])])):
@@ -230,10 +255,20 @@ def _sheet(doc, sheet, rows):
         if len(data) == 1 and _TITLE.fullmatch(first) and not _UNSAFE.search(first):
             continue
 
+        # Section titles must describe the immediately following structure.
+        if len(data) == 1 and offset < len(rows):
+            following = [v for _, v in _data(rows[offset][1])]
+            if first in ('current charges', 'charge register') and _header(following):
+                continue
+            if first == 'settlement' and len(following) >= 2 and _control(following[0]) in _MONEY:
+                continue
+            if (offset == 1 and _CAPTION.fullmatch(values[0]) and not _UNSAFE.search(first)
+                    and not _RESERVED.search(first) and len(following) == 1 and following[0].casefold() == 'invoice'):
+                continue
         # A leading business caption is decorative, never evidence of an
         # issuer or an account. Limit it to the immediate invoice preamble.
         if (offset == 1 and len(data) == 1 and _BUSINESS.fullmatch(first)
-                and not _UNSAFE.search(first) and offset < len(rows)
+                and not _UNSAFE.search(first) and not _RESERVED.search(first) and offset < len(rows)
                 and field(_data(rows[offset][1])[0][1]) in ('invoice', 'internal')):
             continue
         if first in ('header', 'control') and len(data) == 3:
