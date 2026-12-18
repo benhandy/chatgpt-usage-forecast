@@ -80,9 +80,15 @@ export async function ordinary(files) {
       && fields.some(k=>["amount","cost","charge"].includes(k))
       && !/[0-9]\/[0-9]|(?:^|,)-[0-9]/m.test(head)) return false;
   if (fields.length === 4 && fields.includes("date") && fields.includes("amount") &&
-      fields.includes("currency") && fields.includes("cost") && !/,\s*\d+(?:\.\d+)?,\d/.test(head)) return false;
-  return fields.length > 4 || (fields.length === 1 && head.includes("\n"))
-    || (fields.length !== 4 && fields.includes("currency") && !fields.includes("credits")) || fields.some(k =>
-    /^(?:type|linetype|lineid|chargeid|service|servicedate|amountcents|amountminor|netcost|billedcost|listcost|requests|tokens|deploymentid|switched|caseid|baselinepass|periodstart|month|status)$/.test(k))
-    || (fields.length === 4 && fields.includes("amount") && fields.includes("cost"));
+      fields.includes("currency") && fields.includes("cost") && !head.split("\n").slice(1,3).some(row => {
+        const cells = row.split(",");
+        return ["cost","amount"].every(f => /^[0-9.]+$/.test((cells[fields.indexOf(f)] || "").trim()));
+      })) return false;
+  if (fields.length === 2 && fields.includes("credits") && fields.includes("date")) return false;
+  // Leave unfamiliar four-column daily exports eligible for the original
+  // user-guided mapping. Ordinary workload and ledger columns take precedence.
+  if (fields.length === 4 && !fields.some(k =>
+    /type|lineid|chargeid|service|amountcents|amountminor|net|gross|billed|listcost|unit|requests|tokens|deployment|eligible|switched|caseid|pass|period|month|status|project|model|description|invoice/.test(k)))
+    return false;
+  return fields.length > 1 || head.includes("\n");
 }

@@ -54,6 +54,8 @@ def _records(data, fields, role, profile):
             if not profile:
                 labels = ('label','name','description','item','linelabel','linedescription','category')
                 leading = set(c.ID + c.DATE + c.KIND + ('provider','vendor'))
+                if not raw and not any(record.get(name) for name in c.ID + c.DATE):
+                    leading.update(('project','product','model','account','workspace'))
                 checks = set()
                 for j, text in enumerate(cells[:len(fields)]):
                     if fields[j] not in labels and fields[j] not in leading:
@@ -76,7 +78,8 @@ def _records(data, fields, role, profile):
                 if category in c.SUMMARY:
                     scope = ('rowid','project','projectid','account','accountid','provider','vendor',
                              'workflow','model','workspace','periodstart','periodendexclusive')
-                    require(not any(record.get(k) for k in scope),
+                    require(not any(record.get(k) and c.key(record[k]) not in
+                                    ('total','subtotal','grandtotal','statementtotal') for k in scope),
                             f'Row {row} has its own scope. Use a separate whole-statement total.')
                 elif record.get('type','').lower() != category:
                     record['?'] = ''
