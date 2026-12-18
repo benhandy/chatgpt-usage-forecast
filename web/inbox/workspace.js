@@ -2,6 +2,7 @@
 // node that initiated a request owns its response, even across rapid retries.
 import { $, esc, close, modal } from "/decisions/ui.js";
 import { api, rows } from "./common.js";
+import { bindEarlier, columnFields, earlierTools } from "./earlier.js";
 import { check, preview } from "./importer.js";
 
 const problem = "Could not check the input. Check file access and the local server, then retry.";
@@ -132,7 +133,7 @@ async function read(file) {
   } catch {
     return { hint: "Save the CSV as UTF-8 text." };
   }
-  const data = { kind: "csv", raw };
+  const data = { kind: "csv", raw, details: true };
   const v = await analyze(data);
   return v.columns ? { ...v, data } : v;
 }
@@ -317,14 +318,9 @@ export function createDesk({ init, hasBill, restore, release }) {
   }
 
   function mapping(v) {
-    const fields = Object.entries(v.mapping).map(([name, known]) =>
-      `<label>${name[0].toUpperCase() + name.slice(1)}
-        <select name="${name}" required><option value="">Select…</option>
-        ${v.columns.map((column, i) => `<option value="${i}" ${known === String(i) ? "selected" : known ? "disabled" : ""}>${esc(column)}</option>`).join("")}
-        </select></label>`).join("");
     page("Match your columns",
       `<p>${esc(v.hint)} Amount must be a charge in major currency units.</p>
-      <form id="match"><div class="fields">${fields}</div>${hint}${actions(submit("Check columns") + back())}</form>`);
+      <form id="match"><div class="fields">${columnFields(v)}</div>${hint}${actions(submit("Check columns") + back())}</form>`);
     bind($("match"), form => ({ ...v.data, mapping: Object.fromEntries(new FormData(form)) }));
   }
 
@@ -433,12 +429,13 @@ export function createDesk({ init, hasBill, restore, release }) {
     const comparison = v.kind === "credits" ? "" :
       button("compareBudget", v.budget == null ? "+ Compare with a budget" : "Change budget");
     const controls = opened ? edit : button("openAnalysis", "Open analysis →", true) + edit;
+    const earlier = opened && v.kind === "charges" ? earlierTools(v) : "";
     const title = `<button type="button" id="showMath" aria-expanded="false" aria-controls="proof">
       ${view.title}<span class="explain">Check the math</span></button>`;
     const foot = opened ? `${actions(button("change", "Change source") + button("clear", "Clear session"))}
       <div>${sample()}</div>` : actions(back());
     const sourceNote = opened ? "This session ends on reload or after an hour." : "Checked locally. Open to use these figures in this tab.";
-    page(title, breakdown(v) + comparison + replace + (controls ? actions(controls) : ""),
+    page(title, breakdown(v) + comparison + earlier + replace + (controls ? actions(controls) : ""),
       (opened ? "Analysis" : "Preview") + " · " + source[v.kind] + " · " + view.dates, true, {
         lead: view.caution + view.lead + view.proof,
         foot: `<p class="privacy">${sourceNote}</p>${foot}`,
@@ -455,6 +452,20 @@ export function createDesk({ init, hasBill, restore, release }) {
       $("more").textContent = hidden ? `Show ${v.providers.length - 4} more` : "Show fewer";
     };
     bindComparison(v, opened);
+    if (earlier) bindEarlier(v, {
+      read, analyze, money,
+      valid() {
+        if (current !== v) return false;
+        if (Date.now() < expiry) return true;
+        expire();
+        return false;
+      },
+      apply(earlier, change) {
+        current = { ...v, earlier, change };
+        report(current, true);
+        $("showMath").focus({ preventScroll: true });
+      },
+    });
     if (edit) $("edit").onclick = () => manual(opened ? v : draft, v);
     if (opened) {
       $("change").onclick = () => setup();
@@ -477,6 +488,8 @@ export function createDesk({ init, hasBill, restore, release }) {
       if (open) open.disabled = true;
       if (edit) edit.disabled = true;
       start.hidden = true;
+      const reference = $("reference");
+      if (reference) reference.hidden = true;
       const form = document.createElement("form");
       form.id = "comparison";
       form.autocomplete = "off";
@@ -493,6 +506,7 @@ export function createDesk({ init, hasBill, restore, release }) {
         if (open) open.disabled = false;
         if (edit) edit.disabled = false;
         start.hidden = false;
+        if (reference) reference.hidden = false;
         start.focus();
       };
       $("cancelBudget").onclick = cancel;

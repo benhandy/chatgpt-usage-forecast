@@ -200,3 +200,14 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
   .lead .amount, .lead .unit { font-size: 22pt }
   .contributions > div, #proof { break-inside: avoid }
 }
+
+#reference { margin-top: 4px }
+#pickRef, #dropRef, #retryRef { text-decoration: underline; text-underline-offset: 4px }
+#reference .quiet { margin-right: 18px }
+#refEditor:not(:empty) { border-top: 1px solid var(--line); margin-top: 8px; padding: 20px 0 0 }
+#refEditor h3 { margin: 0; font-size: 19px; font-weight: 560 }
+#refEditor p, #refEditor [role=status] { font-size: 15px; line-height: 1.6 }
+#refConfirm label { display: flex; gap: 10px; align-items: start; margin: 18px 0 }
+#refConfirm input { width: 18px; height: 18px; min-height: 0; flex-shrink: 0; margin: 1px 0; accent-color: var(--ink) }
+#refError { border-left: 2px solid; padding-left: 12px }
+@media print { #reference { display: none !important } }
