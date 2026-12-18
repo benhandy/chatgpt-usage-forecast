@@ -74,7 +74,7 @@ export function preview(pre) {
   const finding = h?.largest.length && !notes.length ?
     `<p><b>${h.largest.map(esc).join(" and ")}${h.tied>2?" and "+n(h.tied-2)+" others":""}</b>
     ${h.tied>1?"tied for the largest workflow":"led workflow costs"} at ${m(h.amount)}${h.tied>1?" each":""}.
-    ${h.candidate ? `Check <b>${esc(h.candidate)}</b> first for a possible model change. Review the tests before acting.` : "Keep current models until cost and quality support a change."}</p>` : "";
+    ${h.candidate ? `Review costs and model tests for <b>${esc(h.candidate)}</b> before considering a switch.` : "Keep current models until cost and quality support a change."}</p>` : "";
   return `<h3 tabindex="-1">Preview · ${m(pre.amount)} recorded</h3>
     ${finding}
     <p>${esc(pre.currency)} · Recorded ${esc(pre.recorded)} · Revision ${n(pre.revision)}</p>
@@ -93,7 +93,7 @@ export function preview(pre) {
       "Records without an owner": n(pre.missing_owner),
       "Unallocated charges": pre.currency + " " + pre.totals.unallocated,
     })}</details>
-    <button id="useFile" class="primary">Open validated source</button>`;
+    <button id="useFile" class="primary">View spending analysis</button>`;
 }
 
 export function importer(c, init, change, clear, originalSource) {
