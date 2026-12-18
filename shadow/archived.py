@@ -109,7 +109,14 @@ def _read(db, view):
         for choice, item, member in zip(spec['plan']['items'], spec['items'],
                                         receipt['rules'], strict=True):
             _member(db, receipt, rows[choice['id']], choice, item, member)
+        # A superseded local simulation remains readable but cannot ground a new proposal.
+        def unchanged(key, expected):
+            return db.execute('SELECT version,status FROM shadow_events WHERE scope=? '
+                              'ORDER BY version DESC LIMIT 1', (key,)).fetchone() == (expected, 'active')
+        current = unchanged(scope, version) and all(
+            unchanged(rows[m['id']]['scope'], m['receipt']['version']) for m in receipt['rules'])
         return dict(version=version, at=at, digest=receipt['digest'], policy=policy,
+                    unchanged=current, until=receipt['ruleUntil'],
                     **({'selection': selection} if selection else {}),
                     **{k:spec[k] for k in ('strategy', 'plan', 'constraints', 'pricing', 'current')})
     return None

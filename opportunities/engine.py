@@ -28,6 +28,11 @@ def price(row, t, action):
     overlap = row['overlap'] if clean else 0
     moved = (row['eligible']-overlap) * factor // denominator if route else 0
     fallback = (moved*t['fallbackBps']+9999)//10000
+    return settlement(row, t, action, moved, skipped, fallback)
+
+
+def settlement(row, t, action, moved, skipped, fallback):
+    """Settle a whole contract from already validated original and returned call counts."""
     calls = row['requests']
     units = t['baseUnits']*calls
     final = (calls-skipped-moved+fallback)*t['baseUnits'] + moved*t['candidateUnits']
