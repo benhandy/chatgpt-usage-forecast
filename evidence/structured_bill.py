@@ -1,7 +1,7 @@
 """Bounded traversal of invoice envelopes and record streams."""
 import re
 
-from . import bill_events, folio, record_tables, statement_pages, tables
+from . import bill_events, folio, item_links, record_tables, statement_pages, tables
 from .charges import require
 from .settlement import ADJUSTMENTS
 
@@ -104,7 +104,8 @@ def extract(raw):
         records = list(tables._records(text, depth=8))
     except (ValueError, RecursionError):
         return None  # the ordinary decoder applies stricter limits
-    events = statement_pages.normalize(records) or bill_events.normalize(records)
+    events = (statement_pages.normalize(records) or item_links.normalize(records)
+              or bill_events.normalize(records))
     if not events and not any(isinstance(obj, dict) and any(
             isinstance(v, (dict, list)) or folio.field(k) in ('payable','dispute','subtotal')
             or _AMOUNTS.get(folio.key(k)) == 'payable'
