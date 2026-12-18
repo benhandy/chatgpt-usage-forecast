@@ -34,6 +34,7 @@ def stats(samples):
 
 
 def generate(path, n, priced):
+    from evidence.follow import synthetic_validation
     from opportunities.fixtures import demo
     source = demo()
     data = source['evidence']
@@ -47,6 +48,10 @@ def generate(path, n, priced):
             sample = data['rows'][i % 5]
             rows.append(dict(sample, id=key, account='scope-'+str(i), project='tracked-'+str(i)))
             contracts[key] = source['terms'][sample['id']]
+            if i == 0:
+                # Only the workflow previewed by this benchmark needs new validation.
+                terms = contracts[key]
+                contracts[key] = dict(terms, evaluation=synthetic_validation(terms['evaluation'], key))
             total_cents += int(sample['amount'])*100
             continue
         # Many daily rows sharing accounts and projects. Intentionally no workflow inference.
@@ -126,6 +131,7 @@ def benchmark():
         machine=dict(os=platform.system(),release=platform.release(),arch=platform.machine(),
                      logicalCPUs=os.cpu_count(),python=platform.python_version()),
         method='Fresh processes per case and cache condition. Fixed evidence clock July 1, 2025 UTC. June synthetic accounts. '
+               'Strict review with 600 new fictional validation pairs on item-0. '
                'File-backed service query re-reads the file each time. Uncached clears the snapshot cache before each query. Reload also serializes the response. '
                'No prior rule activity. Includes SQLite previews, excludes Python startup, HTTP, DOM, provider traffic and live concurrency. '
                'OS file cache not flushed. RSS high-water mark includes interpreter. P95 is nearest rank, small samples.',
