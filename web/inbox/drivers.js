@@ -48,8 +48,8 @@ function finding(v, m) {
     const peak = largest(highlights, "amount");
     const tie = highlights.some(e => e !== peak && e.amount === peak.amount);
     return {
-      name: peak.name, text: leader, date: peak.date,
-      note: `${m(peak.amount)} was ${tie ? "a joint high" : "the high"} for one provider in a day.`,
+      name: peak.name, text: leader, date: peak.date, amount: peak.amount,
+      note: `${esc(peak.name)} ${tie ? "tied for the largest daily total at" : "had the largest daily total at"} ${m(peak.amount)}.`,
       action: `Check ${esc(peak.name)} on ${day(peak.date)}`,
     };
   }
@@ -149,6 +149,69 @@ function ledger(v, list, m, signed) {
     </section>`;
 }
 
+// An opt-in plain-text handoff. Generate it from the active finding, never
+// from the DOM, the input filename or an unconfirmed reference.
+function handoff(v, target, missing, m, includeName) {
+  const period = bill => bill.start + " to " + bill.end;
+  const lines = [`${period(v)} · ${v.currency} · ${m(v.total)} recorded.`];
+  if (v.budget != null) lines.push(`Budget ${m(v.budget)}.`);
+  if (missing) {
+    lines.push(`Incomplete period. Can you confirm activity or supply records for ${missing}? The final total is unknown.`);
+  } else if (v.change) {
+    const { delta, increases, decreases, rows, weekdayShift } = v.change;
+    const net = delta === "0" ? "Unchanged" : (negative(delta) ? "Down " : "Up ") + m(magnitude(delta));
+    lines.push(`${net} from ${m(v.earlier.total)} (${period(v.earlier)}). Positive movements ${m(increases)}, negative movements ${m(decreases)}.`);
+    if (weekdayShift) lines.push("Starting weekdays differ.");
+    const row = rows.find(r => r.name === target.name);
+    if (target.unmatched) {
+      const which = row.now == null ? "earlier" : "current";
+      const label = includeName ? row.name : "One provider name";
+      lines.push(`${label} appears only in the ${which} file (${m(magnitude(row.delta))}). Can you verify aliases and scope before we infer any change?`);
+    } else if (row) {
+      const label = includeName ? row.name : "One provider";
+      const pair = row.pairs.find(p => p.date === target.date);
+      lines.push(`${label} ${negative(row.delta) ? "fell" : "rose"} ${m(magnitude(row.delta))}.`);
+      if (pair) lines.push(`${pair.date} · ${m(pair.now)} vs ${m(pair.prior)} on ${pair.earlier}.`);
+      lines.push("Can you check usage and rates separately? The charges alone do not establish the cause.");
+    } else lines.push("Provider totals are unchanged. No action indicated by these amounts alone.");
+  } else if (target.name) {
+    const label = includeName ? target.name : "one provider";
+    lines.push(`Can you check ${m(target.amount)} for ${label} on ${target.date} against the statement? We have no earlier period to establish a trend.`);
+  } else lines.push("All recorded amounts are zero. Check export coverage before assuming no usage.");
+  return lines.join(" ");
+}
+
+function bindNote(v, target, missing, m) {
+  const panel = $("ownerNote");
+  if (!panel) return;
+  const field = $("noteText"), opt = $("includeAlias"), status = $("copyStatus");
+  function preview() {
+    status.textContent = "";
+    field.value = handoff(v, target, missing, m, !!opt?.checked);
+  }
+  if (opt) opt.onchange = preview;
+  panel.ontoggle = () => {
+    if (panel.open) preview();
+    else {
+      if (opt) opt.checked = false;
+      field.value = "";
+    }
+  };
+  $("copyNote").onclick = async () => {
+    const text = field.value;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (field.value === text) status.textContent = "Copied.";
+    } catch {
+      if (!panel.isConnected || !panel.open || field.value !== text) return;
+      field.focus();
+      field.select();
+      status.textContent = "Select Copy on your device.";
+    }
+  };
+}
+
+
 export function investigation(v, m, dates) {
   const signed = x => (x === "0" ? "" : negative(x) ? "−" : "+") + m(magnitude(x));
   const list = v.change ? v.change.rows : v.providers;
@@ -173,7 +236,14 @@ export function investigation(v, m, dates) {
     if (weekdayShift) lead += "<small>Different starting weekdays. Compare period totals only.</small>";
   }
   if (target.action) lead += `<button class="quiet inspect" id="inspect" aria-controls="dates${i}">${target.action} →</button>`;
-  return { lead, caption, proof, statement: ledger(v, list, m, signed), bind() {
+  const note = `<details id="ownerNote"><summary>Prepare a note for the budget owner</summary>
+    <label for="noteText">Preview · Nothing is sent</label>
+    <textarea id="noteText" rows="7" readonly autocomplete="off" spellcheck="false"></textarea>
+    ${target.name ? '<label><input type="checkbox" id="includeAlias"> Include the provider name</label>' : ""}
+    <button type="button" class="quiet" id="copyNote">Copy note</button>
+    <span id="copyStatus" role="status"></span></details>`;
+  return { lead, caption, proof, note, statement: ledger(v, list, m, signed), bind() {
+    bindNote(v, target, missing, m);
     const more = $("more");
     const buttons = Array.from(document.querySelectorAll(".provider button.columns"));
     function show(index, origin, scroll) {

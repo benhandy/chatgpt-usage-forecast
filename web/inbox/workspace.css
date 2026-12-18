@@ -283,3 +283,11 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
   .ledger .provider { break-inside: avoid }
   .desk .inspect { display: block !important; text-decoration: none }
 }
+
+#ownerNote { font-size: 15px; margin-top: 4px; padding: 0; border: none }
+#ownerNote summary { font-weight: 480; min-height: 44px; padding-top: 10px; cursor: pointer }
+#ownerNote label { display: flex; gap: 10px; align-items: center; font-size: 14px }
+#ownerNote input { accent-color: var(--ink); width: 18px; height: 18px; margin: 0; min-height: 0 }
+#ownerNote textarea { display: block; width: 100%; font: inherit; background: transparent; color: inherit; line-height: 1.55; margin: 10px 0; padding: 12px; border: 1px solid var(--line); resize: vertical }
+#copyNote { margin-right: 12px; text-decoration: underline; text-underline-offset: 4px }
+@media print { #ownerNote { display: none !important } }
