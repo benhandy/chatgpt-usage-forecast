@@ -883,6 +883,8 @@ def review(files, choices=None, memory=None, *, original=None, saved=None, cross
             if 'Separate evidence · adds no charges.' in item['notes']:
                 item.update(role='File', notes=[])
             item.setdefault('error', str(e))
+            if 'checked_lines' in item:
+                result.update(title='Charges checked.', detail=item.pop('checked_lines'))
             from .settlement import Mismatch
             if isinstance(e, Mismatch):
                 item.update(role='Invoice', notes=[str(e), 'No balance confirmed. Correct the source and replace this file.'])
@@ -906,7 +908,7 @@ def review(files, choices=None, memory=None, *, original=None, saved=None, cross
             result['operation'] = dict(critical=True, summary='A previously passing critical case now fails.',
                                        detail='Review the affected checks before assessing the rollout.',
                                        facts=[i['failure'] for i in result['items'] if i.get('failure')])
-        result['detail'] = 'Your other files stay here while you check this one.' if len(files)>1 else ''
+        result['detail'] = 'Your other files stay here while you check this one.' if len(files)>1 else result['detail']
         return result, None
     if sources['separate']:
         result.update(title='Separate bills.', detail='Each invoice was checked separately. No combined balance.',

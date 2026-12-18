@@ -91,7 +91,7 @@ function heading(v) {
   if ("contested" in v) {
     const state = v.contested ? "Dispute open" : "Arithmetic checked";
     return `<span class="amount wide">${esc(v.title)}</span>
-      <span class="unit">statement balance</span><span class="filePeriod">${state} · No payment authorized</span>`;
+      <span class="unit">${v.invoice_only ? "invoice amount due" : "statement balance"}</span><span class="filePeriod">${state} · No payment authorized</span>`;
   }
   if (!v.caption || !v.caption.includes(" · ")) return `<span class="fileHeadline">${esc(v.title)}</span>${v.caption ? `<span class="filePeriod">${esc(v.caption)}</span>` : ""}`;
   const [basis, ...scope] = v.caption.split(" · ");
@@ -118,7 +118,7 @@ function statement(v) {
     shown.push({label:"Calculated " + last.label.split(" · printed ").at(-1), amount:last.calculated});
   }
   return `<section class="statement${"contested" in v ? " itemized" : ""}${v.residual ? " disputed" : ""}" aria-labelledby="statementTitle">
-    <h2 id="statementTitle">${v.residual ? "Check the difference" : "contested" in v ? "How the balance adds up" : "Statement breakdown"}</h2>
+    <h2 id="statementTitle">${v.residual ? "Check the difference" : v.invoice_only ? "How the amounts compare" : "contested" in v ? "How the balance adds up" : "Statement breakdown"}</h2>
     <dl>${shown.map(({label, amount}) => `<div>
       <dt>${esc(label)}</dt><dd>${esc(amount)}</dd></div>`).join("")}
     </dl>

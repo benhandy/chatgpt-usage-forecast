@@ -54,8 +54,8 @@ def _scope(doc, workspace):
         fields[role] = value, loc
     if 'expected' in fields and fields['expected'][0] != str(len(doc.lines)):
         raise Mismatch('count', 'The number of lines differs from the stated count. Export all pages.')
-    require({'currency', *CONTROLS} <= fields.keys() and ('invoice' in fields or 'internal' in fields),
-            'Include the invoice number, currency, subtotal, opening balance, payments and amount due.')
+    require({'currency', 'subtotal'} <= fields.keys() and ('invoice' in fields or 'internal' in fields),
+            'Include the invoice number, currency and item subtotal.')
     require(fields['currency'][0] in SUPPORTED, 'Use one supported currency code.')
     require('internal' not in fields or 'invoice' not in fields,
                 'Check how the internal ID relates to the printed invoice number.')
@@ -74,7 +74,8 @@ def _scope(doc, workspace):
     require(0 < len(doc.lines) <= 100000, 'Include all itemized charges, up to 100,000 lines.')
     seen = set()
     for row in doc.lines:
-        require({'amount','qty','rate','description'} <= row.keys(),
+        require({'amount','description'} <= row.keys() and ('qty' in row) == ('rate' in row)
+                and ('basis' not in row or 'rate' in row),
                 'Include quantity, unit price, description and amount on each line.')
         # The description can carry the row's financial role even when
         # all numeric columns happen to balance after a duplicate pair.
@@ -98,12 +99,14 @@ def _show(n, code):
 
 def _read(doc, fields, style):
     code = fields['currency'][0]
-    subtotal, prior, paid, due = [_number(fields[k][0], style) for k in CONTROLS]
+    subtotal, prior, paid, due = [_number(fields[k][0], style) if k in fields else None
+                                 for k in CONTROLS]
     rows = []
     for i, row in enumerate(doc.lines):
         if i % 128 == 0:
             checkpoint()
-        qty, rate, amount = [_number(row[k][0], style) for k in ('qty','rate','amount')]
+        qty, rate, amount = [_number(row[k][0], style) if k in row else None
+                             for k in ('qty','rate','amount')]
         basis = row.get('basis', ('1',))[0]
         require(basis in ('1','1000','1000000'), 'Confirm the number of units covered by each price.')
         kind = row.get('kind', ('',))[0]
@@ -133,16 +136,20 @@ def _check(doc, fields, values):
             checkpoint()
         row = doc.lines[i]
         loc = row['amount'][1]
-        product, remainder = divmod(qty * rate, basis * SCALE)
-        require(not remainder, f'{loc}. Ask the issuer how this line was rounded.')
-        equation = f'{display(qty)} × {show(rate)}' + (f' per {basis}' if basis != 1 else '')
-        if amount != product:
-            direction = 'higher' if amount > product else 'lower'
-            raise Mismatch('product', f'{loc} · {equation} gives {show(product)}. '
-                           f'The printed {show(amount)} is {show(abs(amount-product))} {direction}. '
-                           'Ask the issuer to verify the line price.')
-        if i < 100:
-            notes.append(f'{loc} · {equation} = {show(amount)}')
+        if qty is None:
+            if i < 100:
+                notes.append(f'{loc} · Printed line {show(amount)}')
+        else:
+            product, remainder = divmod(qty * rate, basis * SCALE)
+            require(not remainder, f'{loc}. Ask the issuer how this line was rounded.')
+            equation = f'{display(qty)} × {show(rate)}' + (f' per {basis}' if basis != 1 else '')
+            if amount != product:
+                direction = 'higher' if amount > product else 'lower'
+                raise Mismatch('product', f'{loc} · {equation} gives {show(product)}. '
+                               f'The printed {show(amount)} is {show(abs(amount-product))} {direction}. '
+                               'Ask the issuer to verify the line price.')
+            if i < 100:
+                notes.append(f'{loc} · {equation} = {show(amount)}')
         key = (row['description'][0], amount)
         if (i, amount) in disputes:
             require(key not in disputes, 'Use a single reference for each disputed item.')
@@ -151,7 +158,7 @@ def _check(doc, fields, values):
             require(key not in matches, 'Ask for a unique line reference for each dispute.')
             matches[key] = loc
     require(matches.keys() == disputes, 'Match each dispute to one signed line amount and description.')
-    require(paid >= 0, 'Confirm whether this payment is a reversal.')
+    require(paid is None or paid >= 0, 'Confirm whether this payment is a reversal.')
     if adjustments:
         require('billed' in adjustments and adjustments.get('promotion',0) <= 0,
                 'Include the invoice total and show promotional credits as negative amounts.')
@@ -167,8 +174,12 @@ def _check(doc, fields, values):
         for key, value in adjustments.items():
             label = ADJUSTMENTS[key]
             notes.append(f'{fields[key][1]} · {label} {show(value)}')
-    for role, actual, printed in [('subtotal', sum(r[2] for r in rows), printed_lines),
-                                  ('payable', subtotal + prior - paid, due)]:
+    # An invoice may show just its own payable. It says nothing about
+    # the account's opening balance or payment history. Never impute zero.
+    checks = [('subtotal', sum(r[2] for r in rows), printed_lines)]
+    if due is not None and (prior is None) == (paid is None):
+        checks.append(('payable', subtotal if prior is None else subtotal + prior - paid, due))
+    for role, actual, printed in checks:
         if actual != printed:
             direction = 'higher' if printed > actual else 'lower'
             raise Mismatch(role, f'{fields[role][1]}. The printed {role} is {show(abs(actual-printed))} '
@@ -178,9 +189,11 @@ def _check(doc, fields, values):
     for key, loc in matches.items():
         notes.insert(0, f'{loc} · {show(key[1])} disputed. Already counted once.')
     notes.extend(f'{loc} · dispute annotation only' for _,_,loc in (doc.disputes + doc.dispute_ids)[:100])
-    notes.insert(0, f'{show(subtotal)} + ({show(prior)}) − ({show(paid)}) = {show(due)}')
+    if len(checks) == 2:
+        formula = show(subtotal) if prior is None else f'{show(subtotal)} + ({show(prior)}) − ({show(paid)})'
+        notes.insert(0, f'{formula} = {show(due)}')
     labels = (f'Item subtotal {show(printed_lines)}', *LABELS[1:]) if adjustments else LABELS
-    notes.extend(f'{fields[k][1]} · {label}' for k,label in zip(CONTROLS,labels))
+    notes.extend(f'{fields[k][1]} · {label}' for k,label in zip(CONTROLS,labels) if k in fields)
     return notes
 
 
@@ -196,6 +209,10 @@ def review(doc, choices, item, workspace):
     require(readings, FORMAT)
     style = choices.get('numbers')
     ambiguous = len(readings) == 2 and readings['dot'] != readings['comma']
+    missing = [label for key, label in zip(CONTROLS, ('subtotal','opening balance','payments','amount due'))
+               if key not in fields and (key == 'payable' or 'prior' in fields or 'paid' in fields)]
+    if ambiguous and missing:
+        raise Invalid('Request a complete statement with an explicit decimal convention.')
     if ambiguous and not style:
         options = []
         for k, values in readings.items():
@@ -212,7 +229,17 @@ def review(doc, choices, item, workspace):
     item.update(role='Invoice', notes=notes)
     if ambiguous:
         notes.insert(0, 'Decimal convention confirmed for this file only.')
-    detail = f'{_show(subtotal,code)} in new charges. The lines and balance add up.'
+    amount_only = any(row[0] is None for row in rows)
+    limit = ' Only line amounts were supplied. Check unit prices separately.' if amount_only else ''
+    if missing:
+        # A display-only finding, never a feed into agent metrics or analysis.
+        request = 'Ask the issuer for the ' + ' and '.join(missing) + '.'
+        if workspace is None and not disputes:
+            item['checked_lines'] = f'{_show(subtotal,code)} in new charges add up.{limit} The balance is unverified.'
+        raise Invalid(request)
+    detail = f'{_show(subtotal,code)} in new charges. The lines and balance add up.' + limit
+    if prior is None:
+        detail = f'The printed amount due matches new charges.{limit} No account history was checked.'
     if disputes:
         require(len(disputes) <= 10, 'Review all contested lines with the issuer before using this balance.')
         amounts = ', '.join(_show(value,code) for _,value in sorted(disputes, key=lambda pair: pair[1]))
@@ -221,8 +248,12 @@ def review(doc, choices, item, workspace):
                   detail=detail, total=display(subtotal), due=display(due), currency=code,
                   due_authority='printed and checked', reconciled=True, contested=bool(disputes),
                   bridge=[dict(label=label,amount=_show(amount,code))
-                          for label,amount in zip(LABELS,(subtotal,prior,-paid,due))],
+                          for label,amount in zip(LABELS,(subtotal,prior,-paid if paid is not None else None,due))
+                          if amount is not None],
                   facts=['The balance is a statement amount. Payment is not authorized.'])
+    if prior is None:
+        result['invoice_only'] = True
+        result['caption'] = result['caption'].replace('statement balance', 'invoice amount due')
     if 'due_date' in fields:
         notes.append(f"{fields['due_date'][1]} · Due date {fields['due_date'][0]}")
     if 'issued' in fields:
