@@ -57,3 +57,32 @@ class StatementTests(TestCase):
         self.assertEqual(r['total'],'10')
         self.assertEqual(r['due'],'3')
         self.assertFalse(r['reconciled'])
+
+    def test_statement_links_require_consistent_keys_in_either_order(self):
+        from unittest.mock import patch
+        summary = [
+            (2,['Invoice ID','Period','Type','Amount','Currency']),
+            (3,['S','2026-09','New charges','105','USD']),
+            (4,['S','2026-09','Previous balance','36','USD']),
+            (5,['S','2026-09','Prior payment','-15','USD']),
+            (6,['S','2026-09','Amount due','126','USD'])]
+        detail = [
+            (1,['Invoice ID','Period','Line ID','Type','Amount','Currency']),
+            (2,['S','2026-09','A','Service','100','USD']),
+            (3,['S','2026-09','B','Tax','5','USD'])]
+
+        def check(a,b):
+            with patch('evidence.tables.read',return_value=[(1,a),(2,b)]):
+                return read('xlsx')
+
+        for x,y in ((summary,detail),(detail,summary)):
+            r=check(x,y)
+            self.assertEqual((r['total'],r['due']),('105','126'))
+            self.assertIn('matched by invoice',str(r['items']))
+        for j,change in ((0,'X'),(1,'2026-10'),(4,'CAD')):
+            label = [*summary[-1][1]]
+            label[j] = change
+            self.assertFalse(check(detail,summary[:-1]+[(6,label)])['ready'])
+        self.assertFalse(check(detail,summary+[summary[-1]])['ready'])
+        altered = summary[:-1]+[(6,['S','2026-09','Amount due','126.01','USD'])]
+        self.assertEqual(check(altered,detail)['residual'],'-0.01')

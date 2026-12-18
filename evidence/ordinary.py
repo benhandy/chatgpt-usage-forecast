@@ -2,7 +2,7 @@
 from collections import defaultdict
 from hashlib import sha256
 
-from . import charges as c, export_profiles, operational, tables
+from . import charges as c, export_profiles, operational, statements, tables
 from .charges import Invalid, Question, fmt, require
 from .ingest import display
 
@@ -111,6 +111,9 @@ def _parse(raw, choices, memory, item):
     tables.checkpoint()
     candidates = [(idx, sheet, m) for idx, sheet in sheets if (m := _detect(sheet))]
     require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
+    paired = statements.linked(candidates)
+    if paired:
+        candidates = [paired[0]]
     unique = len(candidates) == 1
     if len(candidates) > 1:
         if 'sheet' not in choices:
@@ -124,7 +127,7 @@ def _parse(raw, choices, memory, item):
     header = sheet[offset][0]
     item.update(role=profile['name'] if profile else LABEL[role],
                 notes=[f'Sheet {index} of {len(sheets)} · header row {header} · {len(sheet)-offset-1:,} rows below'])
-    if len(sheets) > 1:
+    if len(sheets) > 1 and not paired:
         item['notes'].append('Only this sheet had a recognized table. Other sheets were excluded.'
                              if unique else 'You chose this sheet. Other sheets were excluded.')
     lines = _records(sheet[offset+1:], fields, role, profile)
@@ -204,6 +207,12 @@ def _parse(raw, choices, memory, item):
         role = 'reported'
         item['role'] = LABEL[role]
     item['notes'].extend(ledger['notes'])
+    if paired:
+        require(role=='invoice', 'A reported price cannot establish the statement amount.')
+        idx, summary, (off, labels, _, _, _) = paired[1]
+        control = _records(summary[off+1:], labels, 'invoice', None)
+        statements.attach(ledger, paired[1], control, item['notes'])
+        item['notes'].append(f'Only sheets {index} and {idx} contributed.')
     if layout and len(sheets) == 1:
         item['layout'] = dict(key=layout,value=ledger['field'],reused=reused)
     if role == 'reported' and not profile and operational.role(fields) == 'usage':
@@ -382,7 +391,7 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
     if not attachments:
         return result, None
     if (len(bills) == 1 and len(bills[0]['groups']) == 1
-            and not any('account' in g for g in bills[0]['groups'].values())):
+            and not bills[0].get('joined') and not any('account' in g for g in bills[0]['groups'].values())):
         attachments['invoice'] = bills[0]['rows']
     op, follow = operational.assess(attachments, original, saved, reconciled=result.get('reconciled'))
     if len(attachments.get('deployment',[])) == 1 and 'routing' not in attachments:
