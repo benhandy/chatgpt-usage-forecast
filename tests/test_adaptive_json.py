@@ -106,3 +106,14 @@ class StructuredTest(unittest.TestCase):
         self.assertIn('Record 1.rows[0], field 5', str(view))
         for hidden in ('secretSurcharge','private_value','Private service','INV-01'):
             self.assertNotIn(hidden, str(view))
+
+class DisputeTest(unittest.TestCase):
+    def test_full_dispute_requires_agreement(self):
+        note = 'Item (Hosting, L2) fully disputed, included in amount due.'
+        item = dict(line_id='L2', description='Hosting', amount='4', disputed=True)
+        bill = dict(invoice_id='z', currency='USD', issued='2026-04-03', line_items=[item],
+                    subtotal='4',amount_due='4',dispute_note=note)
+        self.assertTrue(read(bill)['contested'])
+        for bad in ('',note+' Excluded.',note.replace('L2','L3'),note.replace('fully','partly')):
+            self.assertFalse(read(dict(bill,dispute_note=bad))['ready'])
+        self.assertFalse(read(dict(bill,line_items=[dict(item,disputed=False)]))['ready'])
