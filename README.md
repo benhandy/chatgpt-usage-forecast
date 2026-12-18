@@ -16,6 +16,8 @@ python3 dashboard.py --demo
 
 Open [Home](http://127.0.0.1:8765/home) and choose **Start an analysis**. [Workspace](http://127.0.0.1:8765/workspace) opens empty. Enter one total or try the [sample charge CSV](web/inbox/charges.csv). Choose **Compare with a budget** and enter `250`. You should see **$2.25 under budget**. Select the number to [check the arithmetic](docs/workspace.md#check-the-sample-bill). The local Python server checks your input. Use de-identified data. [Formats, limits, retention and recovery](docs/workspace.md).
 
+**How many calls should move?** [Try a recommendation that changes with your budget](docs/rollout-advice.md). In a fictional support workflow, moving 68% of eligible calls meets a $7,640 budget. If only three quarters of the rollout happens, plan for 91%. See the next smaller choice, inspect quality checks and review an exact local simulation.
+
 **Which work is worth changing?** [Try the two-minute workflow review](docs/workflow-review.md). A fictional switch can reduce a bill by $492 at full adoption while a 10% pilot costs $40.80 extra. Change the scope, inspect paired failures and see why a supported cleanup can survive a blocked downgrade.
 
 **Who drove the increase?** North has the largest bill. South rose $100 while two other providers fell $20 combined. [Try the two-week example](docs/workspace.md#which-provider-changed-the-bill) to check the dates behind the $80 increase, then see why three missing days change the budget decision.

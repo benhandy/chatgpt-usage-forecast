@@ -8,6 +8,7 @@ Start with a fictional decision. Run `python3 -m opportunities` to inspect the r
 |---|---|---|
 | Input | [Reader](evidence/ingest.py), [projections](evidence/providers.py), [snapshot store](evidence/store.py) | Allowlisted metadata only. Charges in exact trillionths, one currency per snapshot. Allocation conserves charges. |
 | Economics | [Opportunity service](opportunities/service.py), [repricer](opportunities/engine.py) | Compare complete independent USD contracts in millionths. Reuse [contract settlement](lab/contracts.py) and [quality gates](decisions/quality.py). Do not combine those units with the lab's cents. |
+| Workflow recommendation | [Exact search](opportunities/advice.py), [review](opportunities/recommendation.py) | Scope one record, price each allowed level, recheck goal and limits at review. [Worked example](docs/rollout-advice.md). |
 | Selection | [Exact planner](opportunities/portfolio.py), [decision requests](opportunities/decision.py) | One action per workflow. Recompute on the server from a validated book. Preserve the pricing version and actual constraints. [Solver contract](docs/portfolio.md). |
 | Operator | [Loopback HTTP](dashboard.py), [inbox](web/inbox/app.js) | The server derives the policy. The page identifies a row and a snapshot. Shared-key totals cannot grant control over a person. |
 | Portfolio | [Atomic changes](shadow/portfolio.py), [historical reader](shadow/archived.py), [comparison](evidence/follow.py) | No silent action substitution. Approval binds all members. A later bill can be checked independently of current authorization. |
@@ -19,7 +20,7 @@ The April forecast, June planner and annual lab retain separate settlement units
 
 ## Trust boundary
 
-Use a trusted single-user machine. Do not expose the loopback server through a proxy, tunnel or shared desktop. Host, fetch metadata and origin checks limit browser requests. Local processes and other users with access to this machine are outside that protection. There is no login, tenant isolation, authenticated approver or tamper-proof log. Hiding pseudonyms is a display choice. Actor aliases remain sensitive. The finance exports omit actor fields but retain organizational context.
+Use a trusted single-user machine. Do not expose the loopback server through a proxy, tunnel or shared desktop. Host, fetch metadata and origin checks limit browser requests. Local processes and other users with access to this machine are outside that protection. There is no login, tenant isolation, authenticated approver or tamper-proof log. Hiding pseudonyms is a display choice. Actor aliases remain sensitive. Imported finance briefs omit private labels and use export-local record numbers. Treat dollar amounts and approval receipts as sensitive.
 
 Use owner-only file permissions, an encrypted disk and approved aliases. A digest detects accidental changes. It cannot authenticate an input, validate workload mappings or prove that the supplied evaluations are representative. Review exports before sharing. Stop the server to clear the in-process snapshot cache. Back up the entire private directory before upgrades. Restore a matching database and source revision together. See [data deletion and retention](docs/evidence.md) and [rule expiry](docs/shadow.md).
 
