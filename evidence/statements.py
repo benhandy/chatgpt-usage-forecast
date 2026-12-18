@@ -122,7 +122,10 @@ def check_fact(facts, field, value, where):
         value = c.day(value, None, where)[0].isoformat()[:7]
     label = ('invoice identifier' if field in _INVOICE else 'service month' if name == 'period'
              else 'currency' if name == 'currency' else 'revision' if 'revision' in name or 'version' in name
-             else 'billing month' if name == 'billingmonth' else 'group' if field in _DIMENSIONS
+             else 'billing month' if name == 'billingmonth'
+             else 'provider' if field in ('provider','providerid','vendor','vendorid')
+             else 'group' if field in _DIMENSIONS
+             else 'issuer' if field in ('issuer','issuername','issuerid','supplier','supplierid')
              else 'account or legal entity')
     require(value and facts.setdefault(name, value) == value,
             f'{where} has a missing or conflicting {label}. Separate the statements.')
@@ -544,7 +547,7 @@ def key_columns(index, sheet, match, *, multi):
                   and f.endswith(('key','id','ref','reference','uid','nbr','number','no','serial'))]
     if not candidates:
         return
-    reason = f'Sheet {index} has another document key. Identify one invoice per table before combining records.'
+    reason = f'Check the document key and scope on sheet {index}. Export one invoice per table.'
     require(not multi, reason)
     scope = _DOCUMENT_CONTEXT | _PERIOD
     for i in set(candidates) | {j for j, f in enumerate(fields) if f in scope}:

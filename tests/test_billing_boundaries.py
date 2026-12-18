@@ -131,3 +131,12 @@ class KeyedTables(TestCase):
         self.assertEqual(review([rows])[0]['total'], '6')
         for replacement in (b'Other,B', b'Market,A'):
             self.assertFalse(review([rows.replace(b'Market,B',replacement)])[0]['ready'])
+
+    def test_punctuation_does_not_identify_two_distinct_bills(self):
+        first = b'Invoice number,Type,Amount,Currency\nAB-001,Usage,1,USD'
+        second = first.replace(b'AB-001', b'AB001')
+        result = review([first, second])[0]
+        self.assertEqual(result['title'], 'Files reviewed separately.')
+        self.assertIn('may overlap', result['detail'])
+        self.assertNotIn('total', result)
+        self.assertEqual(len(result['facts']), 2)

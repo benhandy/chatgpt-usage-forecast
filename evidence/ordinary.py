@@ -336,7 +336,8 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
             covers.append((idx,cover))
         elif len(sheets)>1 and _may_hold_money(sheet):
             raise Invalid(f'Sheet {idx} may contain additional money. Check its headers or separate it.')
-    require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
+    require(candidates, 'We could not read this layout. For a bill, export itemized rows with amount and currency. '
+                        'Keep statement totals in the same workbook.')
     require(len(identities) <= 1, 'The sheets identify different documents. Check the invoice and statement IDs.')
     # An unkeyed workbook metric can refer to one uniquely identified
     # statement. Keep that local namespace isolated from keyed joins.
@@ -808,7 +809,8 @@ def _compare(result, bills):
         info = dict(facts=[])
         _describe(info, bill, False)
         parts.append(info)
-    result.update(title='Separate bills.',detail='Check the dates and scope. Overlapping exports have not been added together.')
+    result.update(title='Files reviewed separately.',
+                  detail='These exports may overlap. Check the invoice references and dates. No combined total.')
     result['facts'].extend(x['title'] + ' · ' + x['caption'] for x in parts)
     # Distinct unbilled extracts can be summed only with disjoint service days,
     # unique line keys, a shared source and no competing statement or amendments.
