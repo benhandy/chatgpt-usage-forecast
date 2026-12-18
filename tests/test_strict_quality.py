@@ -84,6 +84,14 @@ class PairedQuality(unittest.TestCase):
             self.assertIsNone(q['bound'])
             self.assertFalse(q['strictPass'])
 
+    def test_bound_needs_minimum_pairs_and_does_not_qualify_a_price(self):
+        self.terms['fallbackBps'] = 0
+        q = self.run_check()['quality']
+        self.assertIsNotNone(q['bound'])
+        self.assertFalse(q['strictPass'])
+        self.evaluation['pairs'] = self.pairs[:39]
+        self.assertIsNone(self.run_check()['quality']['bound'])
+
     def test_invalid_attestations_and_duplicates_are_rejected(self):
         proof = self.evaluation['validation']
         for invalid in (None, {}, dict(proof, fresh=1), dict(proof, notes='private-marker')):

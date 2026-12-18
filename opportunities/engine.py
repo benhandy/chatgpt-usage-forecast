@@ -56,7 +56,9 @@ def quality(row,t,as_of, *, strict=True):
     applicability = []
     measured = sum(p['fallbackMs']>0 for p in e['pairs'])
     if measured * 10000 != t['fallbackBps'] * len(e['pairs']):
-        applicability.append('Fallback rate differs from paired evidence')
+        # A price mismatch blocks a quote. It does not change which
+        # held-out cases were sampled or the measured regression rate.
+        reasons.append('Fallback rate differs from paired evidence')
     if e['baseline']!=row['model'] or e['workflow']!=row['workflow'] or e['candidate']==row['model']:
         applicability.append('Model or workflow mismatch')
     if t['region']!=e['region']:
@@ -76,7 +78,7 @@ def quality(row,t,as_of, *, strict=True):
             if validation[field] != e[field]:
                 applicability.append(f'Validation {field} mismatch')
         applicability.extend(note for flag, note in ATTESTATIONS.items() if not validation[flag])
-    qualified = not applicability
+    qualified = not applicability and q['count'] >= 40
     n = q['base']
     bound = -expm1(log(.05) / n) if qualified and n and not lost else None
     failures = list(reasons)
