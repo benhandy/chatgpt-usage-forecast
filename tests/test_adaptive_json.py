@@ -117,3 +117,20 @@ class DisputeTest(unittest.TestCase):
         for bad in ('',note+' Excluded.',note.replace('L2','L3'),note.replace('fully','partly')):
             self.assertFalse(read(dict(bill,dispute_note=bad))['ready'])
         self.assertFalse(read(dict(bill,line_items=[dict(item,disputed=False)]))['ready'])
+
+class PageTest(unittest.TestCase):
+    def test_out_of_order_pages_require_complete_numbering_and_scope(self):
+        a = dict(invoice_id='AA', page=1, header=dict(invoice_id='AA',currency='USD'),
+                 lines=[dict(line_id='1',name='Seats',amount='2')])
+        b = dict(invoice_id='AA', page=2, summary=dict(subtotal='5',amount_due='5'),
+                 lines=[dict(line_id='2',name='Compute',amount='3')])
+        self.assertEqual(read({'pages':[b,a]})['due'], '5')
+        for pages in ([a], [b], [a,a,b], [a,dict(b,invoice_id='BB')], [a,dict(b,page=3)]):
+            self.assertFalse(read({'pages':pages})['ready'])
+
+    def test_nested_currency_needs_invoice_and_agreement(self):
+        bill = dict(invoice_id='A',items=[dict(name='Seats',amount=dict(currency='USD',value=5))],
+                    totals=dict(subtotal=dict(value='5',currency='USD'),amount_due='5'))
+        self.assertEqual(read(dict(bill,currency='USD'))['due'],'5')
+        self.assertFalse(read(dict(bill,currency='EUR'))['ready'])
+        self.assertFalse(read(bill)['ready'])

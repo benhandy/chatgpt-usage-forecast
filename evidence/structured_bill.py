@@ -1,7 +1,7 @@
 """Bounded traversal of invoice envelopes and record streams."""
 import re
 
-from . import bill_events, folio, record_tables, tables
+from . import bill_events, folio, record_tables, statement_pages, tables
 from .charges import require
 from .settlement import ADJUSTMENTS
 
@@ -77,23 +77,23 @@ def _invoice_columns(first):
 
 
 def _contested(doc, note):
-    """An annotation can only confirm a unique, explicitly flagged full line."""
+    """Require a unique signed line and agreement with any supplied flags."""
     flagged = [r for r in doc.lines if r.get('disputed', (False,))[0]]
     if not note and not flagged:
         return
     issue = 'Ask for one flagged line and a note stating whether the full amount is included.'
-    require(len(flagged) == 1 and note and not doc.disputes and not doc.dispute_ids, issue)
-    row = flagged[0]
-    require('line' in row, issue)
-    identifier = row['line'][0]
-    description = row['description'][0]
+    require(note and not doc.disputes and not doc.dispute_ids, issue)
     # Match the whole annotation. A negation, partial amount or extra
     # instruction must not be interpreted as evidence of inclusion.
     match = re.fullmatch(r'(?:last original |original )?(?:service|line|item) '
                          r'\(([^(),]+), ([^(),]+)\) fully (?:contested|disputed), '
                          r'included in (?:amount due|balance due)\.?', note[0], re.I)
-    require(match and match.groups() == (description, identifier), issue)
-    doc.dispute_ids.append((identifier, row['amount'][0], note[1]))
+    require(match, issue)
+    description, identifier = match.groups()
+    linked = [r for r in doc.lines if 'line' in r and r['line'][0] == identifier
+              and r['description'][0] == description]
+    require(len(linked) == 1 and (not any('disputed' in r for r in doc.lines) or flagged == linked), issue)
+    doc.dispute_ids.append((identifier, linked[0]['amount'][0], note[1]))
 
 
 def extract(raw):
@@ -104,7 +104,7 @@ def extract(raw):
         records = list(tables._records(text, depth=8))
     except (ValueError, RecursionError):
         return None  # the ordinary decoder applies stricter limits
-    events = bill_events.normalize(records)
+    events = statement_pages.normalize(records) or bill_events.normalize(records)
     if not events and not any(isinstance(obj, dict) and any(
             isinstance(v, (dict, list)) or folio.field(k) in ('payable','dispute','subtotal')
             or _AMOUNTS.get(folio.key(k)) == 'payable'
@@ -125,6 +125,8 @@ def extract(raw):
     envelopes = set()
 
     annotation = []
+    denominations = []
+    header_currencies = set()
 
     def visit(obj, path, section='', overrides=None):
         tables.checkpoint()
@@ -144,7 +146,8 @@ def extract(raw):
         controls = section in _CONTROLS or record in _CONTROLS | _DOCUMENTS
         if controls:
             require(all(not isinstance(v, (dict,list)) or folio.key(k) in _LINKS | {'references'} or
-                        folio.field(k) == 'dispute' for k,v in obj.items()), issue)
+                        folio.field(k) in {'dispute','subtotal','paid','prior','payable', *ADJUSTMENTS}
+                        for k,v in obj.items()), issue)
         names = {folio.key(k) for k in obj}
         description = any(folio.key(k) != 'sku' and (folio.column(k) or _DETAIL.get(folio.key(k)))
                           == 'description' for k in obj)
@@ -162,7 +165,16 @@ def extract(raw):
             return
         if section == 'disputes':
             raise tables.Invalid(issue)
+        keyed = 'columns' in obj and 'entries' in obj
+        if keyed:
+            require(not controls and not item and not doc.lines and 'items' not in envelopes, issue)
+            envelopes.add('items')
+            matrix = {k:obj[k] for k in ('columns','entries')}
+            for entry, origin, positions in record_tables.items(matrix, path):
+                visit(entry, origin, 'entries', positions)
         for index, (label, value) in enumerate(obj.items(), 1):
+            if keyed and label in ('columns', 'entries'):
+                continue
             field_issue = f'{path}, field {index}. Check the field label, value and record type for this invoice.'
             tables._validate(label)
             require(len(label) <= 64, field_issue)
@@ -195,6 +207,10 @@ def extract(raw):
                     require(isinstance(ref['value'], str) and ref['value'].strip(), field_issue)
                     tables._validate(ref['value'])
                     doc.fields.append((folio.field(ref['label']), ref['value'], f'{path}.{label}[{i}].value'))
+            elif isinstance(value, dict) and role in ('subtotal','paid','prior','payable', *ADJUSTMENTS):
+                currency, amount, part = record_tables.money(value)
+                denominations.append(currency)
+                meta.append((role, amount, loc + '.' + part))
             elif name in _LISTS and isinstance(value, (dict, list)):
                 require('items' not in envelopes and not doc.lines, field_issue)
                 envelopes.add('items')
@@ -256,15 +272,25 @@ def extract(raw):
                     f'{path}. Include a description and line amount. Keep quantity and unit price together.')
             require(not doc.lines or line.keys() == doc.lines[0].keys(),
                     f'{path}. Keep the same item and invoice fields on each line.')
+            if 'currency' in line and any(v.endswith('.currency') for v in (overrides or {}).values()):
+                denominations.append(line['currency'][0])
             doc.lines.append(line)
         else:
             require(record not in _ITEM_TAGS and section not in _ITEMS, issue)
+        if not line:
+            header_currencies.update(v for role,v,_ in meta if role == 'currency')
         doc.fields.extend(meta)
+
+    def finish():
+        if denominations:
+            require(set(denominations) == header_currencies,
+                    'Check the currency on each amount against the invoice currency.')
+        _contested(doc, annotation[0] if annotation else None)
 
     if events:
         for args in events:
             visit(*args)
-        _contested(doc, annotation[0] if annotation else None)
+        finish()
         require(doc.lines, UNKNOWN)
         return doc
 
@@ -285,5 +311,5 @@ def extract(raw):
                     doc.fields.append((folio.field(label),value,path + '.' + label))
             obj = {k:v for k,v in obj.items() if k not in repeated}
         visit(obj, path)
-    _contested(doc, annotation[0] if annotation else None)
+    finish()
     return doc if doc.lines and any(k in ('payable','subtotal') for k,_,_ in doc.fields) else None
