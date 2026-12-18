@@ -3,8 +3,9 @@ from datetime import datetime, timezone
 import re
 
 from opportunities.engine import ATTESTATIONS, validate
+from .charges import SUPPORTED, fmt
 from .follow import KINDS, SCOPE
-from .ingest import COUNTS, check, code, day, normalize
+from .ingest import COUNTS, check, code, day, money, normalize
 
 REQUESTS = ('requests', 'requestcount', 'calls', 'totalrequests', 'originalcalls')
 USAGE = {**dict.fromkeys(REQUESTS, 'requests'), 'tokens': 'tokens', 'totaltokens': 'tokens',
@@ -194,6 +195,31 @@ def _link_status(deployments, routes, tests):
     return ''
 
 
+def _service_link(change, usage, lines):
+    """Identify one scope without multiplying charges or inferring attribution."""
+    if not all(change.get(k) for k in SCOPE_COLUMNS):
+        return 'The bill and rollout lack a complete shared identifier and period.'
+    try:
+        ref = change['rowid']
+        row, = (r for r in usage if r.get('rowid') == ref)
+        line, = (r for r in lines if r.get('rowid') == ref and r.get('type') == 'service')
+        _same(change, row, SCOPE_COLUMNS)
+        _same(row, line, (*SCOPE_COLUMNS, 'currency'))
+        check(row['currency'] in SUPPORTED and _status(change) in DEPLOYED)
+        check(day(row['periodstart']) <= _timestamp(change).date().isoformat()
+              < day(row['periodendexclusive']))
+        check(sum(all(r.get(k) == row[k] for k in ('provider', 'product', 'account'))
+                  for r in usage) == 1)
+        count = _count(_field(row, REQUESTS))
+        amount = money(line['amount'])
+        if row.get('servicecost') and amount != money(row['servicecost']):
+            return 'Service cost differs between usage and invoice. Check the charge.'
+    except (KeyError, ValueError, OverflowError):
+        return 'No unique service line links this rollout to the usage records.'
+    return (f'{count:,} requests and one {fmt(amount, row["currency"])} service line '
+            'share the recorded rollout scope.')
+
+
 def _describe(tables):
     usage, deployments, routes, tests = (tables.get(k, []) for k in
                                          ('usage', 'deployment', 'routing', 'quality'))
@@ -249,6 +275,12 @@ def _describe(tables):
     else:
         detail = 'Usage alone cannot establish a billed amount.'
         action = 'Add an invoice'
+    if len(deployments) == 1 and usage and tables.get('invoice'):
+        link = _service_link(deployments[0], usage, tables['invoice'])
+        if critical or routes:
+            facts.append(link)
+        else:
+            detail = link + ' ' + detail
     if deployments and (routes or tests):
         conflict = _link_status(deployments, routes, tests)
         if conflict:
@@ -262,7 +294,7 @@ def _describe(tables):
 SCOPE_COLUMNS = ('rowid', 'periodstart', 'periodendexclusive', 'provider', 'product',
                  'account', 'project', 'workflow', 'model')
 HEADER = ('workspace', 'source', 'revision', 'recorded', 'periodstart',
-          'periodendexclusive', 'currency', 'servicetotal')
+          'periodendexclusive', 'currency')
 CHANGE = (*SCOPE_COLUMNS, 'deploymentid', 'newmodel')
 
 
@@ -286,6 +318,7 @@ def _services(rows, original, reconciled):
     by_id = {}
     for row in rows:
         _same(row, head, HEADER)
+        check(row.get('servicetotal') == head.get('servicetotal'))
         rid = row['rowid']
         check(rid not in by_id)
         by_id[rid] = row

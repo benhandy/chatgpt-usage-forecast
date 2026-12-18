@@ -133,6 +133,23 @@ class ApprovalTest(TestCase):
         self.assertIsNone(bill['verifiedSavings'])
         return public, bill, bill['outcome']['records'][0]
 
+    def test_cold_start_no_retrospective_authority(self):
+        from evidence.ordinary import review
+        cases = self.root/'match'
+        files = [(cases/f).read_bytes() for f in ('usage.tsv', 'invoice.csv', 'deployment.csv')]
+        for order in (files, files[::-1]):
+            result, candidate = review(order)
+            self.assertIsNone(candidate)
+            self.assertEqual(result['total'], '7637.44')
+            self.assertIn('10,000 requests', result['operation']['detail'])
+            self.assertIn('$797.44 service', result['operation']['detail'])
+            self.assertIn('routing counts', result['operation']['next'])
+        changed = [*files[:-1], files[-1].replace(b'OpenAI', b'Other')]
+        result, candidate = review(changed)
+        self.assertIsNone(candidate)
+        self.assertIn('No unique service line', result['operation']['detail'])
+        self.assertEqual(result['total'], '7637.44')
+
     def test_exact_reconstruction_and_verdict(self):
         from evidence.outcome_examples import invoice
 
