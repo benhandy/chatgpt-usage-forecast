@@ -105,3 +105,13 @@ class Ordinary(TestCase):
         self.assertEqual(r['driver']['row'],2)
         self.assertIn('85% of $7,940', r['driver']['reason'])
         self.assertNotIn('private',str(r))
+
+    def test_explicit_units_identifiers_and_operational_precedence(self):
+        r,_ = review([b'Type,Amount,Unit,Currency\nService,1245,cents,USD\nTotal,1245,cents,USD'])
+        self.assertEqual(r['total'],'12.45')
+        r,_ = review([b'Service date,Vendor,Line ID,Amount,Currency\n2026-11-01,P,1,100,USD\n,,Total,100,USD'])
+        self.assertEqual(r['total'],'100')
+        r,_ = review([b'Case ID,Baseline Pass,Candidate Pass,Critical,Amount,Currency\nABC,true,false,true,20,USD'])
+        self.assertNotIn('total',r)
+        self.assertTrue(r['operation']['critical'])
+        self.assertFalse(review([b'[{"amount":null,"currency":null}]'])[0]['ready'])

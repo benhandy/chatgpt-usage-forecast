@@ -21,7 +21,9 @@ def _detect(sheet):
         profile = export_profiles.detect(headers)
         cols = c.amounts(fields)
         role = operational.role(fields)
-        if profile:
+        if role in ('deployment','routing','quality'):
+            cols = {}
+        elif profile:
             role = 'reported'
             cols = {profile['amount']: ('cost','')}
         elif cols and (len(fields) >= 2 and (set(fields).intersection(c.CURRENCY + c.DATE + c.KIND + c.ID)
@@ -42,6 +44,9 @@ def _records(data, fields, role, profile):
         require(len(cells) <= len(fields) or not any(cells[len(fields):]),
                 f'Row {row} is wider than the header. Check quotes and separators.')
         record = {key: cells[i].strip() if i < len(cells) else '' for i,key in enumerate(fields) if key}
+        if '' in fields:
+            # A discarded header must never be invisible to the strict join.
+            record['?'] = ''
         if role in ('invoice','reported'):
             raw = record[fields[k]] if k is not None else ''
             # Only an explicit line label or a leading ledger field can be a
@@ -51,7 +56,7 @@ def _records(data, fields, role, profile):
                 leading = set(c.ID + c.DATE + c.KIND + ('provider','vendor'))
                 checks = set()
                 for j, text in enumerate(cells[:len(fields)]):
-                    if fields[j] not in labels and not (j == 0 and fields[j] in leading):
+                    if fields[j] not in labels and fields[j] not in leading:
                         continue
                     if not any(hint in text.lower() for hint in ('total','due','balance')):
                         continue
@@ -62,7 +67,20 @@ def _records(data, fields, role, profile):
                     require(len(checks)==1 and (not raw or c.kind(raw,None) in checks),
                             f'Row {row} contains conflicting summary and line labels.')
                     raw = next(iter(checks))
-            record['type'] = c.kind(raw, profile)
+            category = c.kind(raw, profile)
+            if not profile:
+                blocked = {'void','voided','pending','cancelled','canceled','proforma','superseded',
+                           'deleted','reversed','previouscharges','estimate','estimated'}
+                require(c.key(raw) not in blocked and c.key(record.get('status','')) not in blocked,
+                        f'Row {row} may be provisional or canceled. Export final charges only.')
+                if category in c.SUMMARY:
+                    scope = ('rowid','project','projectid','account','accountid','provider','vendor',
+                             'workflow','model','workspace','periodstart','periodendexclusive')
+                    require(not any(record.get(k) for k in scope),
+                            f'Row {row} has its own scope. Use a separate whole-statement total.')
+                elif record.get('type','').lower() != category:
+                    record['?'] = ''
+            record['type'] = category
         lines.append((row, record))
     return lines
 
@@ -121,6 +139,24 @@ def _parse(raw, choices, memory, item):
                 item['notes'].append(item['locator'])
             item['notes'].append('To measure rollout, add eligible calls, switches and returns for the same deployment and period.')
         return role, [d for row,d in lines]
+    # Currency units are semantic. Never derive a scale from the magnitude.
+    unit_fields = set(fields) & {'amountunit','costunit','moneyunit','currencyunit','unit','units'}
+    for unit_field in unit_fields:
+        units = {c.key(d[unit_field]) for _,d in lines if d.get(unit_field)}
+        if not units:
+            continue
+        if unit_field in ('unit','units') and not units.intersection(
+                {'minor','minorunits','cents','cent','micros','millis','pence','micro','microdollars'}):
+            continue
+        require(len(units)==1 and next(iter(units)) in ('minor','minorunits','cent','cents','major','majorunits'),
+                'Specify one supported amount unit. Keep usage counts separate from prices.')
+        unit = next(iter(units))
+        for column, (label, suffix) in list(cols.items()):
+            if unit.startswith('major'):
+                require(not suffix.startswith(('minor','cent')), 'Conflicting amount units.')
+            else:
+                require(suffix in ('','cent','cents','minor','minorunits'), 'Conflicting currency or units.')
+                cols[column] = (label,unit)
     for i in cols:
         require(not any(ch in sheet[offset][1][i] for ch in '$€£¥%'),
                 f'Column {c.letter(i)} needs a currency code and explicit monetary units.')
@@ -130,7 +166,7 @@ def _parse(raw, choices, memory, item):
     require(profile or not set(fields) & {'lineitemunblendedcost','costinbillingcurrency','costinpricingcurrency'},
             'Use the full cloud cost header including the billing currency and reporting basis.')
     require(profile or len(set(fields) & set(c.CURRENCY)) <= 1, 'Identify one billing currency column.')
-    layout = _layout(fields, cols, lines, index, header, role)
+    layout = None if unit_fields else _layout(fields, cols, lines, index, header, role)
     match = memory.get(layout) if layout and len(candidates) == len(sheets) else None
     reused = match in LAYOUT and match in fields and 'amount' not in choices
     if reused:

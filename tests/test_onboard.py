@@ -51,3 +51,13 @@ class Onboard(TestCase):
         self.assertNotIn('outcome',r)
         self.assertTrue(r['operation']['critical'])
         self.assertFalse(self.path.exists())
+
+    def test_unsupported_categories_and_unmapped_columns_block_expansion(self):
+        invoice = self.root/'match/invoice.csv'
+        raw = invoice.read_text()
+        for kind in ('void','','pending','shipping','other'):
+            invoice.write_text(raw.replace(',service,797',','+kind+',797'))
+            self.assertNotIn('outcome',self.read())
+        invoice.write_text('\n'.join(line+(',£Project' if not i else ',Other')
+                                    for i,line in enumerate(raw.splitlines())))
+        self.assertNotIn('outcome',self.read())

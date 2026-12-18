@@ -170,6 +170,7 @@ def _json(text):
             _check(value is None or isinstance(value, (str, bool)), FLAT)
             if value is not None:
                 cells[columns[key]] = str(value).lower() if isinstance(value, bool) else value
+        _check(any(value.strip() for value in cells), FLAT)
         budget.add(output, number, cells)
     for _, row in output:
         row.extend([''] * (len(columns) - len(row)))
