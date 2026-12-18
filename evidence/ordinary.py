@@ -92,6 +92,7 @@ def _parse(raw, choices, memory, item):
     sheets = tables.read(raw)
     candidates = [(idx, sheet, m) for idx, sheet in sheets if (m := _detect(sheet))]
     require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
+    unique = len(candidates) == 1
     if len(candidates) > 1:
         if 'sheet' not in choices:
             raise Question('sheet','Which sheet should we use?',
@@ -104,6 +105,9 @@ def _parse(raw, choices, memory, item):
     header = sheet[offset][0]
     item.update(role=profile['name'] if profile else LABEL[role],
                 notes=[f'Sheet {index} of {len(sheets)} · header row {header} · {len(sheet)-offset-1:,} rows below'])
+    if len(sheets) > 1:
+        item['notes'].append('Only this sheet had a recognized table. Other sheets were excluded.'
+                             if unique else 'You chose this sheet. Other sheets were excluded.')
     lines = _records(sheet[offset+1:], fields, role, profile)
     if role not in ('invoice','reported'):
         item['notes'].append('Separate evidence · adds no charges.')
@@ -130,7 +134,7 @@ def _parse(raw, choices, memory, item):
     if layout and len(sheets) == 1:
         item['layout'] = dict(key=layout,value=ledger['field'],reused=reused)
     if role == 'reported' and not profile and operational.role(fields) == 'usage':
-        ledger['usage'] = [d for row,d in lines]
+        ledger['usage'] = [d for row,d in lines if d['type'] not in c.SUMMARY]
     return role, ledger
 
 
@@ -165,6 +169,14 @@ def _describe(result, ledger, reported):
         result['detail'] = ('Includes ' + ' and '.join(extra) + '. ' if extra else '') + 'The statement matches exactly.'
     else:
         result['detail'] = 'No statement total to check. These are the supplied charges only.'
+    if settled and g['services'] >= 2 and 0 < g['leader'][0] <= g['parts']['service']:
+        top, row = g['leader']
+        service = g['parts']['service']
+        share = (200 * top + service) // (2 * service)
+        result['driver'] = dict(
+            amount=fmt(top,code), row=row,
+            reason=f'Row {row} accounts for about {share}% of {fmt(service,code)} in service charges.',
+            next='Check that row in your export. Add an earlier statement to compare periods.')
     if not ledger['dated']:
         result['facts'].append('Service dates incomplete or unavailable. No whole-period comparison.')
 
@@ -203,6 +215,8 @@ def _compare(result, bills):
     code = parts[1]['currency']
     gap = b['groups'][code]['total'] - a['groups'][code]['total']
     _describe(result,b,False)
+    if 'driver' in result:
+        result['driver']['next'] = 'Check this row against the earlier statement. Prices and quantities can both change.'
     change = fmt(abs(gap),code) + (' more' if gap > 0 else ' less') if gap else 'The same amount'
     result['detail'] = f'{change} than the {parts[0]["title"]} statement for {a["dates"]}. Demand may differ.'
 
@@ -252,6 +266,9 @@ def review(files, choices=None, memory=None, *, original=None, saved=None):
     for role in ('usage','deployment','routing','quality'):
         if sources[role]:
             attachments[role] = [r for rows in sources[role] for r in rows]
+    for cost in costs:
+        if cost.get('usage'):
+            attachments.setdefault('usage',[]).extend(cost['usage'])
     if not attachments and not bills and not costs:
         raise Invalid('Add a bill or operational records.')
     if not attachments:

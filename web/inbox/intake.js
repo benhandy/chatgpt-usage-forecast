@@ -67,6 +67,13 @@ function heading(v) {
     ${scope.length ? `<span class="filePeriod">${esc(scope.join(" · "))}</span>` : ""}`;
 }
 
+function driver(v) {
+  const d = v.driver;
+  if (!d || v.operation || v.outcome) return "";
+  return `<section class="fileContext"><h2>Largest service line · ${esc(d.amount)}</h2>
+    <p>${esc(d.reason)} ${esc(d.next)}</p></section>`;
+}
+
 function context(v) {
   const op = v.operation;
   const result = v.outcome?.bill.outcome;
@@ -150,7 +157,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       <div class="fileAdd">${quiet("addMore", "+ " + esc(add))}<small>or drop here</small></div>
     </div>`;
     const ready = !opened && v.ready && !question && !v.items.some(i => i.error);
-    const accept = ready ? button("openBatch", active ? "Apply changes →" : "Open analysis →", "primary") : "";
+    const accept = ready ? button("openBatch", active ? "Apply changes →" : v.driver && !v.operation ? "See what drove the bill →" : "Use these files →", "primary") : "";
     const controls = opened ? quiet("change", "Change source") + quiet("clear", "Clear session")
       : accept + quiet("cancelBatch", active ? "Cancel changes" : "Cancel");
     const foot = `<p class="privacy">${active && !opened ? "Your current analysis stays open until you apply changes."
@@ -159,7 +166,7 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       ${opened ? `<div class="tools">${controls}</div>` : ""}`;
     const rollback = prior && !active ? quiet("restoreBatch", "Undo changes") : "";
     const toolbar = opened ? "" : `<div class="tools fileConfirm">${rollback}${controls}</div>`;
-    const body = `<div id="fileDeck">${question}${v.outcome ? "" : context(v)}
+    const body = `<div id="fileDeck">${question}${opened ? driver(v) : ""}${v.outcome ? "" : context(v)}
       ${previous ? `<small>${esc(v.detail)}</small>` : ""}
       <div id="fileAlert" role="alert" tabindex="-1"></div>
       ${list}${v.outcome ? "" : toolbar}

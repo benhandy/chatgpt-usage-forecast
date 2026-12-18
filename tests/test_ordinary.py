@@ -98,3 +98,10 @@ class Ordinary(TestCase):
                     data.replace(b'11,11',b'10,10')):
             r,_ = review([doc],memory={a['key']:a['value']})
             self.assertEqual(r['ready'],doc == valid)
+
+    def test_single_dominant_source_line_handles_private_columns(self):
+        r,_ = review([BILL])
+        self.assertEqual(r['driver']['amount'],'$6,740')
+        self.assertEqual(r['driver']['row'],2)
+        self.assertIn('85% of $7,940', r['driver']['reason'])
+        self.assertNotIn('private',str(r))

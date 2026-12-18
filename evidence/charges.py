@@ -328,7 +328,7 @@ def summarize(lines, fields, cols, profile, choice):
     rows = []
     for (row, d), (code, n) in zip(lines, values):
         k = d['type']
-        g = groups.setdefault(code, dict(total=0, parts={}, checks=[], statement=None, trace=[]))
+        g = groups.setdefault(code, dict(total=0, parts={}, checks=[], statement=None, trace=[], leader=None, services=0, unscoped=0))
         if k in SUMMARY:
             require(not profile and g['parts'], f'Check summary row {row}. Put totals below the line items.')
             if k == 'total':
@@ -340,6 +340,12 @@ def summarize(lines, fields, cols, profile, choice):
         line = d.get(fields[identifier]) if identifier is not None else None
         g['total'] += n
         g['parts'][k] = g['parts'].get(k, 0) + n
+        if k == 'service':
+            g['services'] += 1
+            if not g['leader'] or n > g['leader'][0]:
+                g['leader'] = (n, row)
+        if not (d.get('workflow') and d.get('project') and d.get('account') and d.get('provider')):
+            g['unscoped'] += n
         if len(g['trace']) < 10:
             g['trace'].append(f'Row {row} · {k} {fmt(n,code)}')
         rows.append(dict(d, currency=code, amount=display(n), lineid=line or ''))
@@ -351,6 +357,10 @@ def summarize(lines, fields, cols, profile, choice):
     for code, g in groups.items():
         require(len(g['checks']) <= 100, 'Separate the invoice into fewer summary groups.')
         notes.extend(g['trace'])
+        if len(rows) > 10:
+            notes.append('First ten included lines shown per currency. Category totals cover all included lines.')
+        if g['unscoped']:
+            notes.append(f'{fmt(g["unscoped"],code)} net lacks complete provider, account, project or workflow fields.')
         notes.append(' · '.join(k.capitalize() + ' ' + fmt(n,code) for k,n in g['parts'].items()))
         for row, k, n, diff in g['checks']:
             notes.append(f'Row {row} · {k} {fmt(n,code)} excluded · ' +
