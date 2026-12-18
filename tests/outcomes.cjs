@@ -61,6 +61,11 @@ print(json.dumps({key: invoice(key, sys.argv[1]) for key in sys.argv[2:]}))
     await upload("#file", source);
     await p.click("#openSaved");
     await p.waitForSelector("#billFile");
+    await p.click("#billHelp summary");
+    const template = await download("#billTemplate");
+    assert.equal(template.receipt, digest);
+    assert.equal(template.observations[0].switched, null);
+    await p.click("#billHelp summary");
     const accept = async () => {
       await p.click("#billApply");
       await p.waitForSelector(".outcome h2:focus");

@@ -48,9 +48,9 @@ function variance(m, value) {
 function workspace(m, o) {
   const delta = o.workspaceVariance;
   if (o.workspace == null) return "Whole bill unavailable";
-  if (delta == null) return `Whole bill ${m(o.workspace)}`;
+  if (delta == null) return `Reconciled workspace bill ${m(o.workspace)}`;
   const balance = delta === 0 ? "on" : m(Math.abs(delta)) + (delta > 0 ? " over" : " under");
-  return `Whole bill ${m(o.workspace)} · ${balance} the ${m(o.originalTarget)} target`;
+  return `Reconciled workspace bill ${m(o.workspace)} · ${balance} the saved ${m(o.originalTarget)} target`;
 }
 
 function comparison(c, r, d) {
@@ -172,7 +172,7 @@ function evidence(c, r, d) {
       }).map(([key, label]) => t && t[key] != null && (t[key] || key === "unexplained")
         && [label, (t[key] > 0 ? "+" : "") + m(t[key])]),
       ["Billed cost", money(m, r.actual)],
-      ["Billed minus plan", money(m, r.variance)],
+      ["Billed minus plan", r.variance == null ? "Withheld" : m(r.variance)],
     ])}
     ${r.reasons.length ? `<p>${esc(r.reasons.join(" · "))}</p>` : ""}
     ${facts([

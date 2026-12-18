@@ -208,6 +208,9 @@ export function bill(c, root) {
         <p>Choose follow-1 (charges) or follow-2 (charges and outcomes) JSON for the period starting ${esc(v.end)} UTC. Match the original workspace, source and ${esc(v.currency)} currency. Use a later revision. ${v.simulated ? "Use fictional data only." : ""} Omit names, secrets and conversation text. Validation runs locally.</p>
         <label>Follow-up file <input type="file" id="billFile" accept=".json,application/json"></label>
         <div id="billPreview"></div>
+        ${c.archive && !v.simulated ? `<details id="billHelp"><summary>How do I add rollout evidence?</summary>
+          <p>Keep the invoice lines and usage records. Add the deployment reference, measured counts and fresh paired checks for each changed workflow. Replace the placeholders before importing. No quality checks yet? Leave evaluation null. Keep this receipt link private.</p>
+          <button class="link" id="billTemplate">Save private follow-2 template ↓</button></details>` : ""}
       </details>
       <button id="billReset">Reset comparison</button>
     </div>`,
@@ -218,6 +221,21 @@ export function bill(c, root) {
     preview = el("Preview"),
     error = el("Error"),
     progress = el("Progress");
+  if (el("Template")) el("Template").onclick = () => {
+    const selected = plan.items.map((r, i) => ({row:"replace-row-" + (i + 1), action:r.action}));
+    const template = {
+      schema:"follow-2", receipt:c.archive.digest, simulated:v.source === "synthetic-import",
+      evidence:null, lines:[],
+      implemented:selected.map(r => ({...r, reference:null})),
+      observations:selected.map(r => ({
+        ...r, started:null, active:null, baseline:null, candidate:r.action === "clean" ? "" : null,
+        eligible:null, percent:null, switched:null, skipped:null, returns:null,
+        protectedTouched:null, lostTasks:null, termsConfirmed:null,
+        remainingCovered:null, extraFee:null, evaluation:null,
+      })),
+    };
+    save("private-follow-2-template.json", JSON.stringify(template, null, 2));
+  };
   let generation = 0, pending;
   function discard(key = pending) {
     if (!key) return;
@@ -341,7 +359,7 @@ export function bill(c, root) {
         if (!valid(id)) return;
       }
       if (restore) payload.next = restore.next;
-      else if (file && c.archive && !v.simulated) payload.preview = true;
+      else if (file && c.archive && c.upload) payload.preview = true;
       const b = await c.request("follow", payload);
       if (!valid(id)) return discard(b.reviewHandle || null);
       pending = b.reviewHandle;
@@ -382,7 +400,7 @@ export function bill(c, root) {
         try {
           const verified = b.reviewHandle
             ? await c.request("follow", {scenario, accept:b.reviewHandle})
-            : b;
+            : c.archive && !v.simulated ? await c.request("follow", payload) : b;
           if (!valid(id)) return;
           result.inert = false;
           el("File").disabled = el("Reset").disabled = false;

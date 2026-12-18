@@ -170,7 +170,7 @@ def _decision(rec, b, old, row, item, obs, ctx):
                     else 'No permitted increase would reduce the next bill further.')
 
 
-def _note(rec, invoice, bill):
+def _note(rec, invoice, bill, original_calls):
     from .ingest import display
     def amount(micros):
         return bill['currency'] + ' ' + display(micros * 10**6)
@@ -179,6 +179,10 @@ def _note(rec, invoice, bill):
                'expand':'Consider expansion', 'hold':'Hold steady'}[rec['verdict']]
     lines = [f"{verdict}. {rec['reason']}", rec['quality']['summary'],
              f"Period ending {bill['end']} UTC (exclusive). Expected {amount(invoice['planned'])}. Billed {actual}."]
+    if invoice['requests'] is not None and original_calls is not None and invoice['requests'] != original_calls:
+        lines.append(f"Requests changed from {original_calls:,} to {invoice['requests']:,}.")
+        if invoice['volumeAdjusted'] is not None:
+            lines.append(f"At original rates that volume costs {amount(invoice['volumeAdjusted'])}.")
     if rec['plannedPercent'] is not None:
         lines.append(f"Planned share {rec['plannedPercent']}%.")
     if rec['percent'] is not None:
@@ -193,7 +197,7 @@ def _note(rec, invoice, bill):
                      + (f"Target after reserve {amount(f['target'])}. " if f['target'] is not None else "")
                      + f"Slower adoption at {f['slowPercent']}% costs {amount(f['slowBill'])}. "
                      f"Recheck service quality and setup before moving traffic. Stop if a protected call moves or quality falls.")
-    return ('Fictional. ' if bill['simulated'] else '') + ' '.join(lines) + ' Savings remain unverified. No traffic changed here.'
+    return ('Fictional. ' if bill['simulated'] else '') + ' '.join(lines) + ' Savings remain unverified. No traffic changed through this review.'
 
 
 def outcomes(view, plan, bill, later, lines, observations, receipt, saved, original, proposed, now):
@@ -235,7 +239,7 @@ def outcomes(view, plan, bill, later, lines, observations, receipt, saved, origi
                reused=key in reused, single=len(plan['items']) == 1, other=total_service-(b['service'] or 0)), now)
         verdict, reason = _decision(rec, b, previous, row, item, observations.get(key), ctx)
         rec.update(verdict=verdict, reason=reason)
-        rec['note'] = _note(rec, b, bill)
+        rec['note'] = _note(rec, b, bill, previous['requests'])
         out['records'].append(rec)
     out['lead'] = min(range(len(out['records'])),
                       key=lambda i: PRIORITY.index(out['records'][i]['verdict']), default=None)

@@ -362,3 +362,6 @@ dialog .briefActions {
 .invoice.hasOutcome #billExport { display: block; margin-top: 10px }
 .invoice #billProgress:empty { display: none }
 .invoice:not(.hasOutcome) .billOriginal { max-width: 60ch }
+
+#billUpload:has(#billApply) > label { display: none }
+#billPreview h2:focus-visible { outline: 2px solid; outline-offset: 4px }

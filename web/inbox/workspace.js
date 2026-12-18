@@ -420,7 +420,7 @@ export function createDesk({ init, hasBill, restore, release }) {
     const replace = active() ? "<p>Opening replaces this tab’s previous analysis.</p>" : "";
     if (v.upload) {
       const saved = v.saved;
-      const receipt = saved ? `<p>Saved simulation v${saved.version} · ${saved.percent ? saved.percent + "% rollout" : saved.count + " selected"}</p>
+      const receipt = saved ? `<p>Saved simulation v${saved.version} · ${saved.percent ? saved.percent + "% planned" : saved.count + " selected"}</p>
         <button id="openSaved" class="primary">${invoice ? "Compare with this invoice" : "Check next invoice"} →</button>` : "";
       page("Review your evidence", replace + receipt + preview(v) + hint + actions(back()), "Local JSON");
       previewToken = v.upload;
