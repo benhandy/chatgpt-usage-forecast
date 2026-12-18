@@ -161,12 +161,19 @@ def _parse(raw, choices, memory, item):
                                      'credit','calls','call','gb','hours','hour','each','count','units',
                                      '1ktokens','1mtokens','1000tokens','1000000tokens'} for u in units):
             continue
+        if len(units) == 1 and next(iter(units)) in ('uscent','uscents','usdcent','usdcents'):
+            code = profile['currency'] if profile else c.first(fields,c.CURRENCY)
+            require(code is not None and all(d[fields[code]].upper() == 'USD' for _,d in lines),
+                    'US cents need USD on every line, including totals.')
+            units = {'cents'}
         require(len(units)==1 and next(iter(units)) in
                 ('minor','minorunit','minorunits','cent','cents','major','majorunit','majorunits'),
                 'Specify one amount unit on every row. Use major units, minor units or cents.')
         monetary.append(next(iter(units)))
     require(len(monetary) <= 1, 'Use a single amount unit column.')
     if monetary:
+        require(not profile or monetary[0].startswith('major'),
+                'This cloud layout expects cost in major units. Check the scale.')
         unit = monetary[0]
         for column, (label, suffix) in list(cols.items()):
             if unit.startswith('major'):

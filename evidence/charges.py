@@ -103,6 +103,9 @@ def kind(s, cloud):
 def number(text, style, unit, code, row):
     hint = f'Row {row} needs a signed amount with the same decimal convention as the other lines.'
     require(len(text) <= 60 and bool(text), hint)
+    if text.endswith('-'):
+        require(re.fullmatch(r'[0-9][0-9., \u00a0\u202f]*-', text), hint)
+        text = '-' + text[:-1].strip()
     negative = text.startswith('(') and text.endswith(')')
     if negative:
         text = text[1:-1].strip()
