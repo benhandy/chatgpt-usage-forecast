@@ -12,7 +12,7 @@ python3 -m evidence.follow baseline --strict > workflow-example/current.json
 python3 -m evidence.follow later > workflow-example/later.json
 ```
 
-1. Choose **current.json**. The preview distinguishes the largest workflow from the first model investigation. Choose **View spending analysis**. Research synthesis sits inside a paid allowance. The service charge stays flat and a switch adds $140 in setup.
+1. Choose **current.json**. The preview shows the largest workflow and the recorded budget gap. Choose **View spending analysis**. Research synthesis sits inside a paid allowance. The service charge stays flat and a switch adds $140 in setup.
 2. Open Support triage. Compare **Keep**, **10%** and **Full**. At 10% of eligible work, $59.20 in lower service cost cannot cover $100 setup. The first period costs $40.80 more. At 17% the difference becomes $0.64 less. At 100% the estimate is $708, down $492. The whole bill would still be $148 over budget.
 3. Expand **Check the math**. Inspect the 600 fictional paired cases, the 30 observed fallbacks and the assumptions behind the risk limit. Click the owner note to inspect exactly what could be copied. No message is sent.
 4. Choose 17% and **Review simulation**. Confirm $0.64 and the precise calls in the quote. Close without approving. Open **Check the next bill** and compare the later export. This is a synthetic reconciliation exercise. Check missing implementation records or a change in demand before attributing any difference to the decision.
