@@ -131,6 +131,30 @@ _ITEM_COLUMNS = {
 }
 
 
+_ITEM_HINTS = {
+    'usagedescription': 'description', 'servicename': 'description',
+    'offering': 'description', 'chargedescription': 'description',
+    'usagequantity': 'qty', 'quantityused': 'qty', 'unitsconsumed': 'qty',
+    'consumed': 'qty', 'seatsorunits': 'qty',
+    'effectiverate': 'rate', 'rateperunit': 'rate', 'unitcost': 'rate',
+    'extendedamount': 'amount', 'lineamount': 'amount', 'billedamount': 'amount',
+    'netamount': 'amount', 'linetotal': 'amount',
+    'department': 'department', 'costcenter': 'allocation',
+    'project': 'allocation', 'team': 'allocation', 'allocation': 'allocation',
+}
+
+
+def _contextualize(cells, roles):
+    # Ambiguous terms like "consumed" only make sense in a priced table.
+    hints = [_ITEM_HINTS.get(key(v), role) for v, role in zip(cells, roles)]
+    if {'description', 'qty', 'rate'} <= set(hints):
+        for i, value in enumerate(cells):
+            if key(value) in ('total', 'charge') and 'amount' not in hints:
+                hints[i] = 'amount'
+        if 'amount' in hints:
+            roles[:] = hints
+
+
 def _header(cells):
     roles = [_ITEM_COLUMNS.get(key(v)) or column(v) for v in cells]
     labels = [x.lower() for x in cells]
@@ -147,7 +171,8 @@ def _header(cells):
             roles[labels.index(rate)] = 'rate'
     if 'rate' in roles and 'qty' in roles and 'subtotal' in roles:
         roles[roles.index('subtotal')] = 'amount'
-    if (set(roles) <= _DETAIL | _SCOPE | {'department', 'gl_account', 'service_date'} and len(roles) == len(set(roles))
+    _contextualize(cells, roles)
+    if (set(roles) <= _DETAIL | _SCOPE | {'allocation', 'department', 'gl_account', 'service_date'} and len(roles) == len(set(roles))
             and 'amount' in roles and {'description', 'line'} & set(roles)):
         return roles
     return None
