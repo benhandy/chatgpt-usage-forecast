@@ -88,3 +88,14 @@ class ContextTest(unittest.TestCase):
         self.assertEqual(read(packet('R2'))['due'],'70')
         self.held(packet('R1'))
         self.held(packet('R2',['Invoice number','A8']))
+
+    def test_tax_basis_and_duplicate_tax(self):
+        body = BASE.replace('Subtotal', 'Subtotal before tax')
+        raw = bill('Tax,5','Total including tax,105', PAY, due='75', body=body)
+        self.assertEqual(read(raw)['due'], '75')
+        self.held(raw.replace(b'Tax,5\n', b''))
+        self.held(raw.replace(b'tax,105', b'tax,106').replace(b'due,75', b'due,76'))
+        self.held(raw.replace(b'Compute', b'Compute including tax'))
+        lines = BASE.replace('Subtotal,100', 'Tax,1,5,5\nSubtotal,105')
+        self.assertEqual(read(bill(PAY, due='75', body=lines))['due'], '75')
+        self.held(bill('Tax,5', 'Invoice total,110', PAY, due='80', body=lines))

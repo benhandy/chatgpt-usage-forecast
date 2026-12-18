@@ -10,6 +10,9 @@ _CONTROLS = {'prior', 'paid', 'subtotal', 'payable'}
 # Keep these labels local to itemized controls. Generic paid-to-date
 # fields have no evidence of allocation to this particular invoice.
 _SCOPED = {
+    'subtotalbeforetax': 'pretax',
+    'pretaxsubtotal': 'pretax',
+    'totalincludingtax': 'tax_inclusive',
     'paymentappliedtothisinvoice': 'invoice_payment',
     'paymentsappliedtothisinvoice': 'invoice_payment',
     'paidonthisinvoice': 'invoice_payment',
@@ -382,15 +385,27 @@ def extract(sheets):
             raise Invalid(_JOIN)
         components.append(parts)
     detail, owners, controls = map(sum, zip(*components))
-    if any(role in _SCOPED.values() for role, _, _ in doc.fields):
+    names = {role for role, _, _ in doc.fields}
+    if names.intersection(_SCOPED.values()):
         if len(components) != owners:
             raise Invalid(_JOIN)
-        if any(role in ('invoice_payment', 'invoice_credit') for role, _, _ in doc.fields):
+        if 'tax' in names:
+            for line in doc.lines:
+                checkpoint()
+                description, loc = line['description']
+                if re.search(r'\b(?:tax|vat|gst|hst)\b', description, re.I):
+                    raise Invalid(f'{loc}. Check whether this line already includes the separate tax.')
+        if names & {'invoice_payment', 'invoice_credit'}:
             for _, rows in sheets:
                 for _, cells in rows:
                     checkpoint()
                     if any(key(v) == 'closingbalance' for v in cells):
                         raise Invalid('Separate the account closing balance from this invoice.')
+    if names & {'pretax', 'tax_inclusive'}:
+        if 'tax' not in names or not names & {'billed', 'tax_inclusive'}:
+            raise Invalid('Export the separate tax amount and the total including tax.')
+        aliases = {'pretax': 'subtotal', 'tax_inclusive': 'billed'}
+        doc.fields = [(aliases.get(k, k), value, loc) for k, value, loc in doc.fields]
     if controls > 1:
         raise Invalid(_JOIN)
     if owners > 1 or detail > 1 or doc.receipts:

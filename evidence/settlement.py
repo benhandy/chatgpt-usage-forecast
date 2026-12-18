@@ -119,6 +119,9 @@ def _scope(doc, workspace):
                 f'{loc}. Separate settlement and dispute records from itemized charges.')
         require(not re.search(r'void|cancelled|canceled|superseded|paidin|amountpaid|waived|reversed|estimate|draft|proforma|provisional', label),
                 f'{loc}. Confirm which lines are still active.')
+        if 'tax' in fields:
+            require(not re.search(r'\b(?:tax|vat|gst|hst)\b', description, re.I),
+                    f'{loc}. Check whether the line already includes the separate tax.')
         if 'qty' not in row and not doc.register:
             require(field(description) not in ADJUSTMENTS and label not in ('receipt','previousinvoicenumber'),
                     f'{loc}. Separate adjustments and references from item amounts.')
@@ -243,7 +246,7 @@ def _check(doc, fields, values):
     require(matches.keys() == disputes, 'Match each dispute to one signed line amount and description.')
     require(paid is None or paid >= 0, 'Confirm whether this payment is a reversal.')
     if credit is not None:
-        require(credit >= 0, 'Supply applied credits as positive deductions.')
+        require(credit >= 0 and adjustments.get('tax', 0) >= 0, 'Supply applied credits as positive deductions.')
         require(not any(r[2] < 0 for r in rows) and not {'discount','promotion'} & fields.keys(),
                 'Confirm that this credit is separate from reductions already in the invoice.')
     if receipts:
