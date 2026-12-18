@@ -285,6 +285,10 @@ def period(low, high):
 
 
 def read_numbers(lines, field, unit, currency, style, positive_credit):
+    # One unit and convention per call. Equal text and machine numbers
+    # must remain distinct under a comma convention. Row sign checks
+    # still run on every occurrence, including repeated credit values.
+    cache = {}
     amounts = []
     for offset, (row, data) in enumerate(lines):
         if offset % 2048 == 0:
@@ -293,7 +297,13 @@ def read_numbers(lines, field, unit, currency, style, positive_credit):
         require(unit != 'cents-usd' or code == 'USD', f'Row {row} conflicts with USD cents.')
         require(code in SUPPORTED and (unit.upper() not in SUPPORTED or code == unit.upper()),
                 f'Row {row} needs a supported currency code consistent with the amount column.')
-        n = number(data[field], style, unit, code, row)
+        raw = data[field]
+        token = (code, type(raw), raw)
+        n = cache.get(token)
+        if n is None:
+            n = number(raw, style, unit, code, row)
+            if len(cache) < 1024:
+                cache[token] = n
         if data['type'] in ('credit', 'discount') and n > 0:
             require(positive_credit in ('subtract', 'signed'), 'Confirm the direction of credits.')
             if positive_credit == 'subtract':
@@ -325,7 +335,14 @@ def candidates(lines, fields, cols, currency, choice):
                 raise Question('scale', f'Which unit does column {letter(i)} use?', alternatives,
                                'The two readings differ by ' + fmt(abs(totals[0]-totals[1]),'USD') + '.')
         samples, error = [], None
-        for style in ('dot', 'comma'):
+        # With no textual punctuation both conventions are identical.
+        # Scan to the end before dropping an alternative.
+        styles = ('dot', 'comma')
+        if 'numbers' not in choice and not any(
+                not isinstance(v, Numeric) and ('.' in v or ',' in v)
+                for _, d in lines for v in (d[fields[i]],)):
+            styles = ('dot',)
+        for style in styles:
             if choice.get('numbers', style) != style:
                 continue
             try:
@@ -383,7 +400,9 @@ def candidates(lines, fields, cols, currency, choice):
 def distinct(lines, fields, identifier):
     seen, loose, repeats = {}, set(), []
     entries = []
-    for row, d in lines:
+    for index, (row, d) in enumerate(lines):
+        if index % 2048 == 0:
+            checkpoint()
         if d['type'] in SUMMARY:
             entries.append((row,d))
             continue
@@ -489,9 +508,14 @@ def summarize(lines, fields, cols, profile, choice):
     rows = []
     scopes, shapes = control_scopes(lines, fields)
     running, closed = {}, set()
-    for (row, d), (code, n) in zip(lines, values):
+    for ordinal, ((row, d), (code, n)) in enumerate(zip(lines, values)):
+        if ordinal % 2048 == 0:
+            checkpoint()
         k = d['type']
-        g = groups.setdefault(code, dict(total=0, parts={}, checks=[], statement=None, trace=[], leader=None, services=0, unscoped=0))
+        if code not in groups:
+            groups[code] = dict(total=0, parts={}, checks=[], statement=None, trace=[],
+                                leader=None, services=0, unscoped=0)
+        g = groups[code]
         if k in SETTLEMENT:
             controls = g.setdefault('account', {})
             require(k not in controls, f'Row {row} repeats an account entry. Separate the statements.')
