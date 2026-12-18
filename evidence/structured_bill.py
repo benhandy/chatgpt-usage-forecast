@@ -1,7 +1,7 @@
 """Bounded traversal of invoice envelopes and record streams."""
 import re
 
-from . import folio, tables
+from . import bill_events, folio, record_tables, tables
 from .charges import require
 from .settlement import ADJUSTMENTS
 
@@ -104,18 +104,19 @@ def extract(raw):
         records = list(tables._records(text, depth=8))
     except (ValueError, RecursionError):
         return None  # the ordinary decoder applies stricter limits
-    if not any(isinstance(obj, dict) and any(
+    events = bill_events.normalize(records)
+    if not events and not any(isinstance(obj, dict) and any(
             isinstance(v, (dict, list)) or folio.field(k) in ('payable','dispute','subtotal')
             or _AMOUNTS.get(folio.key(k)) == 'payable'
             for k, v in obj.items()) for _, obj in records):
         return None
-    if len(records) > 1:
+    if not events and len(records) > 1:
         require(not any(isinstance(obj, dict) and any(
             isinstance(v, (dict, list)) and (folio.key(k) in _DOCUMENTS or
                 (folio.key(k) in _LISTS and len(obj) != 1))
             for k, v in obj.items()) for _, obj in records),
             'Keep each complete invoice and its item collection in one document.')
-    register = _register(records)
+    register = None if events else _register(records)
     if register:
         return register
     doc = folio.Document()
@@ -194,6 +195,17 @@ def extract(raw):
                     require(isinstance(ref['value'], str) and ref['value'].strip(), field_issue)
                     tables._validate(ref['value'])
                     doc.fields.append((folio.field(ref['label']), ref['value'], f'{path}.{label}[{i}].value'))
+            elif name in _LISTS and isinstance(value, (dict, list)):
+                require('items' not in envelopes and not doc.lines, field_issue)
+                envelopes.add('items')
+                for entry, origin, positions in record_tables.items(value, loc):
+                    visit(entry, origin, name, positions)
+            elif isinstance(value, list) and name in _HEADERS | _TOTALS | _DOCUMENTS:
+                group = 'header' if name in _HEADERS else 'document' if name in _DOCUMENTS else 'summary'
+                require(group not in envelopes, field_issue)
+                envelopes.add(group)
+                entry, origin, positions = record_tables.fields(value, loc)
+                visit(entry, origin, name, positions)
             elif isinstance(value, dict):
                 require(name in _DOCUMENTS | _CONTROLS | _SINGLE, field_issue)
                 if name in _DOCUMENTS | _HEADERS:
@@ -202,10 +214,7 @@ def extract(raw):
                     envelopes.add(group)
                 visit(value, path + '.' + label, name)
             elif isinstance(value, list):
-                require(name == 'disputes' or (name in _LISTS and value), field_issue)
-                if name != 'disputes':
-                    require('items' not in envelopes and not doc.lines, field_issue)
-                    envelopes.add('items')
+                require(name == 'disputes', field_issue)
                 for i, entry in enumerate(value):
                     visit(entry, f'{path}.{label}[{i}]', name)
             else:
@@ -251,6 +260,13 @@ def extract(raw):
         else:
             require(record not in _ITEM_TAGS and section not in _ITEMS, issue)
         doc.fields.extend(meta)
+
+    if events:
+        for args in events:
+            visit(*args)
+        _contested(doc, annotation[0] if annotation else None)
+        require(doc.lines, UNKNOWN)
+        return doc
 
     for number, obj in records:
         path = f'Record {number-1}'
