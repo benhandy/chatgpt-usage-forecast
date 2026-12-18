@@ -79,7 +79,8 @@ function reading(v, story) {
     [credits ? "Recorded credits" : "Recorded spend · " + v.currency]: total,
     ...(delta == null ? {} : {
       "Budget": amount(v.budget),
-      [same ? "Difference" : under ? "Below budget" : "Above budget"]: gap,
+      [partial ? "Difference on recorded days only" :
+        same ? "Difference" : under ? "Below budget" : "Above budget"]: gap,
     }),
   });
   const equation = delta == null ? "" :
@@ -486,9 +487,10 @@ export function createDesk({ init, hasBill, restore, release }) {
         return false;
       },
       apply(earlier, change) {
+        const showProof = !$("proof").hidden;
         current = { ...v, earlier, change };
         report(current, true);
-        $("showMath").focus({ preventScroll: true });
+        if (showProof) $("showMath").click();
       },
     });
     if (edit) $("edit").onclick = () => manual(opened ? v : draft, v);
@@ -518,7 +520,11 @@ export function createDesk({ init, hasBill, restore, release }) {
     ), b => b.id);
     return () => {
       const y = window.scrollY;
-      buttons.forEach(id => $(id)?.click());
+      for (const id of buttons) {
+        const control = $(id);
+        if (control?.getAttribute("aria-expanded") === "false" && !control.closest("[hidden]"))
+          control.click();
+      }
       window.scrollTo(0, y);
     };
   }

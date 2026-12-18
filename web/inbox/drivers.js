@@ -144,13 +144,14 @@ function ledger(v, list, m, signed) {
     : [percentage(row.amount, v.total) || "—", m(row.amount)];
   const totals = paired ? [m(v.earlier.total), m(v.total), signed(v.change.delta)]
     : [v.total === "0" ? "—" : "", m(v.total)];
-  const wide = [...list.flatMap(amounts), ...totals].some(x => compact(x).length > 10);
+  const width = Math.max(...[...list.flatMap(amounts), ...totals].map(x => compact(x).length));
+  const layout = width > 10 ? " lengthy" : width > (paired ? 7 : 9) ? " compact" : "";
   const entries = list.map((row, i) => `<div class="provider">
     <button type="button" class="columns" id="provider${i}" aria-expanded="false" aria-controls="dates${i}">
       <span><bdi>${esc(row.name)}</bdi></span>${cells(amounts(row))}
     </button><div class="daily" id="dates${i}" hidden></div></div>`);
   const visible = paired ? 6 : 4;
-  return `<section class="ledger${paired ? " paired" : ""}${wide ? " lengthy" : ""}" aria-label="Provider totals">
+  return `<section class="ledger${paired ? " paired" : ""}${layout}" aria-label="Provider totals">
     <div class="columns labels"><h2>Provider${code ? " · " + code : ""}</h2>${labels.map(s => `<span>${s}</span>`).join("")}</div>
     ${entries.slice(0, visible).join("")}
     ${entries.length > visible ? `<button id="more" class="quiet" aria-controls="remaining" aria-expanded="false">Show ${entries.length - visible} more</button>
@@ -241,9 +242,11 @@ export function investigation(v, m, dates) {
     const span = dates.formatRange(new Date(v.earlier.start), new Date(v.earlier.end));
     caption = delta === "0" ? "unchanged" : `${negative(delta) ? "down" : "up"} ${m(magnitude(delta))}`;
     lead = `<p class="prior">From ${m(v.earlier.total)} · ${span}</p>` + lead;
+    const relative = v.earlier.total === "0" || delta === "0" ? "" :
+      ` (${percentage(delta, v.earlier.total)} ${negative(delta) ? "below" : "above"} the earlier total)`;
     proof = `<p>Earlier total + increases − decreases</p>
       <p class="equation">${m(v.earlier.total)} + ${m(increases)} − ${m(decreases)} = <b>${m(v.total)}</b></p>
-      <p>Net change ${signed(delta)}. Both files were confirmed to cover the same billing scope. Check the statements for completeness.</p>`;
+      <p>Net change ${signed(delta)}${relative}. Both files were confirmed to cover the same billing scope. Check the statements for completeness.</p>`;
     if (weekdayShift) lead += "<small>Different starting weekdays. Compare period totals only.</small>";
   }
   if (target.action) lead += `<button class="quiet inspect" id="inspect" aria-controls="dates${i}">${target.action} →</button>`;

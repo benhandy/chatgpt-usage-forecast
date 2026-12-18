@@ -260,6 +260,13 @@ body.simple { width: min(89%, 1420px); max-width: none; letter-spacing: -.022em 
 .ledger.lengthy .columns span i { position: static; width: auto; height: auto; clip-path: none; font-style: normal; color: #595953 }
 .ledger.lengthy .columns.labels span { display: none }
 .ledger.lengthy .matched { display: block }
+@container (max-width:480px) {
+  .ledger.compact .columns:not(.labels) { grid-template-columns: 1fr; text-align: left; font-size: 15px }
+  .ledger.compact .columns span:not(:first-child) { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap }
+  .ledger.compact .columns span i { position: static; width: auto; height: auto; clip-path: none; font-style: normal; color: #595953 }
+  .ledger.compact .columns.labels span { display: none }
+  .ledger.compact .matched { display: block }
+}
 @container (max-width:420px) {
   .ledger .columns { font-size: 16px; padding-block: 13px }
   .ledger.paired .columns { font-size: 14px; grid-template-columns: minmax(0, 1fr) repeat(3, 22%); gap: 3px }
