@@ -41,7 +41,13 @@ function reading(v, story) {
   const caption = story?.caption || (credits ? "credits used" : !compare ? (v.kind === "manual" ? "spent" : "in recorded charges")
     : same ? "on budget" : under ? "under budget" : "over budget");
   let detail = "";
-  if (credits) detail = "Credits measure usage. A bill needs the plan’s rates and allowance.";
+  if (credits) {
+    const peak = v.peak;
+    detail = v.total === "0" ? "Every recorded day shows zero usage."
+      : peak.count === 1 ? `Highest daily use · ${number(peak.amount)} credits on ${dates.format(new Date(peak.date))}.`
+      : `${peak.count} days tied at ${number(peak.amount)} credits. First on ${dates.format(new Date(peak.date))}.`;
+    detail += " A bill needs the plan’s rates and allowance.";
+  }
   else if (v.change && gap != null)
     detail = same ? "On budget." : `${gap} ${under ? "under" : "over"} the ${amount(v.budget)} budget.`;
   else if (compare) detail = `${total} spent against a budget of ${amount(v.budget)}.`;
@@ -50,7 +56,8 @@ function reading(v, story) {
       : `Recorded charges alone are ${gap} ${under ? "below" : "above"} the ${amount(v.budget)} budget.`)
       + " The final difference is unknown.";
   else if (!first) detail = "Add a budget to see how this compares with your target.";
-  if (first && v.unallocated !== "0") detail += ` ${amount(v.unallocated)} of the total has no provider assigned.`;
+  if (first && v.unallocated !== "0")
+    detail += ` ${amount(v.unallocated)} of the total has no provider assigned. Check the split against the invoice before ranking providers.`;
   const caution = partial
     ? `<p class="missing"><b>Only ${v.days} of ${days} days show charges.</b> The rest are unknown. Check for missing records.</p>`
     : "";
@@ -100,7 +107,7 @@ function breakdown(v) {
   if (!v.providers.length)
     return `<div class="legend"><h2>Period totals</h2><span>${v.currency}</span></div>
       ${rows({ "Amount spent": money(v, v.total), Budget: v.budget == null ? "Not supplied" : money(v, v.budget) })}
-      <p>Edit your figures to show how much each provider contributed.</p>`;
+      <p>Only a total was supplied. Edit your figures to add a provider split from the invoice.</p>`;
   const render = items => `<dl class="contributions">${items.map(p =>
     `<div><dt>${esc(p.name)}</dt><dd>${money(v, p.amount)}</dd>
     ${v.total === "0" ? "" : `<svg aria-hidden="true" viewBox="0 0 ${v.total} 1" preserveAspectRatio="none"><rect width="${p.amount}" height="1" /></svg>`}</div>`).join("")}</dl>`;
