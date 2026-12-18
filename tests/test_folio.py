@@ -29,3 +29,44 @@ class BillTest(unittest.TestCase):
         result = ordinary.review([BILL.replace(b'2.75', b'2.76')])[0]
         self.assertFalse(result['ready'])
         self.assertEqual(result['conflict'], 'product')
+
+    def test_identity_and_extra_money(self):
+        for extra in (b'Invoice #,001\n', b'Currency,GBP\n', b'Late fee,3.50\n',
+                      b'Account ID,0003\n', b'Customer,Subsidiary\n', b'Amount due,12.30\n'):
+            with self.subTest(extra=extra):
+                self.assertFalse(ordinary.review([BILL + extra])[0]['ready'])
+        self.assertTrue(ordinary.review([BILL + b'PO,other\n'])[0]['ready'])
+
+    def test_decimal_zero_never_picks_a_scale(self):
+        raw = b"""Invoice number,0001
+Currency,HKD
+Description,Qty,Rate,Amount
+Compute,1,9.000,9.000
+Subtotal,9.000
+Previous balance,0.000
+Payments received,0.000
+Amount due,9.000
+"""
+        self.assertFalse(ordinary.review([raw])[0]['ready'])
+        for style, answer in [('dot','9'), ('comma','9000')]:
+            result = ordinary.review([raw], {'0':{'numbers':style}})[0]
+            self.assertEqual(result['due'], answer)
+
+    def test_structured_record_stream(self):
+        stream = b"""{"invoice_number":"005", "currency":"USD"}
+{"quantity": 2, "description":"private", "unit_price":1.25,"amount":2.50}
+{"prior_balance":"0","payments_received":"0","subtotal":"2.50","amount_due":"2.50"}
+"""
+        view = ordinary.review([stream])[0]
+        self.assertTrue(view['ready'], view)
+        self.assertIn('Record 3.amount_due', str(view))
+        self.assertNotIn('private', str(view))
+        for bad in (b'{"unknown":{"cost":500}}', b'{"amount":3,"amount":0}', b'{"invoice_number":"5"}'):
+            self.assertFalse(ordinary.review([stream + bad])[0]['ready'])
+
+    def test_basis_and_offsetting_errors(self):
+        raw = BILL.replace(b'Quantity,', b'Quantity,Price basis,').replace(
+            b'2,2.75', b'2000,1000,2.75').replace(b'1,-1.20', b'1,1,-1.20')
+        self.assertTrue(ordinary.review([raw])[0]['ready'])
+        broken = raw.replace(b'2.75', b'2.76').replace(b'1,1,-1.20', b'1,1,-1.22')
+        self.assertFalse(ordinary.review([broken])[0]['ready'])

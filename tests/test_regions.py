@@ -6,7 +6,7 @@ from evidence import regions, tables
 HEADER = b'Issuer,Vendor\nCustomer,Buyer\nInvoice number,001\nCurrency,USD\n'
 HEADINGS = b'Description,Qty,Unit price,Line amount\n'
 ITEM = b'"Inference, shared",2,3,6\n'
-TOTALS = b'Subtotal,12\nAmount due,12\n'
+TOTALS = b'Prior balance,0\nPayments received,0\nSubtotal,12\nAmount due,12\n'
 
 
 def sheets(*parts):

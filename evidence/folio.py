@@ -23,13 +23,13 @@ def _aliases(**groups):
 _FIELDS = _aliases(
     issuer='issuedby supplier vendor provider issuer seller from',
     customer='billto billedto customer client buyer',
-    invoice='invoice invoicenumber invoiceno currentinvoice currentinvoicenumber',
+    invoice='batchinvoice taxinvoice taxinvoiceno quarterlyinvoice invoice invoicenumber invoiceno currentinvoice currentinvoicenumber',
     internal='invoiceid internalinvoiceid',
-    account='billingaccountnumber accountid accountnumber billingaccountid accountno billingaccount',
-    reference='previousinvoicenumber jobnumber purchaseordernumber deliveryreference customerpo projectcode ordernumber po purchaseorder originalinvoice',
+    account='account billingaccountnumber accountid accountnumber billingaccountid accountno billingaccount',
+    reference='poreference previousinvoicenumber jobnumber purchaseordernumber deliveryreference customerpo projectcode ordernumber po purchaseorder originalinvoice',
     issued='issuedate invoicedate issuedon dateissued',
     due_date='paymentduedate duedate payby',
-    currency=' '.join(CURRENCY),
+    currency='amountsin billcurrency ratesin pricingcurrency ' + ' '.join(CURRENCY),
     workspace='workspace workspaceid',
     start='serviceperiodstart servicestart',
     end='serviceperiodendinclusive serviceendinclusive',
@@ -37,21 +37,26 @@ _FIELDS = _aliases(
     paid='paymentcreditsubtract lesspaymentsapplied lesspaidtodate lesspaymentreceived lesspayments paymentsreceived paymentreceived paymentsapplied',
     subtotal='subtotal invoicesubtotal currentitemssubtotal currentchargessubtotal newcharges currentcharges totalcurrentcharges',
     payable='totalpayable balancedue totaldue amountdue amountpayable netdue totalamountdue',
-    dispute='disputeditemincludedinsubtotal disputedincludedinsubtotal',
+    period='period billingmonth serviceperiod term',
+    expected='expecteditemcount',
+    dispute='disputeditemincluded disputeditemincludedinsubtotal disputedincludedinsubtotal',
 )
 _COLUMNS = _aliases(
     amount=' '.join((COST - {'listcost','listprice','gross','grossamount','grosscost','value'}) |
                     set('totalcharge freightamount extension currentamount netcharge feeamount linevalue itemamount postedamount extendedfee linenet subtotalforline billedvalue extended lineextension'.split())),
-    qty='quantity qty count units unitsbilled visitsorunits billableunits quantitybilled',
-    rate='feeperunit unitprice unitcharge rateperunit unittariff rateeach priceperunit contractunitprice perunit unitcost unitfee each unitrate rate priceeach',
+    qty='gbmonths licensecount seats blocks quantity qty count units unitsbilled visitsorunits billableunits quantitybilled',
+    rate='dealerprice priceperblock feeperunit unitprice unitcharge rateperunit unittariff rateeach priceperunit contractunitprice perunit unitcost unitfee each unitrate rate priceeach',
+    asset='node part',
     basis='per ratebasis pricebasis',
-    line='line ticketentry ' + ' '.join(ID),
-    description='operation plantorservice movement installationitem functionitem scope productionservice workperformed deliverable equipmentorservice productorservice labactivity exhibitservice postingnarrative servicecategory workpackage provision fabricationdetail item description service product sku resource model task activity article workload productname servicedescription itemdescription',
+    line='line pos jobid ticketentry ' + ' '.join(ID),
+    description='details caption supply meter gpusku index license entitlement vault subscription workstream operation plantorservice movement installationitem functionitem scope productionservice workperformed deliverable equipmentorservice productorservice labactivity exhibitservice postingnarrative servicecategory workpackage provision fabricationdetail item description service product sku resource model task activity article workload productname servicedescription itemdescription',
 )
 
 
 def field(label):
-    return _FIELDS.get(key(label), '')
+    localized = {'rechnung':'invoice','währung':'currency','kunde':'customer','rechnungsbetrag':'subtotal',
+                 'vortrag':'prior','zahlungen':'paid','offener betrag':'payable'}
+    return localized.get(label.lower()) or _FIELDS.get(key(label), '')
 
 
 def column(label):

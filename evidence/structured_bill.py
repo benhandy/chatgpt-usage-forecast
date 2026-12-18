@@ -25,6 +25,7 @@ def extract(raw):
         line = {}
         for label, value in obj.items():
             tables._validate(label)
+            require(len(label) <= 64, UNKNOWN)
             name = folio.key(label)
             role = folio.column(label)
             # Paths use only vocabulary known to this reader.
@@ -33,31 +34,38 @@ def extract(raw):
                 for part in value.values():
                     require(isinstance(part, str) and part.strip(), UNKNOWN)
                     tables._validate(part)
-                doc.disputes.append((value['Description'], value['Amount'], path + ' · dispute'))
+                doc.disputes.append((value['Description'], value['Amount'], path + '.' + label + '.Amount'))
             elif name == 'references':
                 require(isinstance(value, list), UNKNOWN)
                 for i, ref in enumerate(value):
                     require(isinstance(ref, dict) and set(ref) == {'label','value'} and
                             isinstance(ref['label'], str) and folio.field(ref['label']), UNKNOWN)
-                    visit({ref['label']:ref['value']}, f'{path}.references[{i}]')
+                    require(isinstance(ref['value'], str) and ref['value'].strip(), UNKNOWN)
+                    tables._validate(ref['value'])
+                    doc.fields.append((folio.field(ref['label']), ref['value'], f'{path}.{label}[{i}].value'))
             elif isinstance(value, dict):
                 require(name in {'invoice','statement','billing','header','invoicedetails','account',
                                  'totals','summary','accountsummary','settlement','labentry','line','item'}, UNKNOWN)
-                visit(value, path + '.' + name)
+                visit(value, path + '.' + label)
             elif isinstance(value, list):
                 require(name in {'lines','items','ledger','servicelines','charges','lineitems',
                                  'equipmentandservices','treatmentcharges','usage'} and value, UNKNOWN)
                 for i, entry in enumerate(value):
-                    visit(entry, f'{path}.{name}[{i}]')
+                    visit(entry, f'{path}.{label}[{i}]')
             else:
                 require(isinstance(value, str) and value.strip(), UNKNOWN)
                 tables._validate(value)
-                loc = path + '.' + name
-                if name in ('record','recordtype'):
+                loc = path + '.' + label
+                if name in ('record','recordtype','type') and value.lower() in ('charge','credit'):
+                    require('kind' not in line, UNKNOWN)
+                    line['kind'] = value.lower(), loc
+                elif name in ('record','recordtype'):
                     require(folio.key(value) in {'usage','item','line','invoice','settlement','header','summary'}, UNKNOWN)
                 elif folio.field(label):
                     doc.fields.append((role,value,loc))
                 else:
+                    if name == 'price':
+                        role = 'rate'
                     require(role and role not in line, UNKNOWN)
                     line[role] = value, loc
         if line:

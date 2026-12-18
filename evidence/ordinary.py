@@ -880,6 +880,8 @@ def review(files, choices=None, memory=None, *, original=None, saved=None, cross
             item['question'] = e.data
             result['ready'] = False
         except Invalid as e:
+            if 'Separate evidence · adds no charges.' in item['notes']:
+                item.update(role='File', notes=[])
             item.setdefault('error', str(e))
             from .settlement import Mismatch
             if isinstance(e, Mismatch):

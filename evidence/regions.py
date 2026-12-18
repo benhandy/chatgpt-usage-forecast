@@ -8,12 +8,12 @@ from .tables import checkpoint
 _CONTROLS = {'prior', 'paid', 'subtotal', 'payable'}
 _DETAIL = {'description', 'line', 'qty', 'rate', 'basis', 'amount'}
 _SCOPE = {'issuer', 'customer', 'invoice', 'account', 'internal', 'workspace', 'currency',
-          'issued', 'due_date', 'start', 'end', 'reference'}
+          'period', 'asset', 'issued', 'due_date', 'start', 'end', 'reference'}
 _LABELS = {('record type', 'label', 'value'), ('header', 'value'),
            ('account movement', 'value'), ('invoice particulars', 'entry'),
            ('field', 'value'), ('label', 'value')}
 _TITLE = re.compile(r'(?:(?:[a-z]+ ){0,4}(?:invoice|billing)|master folio|'
-                    r'invoice details|line items|account summary|payment summary|'
+                    r'usage detail|consumption|job details|balance summary|months billed individually|invoice details|line items|account summary|payment summary|'
                     r'(?:page )?[0-9]+ of [0-9]+)', re.I)
 _UNSAFE = re.compile(r'draft|provisional|cancel|supersed|void|pro ?forma|estimate|'
                      r'budget|forecast|sample|example|previous|original|other|'
@@ -31,14 +31,16 @@ def interest(sheets):
                 return True
             if len(cells) > 1 and (keys[0] or all(keys[1:])):
                 roles.update(keys)
+            if any(x.lower() in _METER for x in cells):
+                roles.add('rate')
             if not all(keys):
                 roles.update(column(v) for v in cells)
         # A long item table may precede all the closing controls.
         for _, cells in rows[-8:]:
             if cells:
                 roles.add(field(cells[0]))
-    return bool(roles & _CONTROLS and
-                ('rate' in roles or {'issuer', 'customer'} <= roles))
+    return bool({'prior', 'paid', 'payable'} <= roles and
+                ('rate' in roles or 'payable' in roles and 'qty' in roles or {'issuer', 'customer'} <= roles))
 
 
 def _location(sheet, row, index):
@@ -54,8 +56,20 @@ def _data(cells):
     return [(i, v.strip()) for i, v in enumerate(cells) if v.strip()]
 
 
+# Only pair metered quantities with matching price units.
+_METER = {'hours':'hourly rate', 'mins':'rate per minute', 'seconds':'rate per second',
+          'days':'day rate', 'calls (thousands)':'per thousand', 'gpu count':'cost per gpu'}
+
+
 def _header(cells):
     roles = [column(v) for v in cells]
+    labels = [x.lower() for x in cells]
+    for unit, rate in _METER.items():
+        if labels.count(unit) == labels.count(rate) == 1:
+            roles[labels.index(unit)] = 'qty'
+            roles[labels.index(rate)] = 'rate'
+    if 'rate' in roles and 'qty' in roles and 'subtotal' in roles:
+        roles[roles.index('subtotal')] = 'amount'
     if (set(roles) <= _DETAIL | _SCOPE and len(roles) == len(set(roles))
             and 'amount' in roles and {'description', 'line'} & set(roles)):
         return roles
@@ -65,7 +79,7 @@ def _header(cells):
 def _line(doc, entries):
     record = {}
     for role, value, loc in entries:
-        if role in _SCOPE:
+        if role in _SCOPE and role not in ('period','asset'):
             doc.fields.append((role, value, loc))
         record[role] = (value, loc)
     doc.lines.append(record)
@@ -140,6 +154,13 @@ def _sheet(doc, sheet, rows):
         if pending:
             raise Invalid(error)
         active = None
+        if len(data) == 3 and field(first) == 'invoice' and re.fullmatch('[A-Z]{3}', values[2]):
+            for role, (i, value) in zip(('invoice','currency'), data[1:]):
+                doc.fields.append((role, value, _location(sheet, number, i)))
+            continue
+        if len(data) == 2 and labels[1] in ('reseller statement', 'supplier statement'):
+            doc.fields.append(('issuer', values[0], _location(sheet, number, data[0][0])))
+            continue
         if labels in _LABELS:
             continue
         if len(data) == 1 and _TITLE.fullmatch(first) and not _UNSAFE.search(first):

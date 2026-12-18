@@ -23,6 +23,8 @@ def _number(text, style):
     if not native:
         if style == 'comma':
             text = text.translate(str.maketrans('.,', ',.'))
+        if text in ('0,000','-0,000'):
+            return 0
         if re.fullmatch(r'-?[1-9][0-9]{0,2}(,[0-9]{3})+(\.[0-9]+)?', text):
             text = text.replace(',', '')
     try:
@@ -42,9 +44,13 @@ def _scope(doc, workspace):
                 label = role.replace('_', ' ')
                 raise Mismatch(role, f'Check the {label} at {source} and {loc}. Ask the issuer for one consistent statement.')
         fields[role] = value, loc
+    if 'expected' in fields and fields['expected'][0] != str(len(doc.lines)):
+        raise Mismatch('count', 'The number of lines differs from the stated count. Export all pages.')
     require({'currency', *CONTROLS} <= fields.keys() and ('invoice' in fields or 'internal' in fields),
             'Include the invoice number, currency, subtotal, opening balance, payments and amount due.')
     require(fields['currency'][0] in SUPPORTED, 'Use one supported currency code.')
+    require('internal' not in fields or 'invoice' not in fields,
+                'Check how the internal ID relates to the printed invoice number.')
     if workspace is not None and 'workspace' in fields:
         require(fields['workspace'][0] == workspace, 'Check the authorized workspace.')
     for key in ('issued','due_date','start','end'):
@@ -54,6 +60,8 @@ def _scope(doc, workspace):
             except ValueError:
                 raise Invalid('Check the statement dates. Use YYYY-MM-DD.') from None
     if 'start' in fields and 'end' in fields:
+        require('period' not in fields and not any('period' in row for row in doc.lines),
+                'Check overlapping service date fields.')
         require(fields['start'][0] <= fields['end'][0], 'Check service dates.')
     require(0 < len(doc.lines) <= 100000, 'Include all itemized charges, up to 100,000 lines.')
     seen = set()
@@ -83,6 +91,9 @@ def _read(doc, fields, style):
         qty, rate, amount = [_number(row[k][0], style) for k in ('qty','rate','amount')]
         basis = row.get('basis', ('1',))[0]
         require(basis in ('1','1000','1000000'), 'Confirm the number of units covered by each price.')
+        kind = row.get('kind', ('',))[0]
+        require(not kind or (kind == 'credit' and amount <= 0) or (kind == 'charge' and amount >= 0),
+                'Confirm the signs of charges and credits.')
         rows.append((qty, rate, amount, int(basis)))
     disputes = {(name, _number(raw, style)) for name, raw, _ in doc.disputes}
     return subtotal, prior, paid, due, rows, disputes
@@ -129,6 +140,7 @@ def _check(doc, fields, values):
     for key, loc in matches.items():
         notes.insert(0, f'{loc} · {show(key[1])} disputed. Already counted once.')
     notes.extend(f'{loc} · dispute annotation only' for _,_,loc in doc.disputes[:100])
+    notes.insert(0, f'{show(subtotal)} + ({show(prior)}) − ({show(paid)}) = {show(due)}')
     notes.extend(f'{fields[k][1]} · {label}' for k,label in zip(CONTROLS,LABELS))
     return notes
 
@@ -149,7 +161,7 @@ def review(doc, choices, item, workspace):
         options = []
         for k, values in readings.items():
             _check(doc, fields, values)
-            options.append(dict(value=k, label='Decimal point' if k == 'dot' else 'Decimal comma',
+            options.append(dict(value=k, label='Point for decimals (1.50)' if k == 'dot' else 'Comma for decimals (1,50)',
                                 detail=f'{_show(values[0],code)} charged · {_show(values[3],code)} due'))
         raise Question('numbers','Which decimal mark does this invoice use?', options,
                        'Both readings add up. Check a known price before choosing.')
@@ -163,14 +175,19 @@ def review(doc, choices, item, workspace):
         notes.insert(0, 'Decimal convention confirmed for this file only.')
     detail = f'{_show(subtotal,code)} in new charges. The lines and balance add up.'
     if disputes:
+        require(len(disputes) <= 10, 'Review all contested lines with the issuer before using this balance.')
         amounts = ', '.join(_show(value,code) for _,value in sorted(disputes))
-        detail += f' Disputed and already included — {amounts}. Confirm with the issuer before paying.'
-    result = dict(title=_show(due,code), caption='due on the statement · Arithmetic checked',
+        detail += f' The dispute ({amounts}) is already included. Check it with the issuer before paying.'
+    result = dict(title=_show(due,code), caption='statement balance · ' + ('Dispute open' if disputes else 'Arithmetic checked'),
                   detail=detail, total=display(subtotal), due=display(due), currency=code,
                   due_authority='printed and checked', reconciled=True, contested=bool(disputes),
                   bridge=[dict(label=label,amount=_show(amount,code))
                           for label,amount in zip(LABELS,(subtotal,prior,-paid,due))],
                   facts=['The balance is a statement amount. Payment is not authorized.'])
+    if 'due_date' in fields:
+        notes.append(f"{fields['due_date'][1]} · Due date {fields['due_date'][0]}")
+    if 'issued' in fields:
+        notes.append(f"{fields['issued'][1]} · Issued {fields['issued'][0]}")
     if 'start' in fields and 'end' in fields:
         result.update(from_date=fields['start'][0], to_date=fields['end'][0])
     return result
