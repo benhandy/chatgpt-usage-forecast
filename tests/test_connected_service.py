@@ -1,0 +1,126 @@
+"""Check both scope and accounting authority at the service boundary."""
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase, skipUnless
+from unittest.mock import patch
+
+from connected.examples import fixtures, package
+from connected.service import call, forget, ingest, transfer
+from evidence.examples import template
+
+
+@skipUnless(os.name == 'posix','Local private POSIX files')
+class Service(TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.path = fixtures(self.root)
+        self.policy = json.loads(self.path.read_text())
+
+    def save(self):
+        self.path.write_text(json.dumps(self.policy))
+
+    def prepare(self,src='april',**extra):
+        return call(self.path,'prepare_spend_review',dict(source=src,period='2025-04',**extra))
+
+    def get(self,review):
+        return call(self.path,'get_spend_review',dict(review_id=review['review_id']))
+
+    def test_review_and_one_use_tab(self):
+        r = self.prepare(budget='150')
+        key = r['review_id']
+        self.assertEqual(r,self.get(r))
+        self.assertEqual(r['metrics']['difference']['value'],'-34.80')
+        code = transfer(self.path,'issue',key)
+        with self.assertRaises(ValueError):
+            transfer(self.path,'pair',key)
+        a = transfer(self.path,'pair',code)
+        self.assertNotIn(key,json.dumps(a))
+        with self.assertRaises(ValueError):
+            transfer(self.path,'pair',code)
+        opened = transfer(self.path,'accept',a['token'])
+        self.assertEqual(opened['review'],a['review'])
+        with self.assertRaises(ValueError):
+            transfer(self.path,'accept',a['token'])
+
+    def test_changed_file_blocks_stale_acceptance_and_rollback(self):
+        old = self.prepare()
+        token = transfer(self.path,'pair',transfer(self.path,'issue',old['review_id']))['token']
+        path = self.root/'april.json'
+        raw = path.read_bytes()
+        doc = json.loads(raw)
+        del doc['payload']['plan']['overage_price_usd_per_credit']
+        path.write_text(json.dumps(doc))
+        for action in [lambda:self.get(old), self.prepare, lambda:transfer(self.path,'accept',token)]:
+            with self.assertRaises(ValueError):
+                action()
+        doc['revision'] += 1
+        path.write_text(json.dumps(doc))
+        self.assertNotIn('overage',self.prepare()['metrics'])
+        path.write_bytes(raw)
+        with self.assertRaises(ValueError):
+            self.prepare()
+
+    def test_deny_scope_and_transfers_after_revocation(self):
+        old = self.prepare()
+        del self.policy['sources']['april']
+        self.save()
+        self.assertNotIn('april',json.dumps(call(self.path,'list_sources',{})))
+        for action in [lambda:self.get(old),self.prepare,lambda:self.prepare('../north'),
+                       lambda:call(self.path,'approve',{}),
+                       lambda:call(self.path,'list_sources',{'path':'more'}),
+                       lambda:call(self.path,'prepare_spend_review',{'source':'may','period':'2025-04'})]:
+            with self.assertRaises(ValueError):
+                action()
+
+    def test_receipt_expiry(self):
+        with patch('connected.service.time.time',return_value=1000):
+            r = self.prepare()
+        with patch('connected.service.time.time',return_value=1900), self.assertRaises(ValueError):
+            self.get(r)
+
+    def test_pipe_retries_and_forgetting(self):
+        rule, doc = package('april')
+        del self.policy['sources']['april']['file']
+        self.save()
+        data = json.dumps(doc).encode()
+        first = ingest(self.path,'april',data)
+        again = ingest(self.path,'april',data)
+        self.assertEqual(first['metrics'],again['metrics'])
+        self.assertEqual(first,self.get(first))
+        self.assertNotIn(b'start_time',(self.root/'.policy.json.reviews').read_bytes())
+        for bad in [data[:-2],data.replace(b'north',b'outside'),data.replace(b'2025-04',b'2025-03')]:
+            with self.assertRaises(ValueError):
+                ingest(self.path,'april',bad)
+        forget(self.path,'april')
+        with self.assertRaises(ValueError):
+            self.get(first)
+        with self.assertRaises(ValueError):
+            self.prepare()
+
+    def test_issuer_bridge_and_twins(self):
+        r = self.prepare('bridge')
+        self.assertEqual(r['status'],'checked')
+        self.assertEqual(r['metrics']['charges']['value'],'200')
+        self.assertEqual(r['metrics']['due']['value'],'215')
+        self.assertNotIn('operator-record',json.dumps(r))
+        c = self.prepare('conflict')
+        self.assertEqual(c['status'],'disputed')
+        self.assertNotIn('due', c['metrics'])
+        del self.policy['sources']['bridge']['crosswalk']
+        self.save()
+        self.assertNotIn('due',self.prepare('bridge')['metrics'])
+
+    def test_spend_projection_redacts_pseudonyms(self):
+        self.policy['sources']['usage'] = dict(period='2024-11',kind='spend',workspaces=['demo'],
+                                               complete_pool=False,metrics='full')
+        self.save()
+        doc = dict(version=1,source='usage',kind='spend',revision=1,period='2024-11',
+                   through='2024-11-01',payload=template('workflow'))
+        a = ingest(self.path,'usage',json.dumps(doc).encode())
+        self.assertEqual(a['status'],'reported')
+        self.assertNotIn('triage',json.dumps(a))
+        self.assertNotIn('due',a['metrics'])
