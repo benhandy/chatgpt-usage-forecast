@@ -103,3 +103,8 @@ class StatementTests(TestCase):
         self.assertEqual(read(text,amount='2')['total'],'3')
         self.assertFalse(read(text,amount='0')['ready'])
         self.assertEqual(read(text.replace('Cost A,Cost B','List price,Net amount'))['total'],'3')
+
+    def test_meter_reading_and_itemized_ledger_have_different_authority(self):
+        table='Line ID,Line type,Tokens,Currency,Amount\nA,Charge,800,USD,33\n,Statement total,,USD,33'
+        self.assertTrue(read(table)['reconciled'])
+        self.assertFalse(read(table.replace('Charge','Usage'))['reconciled'])

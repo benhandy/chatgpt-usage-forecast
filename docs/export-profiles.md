@@ -45,3 +45,7 @@ The day gives no instant or period end. An invoice ID can repeat. The [export se
 ## Adding a profile
 
 Link a dated first-party schema. Identify the exact amount, unit, sign, kind, currency, interval and scope of line IDs. Return only fixed labels and column positions. Keep row validation, arithmetic and overlap checks in the shared reader. Test a fictional example with competing values, shuffled columns, missing fields, duplicate names, mixed layouts and a changed unit. Verify the result through intake before claiming support.
+
+### Selected Azure comparison fields
+
+Checked 2026-12-18 against the [MCA field dictionary](https://learn.microsoft.com/en-us/azure/cost-management-billing/dataset-schema/cost-usage-details-mca). A second projection can use `date`, `chargeType`, `billingCurrency`, `costInBillingCurrency`, `paygCostInBillingCurrency`, `invoiceId`, `meterName` and `quantity` together. The amount in billing currency remains the reported cost. The pay-as-you-go figure describes a comparison price. It never adds to the cost. These are tested field selections, with no authenticated provider connection or validation on customer records.

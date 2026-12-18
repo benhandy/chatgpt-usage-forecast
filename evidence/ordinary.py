@@ -149,6 +149,14 @@ def _parse(raw, choices, memory, item):
                 item['notes'].append(item['locator'])
             item['notes'].append('To measure rollout, add eligible calls, switches and returns for the same deployment and period.')
         return role, [d for row,d in lines]
+    if role == 'reported' and not profile and 'linetype' in fields and c.first(fields,c.ID) is not None:
+        # Usage columns can accompany a real line ledger. Require explicit
+        # charge kinds and identifiers, not just an amount on a meter report.
+        if all(d['type'] in c.SUMMARY or (d.get(fields[c.first(fields,c.ID)]) and
+               c.key(d.get('linetype','')) in ('charge','tax','credit','discount','subscription',
+                                                'adjustment','refund','setup')) for _,d in lines):
+            role = 'invoice'
+            item['role'] = LABEL[role]
     # An explicit monetary unit applies to the entire selected column.
     # Never assume that a blank unit inherits the one above it.
     unit_fields = set(fields) & {'amountunit','costunit','moneyunit','currencyunit','amountunits',
