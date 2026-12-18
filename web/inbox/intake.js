@@ -399,10 +399,16 @@ export function intake(files, {page, exit, change, commit, valid, clear, replaci
       draw(state);
       restore({...before, focus:"main"});
       if (!v.outcome) {
-        const headline = document.querySelector(".fileContext h2, .desk h1");
+        const headline = document.querySelector("#fileDeck .fileContext h2") || document.querySelector(".desk h1");
         headline.tabIndex = -1;
         headline.focus({preventScroll:true});
-        headline.scrollIntoView({block:"nearest"});
+        // Keep the disclosure open, but bring the newly requested finding
+        // into view even on a phone with a long evidence list.
+        if (headline.closest(".fileContext")) {
+          headline.closest(".fileContext").scrollIntoView({block:"center"});
+        } else {
+          headline.scrollIntoView({block:"nearest"});
+        }
       }
       if (v.outcome) document.querySelector(".outcomeVerdict h2")?.focus({preventScroll:true});
       return;

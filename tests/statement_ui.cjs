@@ -72,6 +72,8 @@ async function checkLayout(p, state) {
     await enter("#openBatch");
     await seen("#clear");
     assert(await p.isVisible("#readFiles[open]"));
+    assert.match(await text(), /Largest service line/);
+    assert(await p.isVisible(".fileContext h2:focus"));
     await p.emulateMedia({media:"print"});
     assert(await p.isVisible(".statement") && await p.isHidden("#replace0"));
     await p.emulateMedia({media:"screen"});
@@ -94,6 +96,7 @@ async function checkLayout(p, state) {
     await seen("#openBatch");
     release();
     assert.match(await text(), /\$0\.01/);
+    assert.match(await text(), /Adding \$18 from an earlier bill/);
     assert.match(await p.innerText(".statement"), /Row 9 · printed amount due\s+\$186\.41/i);
     assert.doesNotMatch(await p.innerText("h1"), /new charges|billed/);
     await checkLayout(p, "difference");

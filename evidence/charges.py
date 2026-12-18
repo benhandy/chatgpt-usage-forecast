@@ -332,6 +332,10 @@ def candidates(lines, fields, cols, currency, choice):
             name = cols[i][0].replace('cost', ' cost').replace('amount', ' amount').strip().capitalize()
             if ' ' in cols[i][0]:
                 name = cols[i][0].split()[0].capitalize() + ' ' + cols[i][0].split()[1].upper()
+            if cols[i][1].startswith('cent'):
+                name += ' (cents)'
+            elif cols[i][1].startswith('minor'):
+                name += ' (minor units)'
             item = dict(value=style if ambiguous else str(i), label=(
                 ('1,234.56' if style == 'dot' else '1.234,56') if ambiguous else f'{letter(i)} · {name}'))
             if len({c for c, n in values}) == 1 and (ambiguous or len(options) == len(cols)):

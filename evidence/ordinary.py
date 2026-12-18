@@ -163,7 +163,7 @@ def _parse(raw, choices, memory, item):
     item.update(role=profile['name'] if profile else LABEL[role],
                 notes=[f'Sheet {index} of {len(sheets)} · header row {header} · {len(sheet)-offset-1:,} rows below'])
     if raw.startswith(b'PK'):
-        item['notes'].append('All rows in the selected table count, including hidden rows. Filters do not change the total.')
+        item['notes'].append('We read hidden rows too. Filters do not change the total.')
     for idx,notes in prepared.items():
         item['notes'].extend(f'Sheet {idx} · {note}' for note in notes)
     if partitions:
@@ -302,9 +302,13 @@ def _balance(result, group, code, ledger, gap, settled):
         which = next(k for _,k,_,d in reversed(group['checks']) if d)
         label = 'amount due' if which == 'amount due' else 'charges'
         expected = group['expected_due'] if which == 'amount due' else group['total']
+        explanation = ''
+        if (label == 'amount due' and carry > 0 and 'previous balance' in account
+                and not {'payment','current payment'} & account.keys()):
+            explanation = f'Adding {fmt(carry,code)} from an earlier bill gives {fmt(expected,code)} due. '
+        start = explanation + 'That' if explanation else f'The calculated {label} of {fmt(expected,code)}'
         result.update(residual=display(gap), detail=(
-            f'The calculated {label} of {fmt(expected,code)} differs from the printed {which} '
-            f'by {fmt(abs(gap),code)}. Check the statement before relying on it.'))
+            f'{start} differs from the printed {which} by {fmt(abs(gap),code)}. Check the statement.'))
         return
     result['due'] = display(due)
     if 'current payment' in account and 'previous balance' in account:
@@ -342,6 +346,14 @@ def _describe(result, ledger, reported):
             dict(label=ledger.get('control_locations',{}).get(idx,f'Row {row}') + f' · printed {k}',
                  amount=fmt(printed,code))
             for idx,(row,k,printed,diff) in enumerate(g['checks']) if diff]
+    if settled and g['services'] >= 2 and 0 < g['leader'][0] <= g['parts']['service']:
+        top, row = g['leader']
+        service = g['parts']['service']
+        share = (200 * top + service) // (2 * service)
+        result['driver'] = dict(
+            amount=fmt(top,code), row=row,
+            reason=f'Row {row} accounts for about {share}% of {fmt(service,code)} in service charges.',
+            next='Check that row in your export. Add an earlier statement to compare periods.')
     if 'account' in g:
         require(not reported, 'A cost report cannot verify an account balance.')
         _balance(result, g, code, ledger, gap, settled)
@@ -364,14 +376,6 @@ def _describe(result, ledger, reported):
         result['detail'] = ('Includes ' + ' and '.join(extra) + '. ' if extra else '') + 'The statement matches exactly.'
     else:
         result['detail'] = 'No statement total to check. These are the supplied charges only.'
-    if settled and g['services'] >= 2 and 0 < g['leader'][0] <= g['parts']['service']:
-        top, row = g['leader']
-        service = g['parts']['service']
-        share = (200 * top + service) // (2 * service)
-        result['driver'] = dict(
-            amount=fmt(top,code), row=row,
-            reason=f'Row {row} accounts for about {share}% of {fmt(service,code)} in service charges.',
-            next='Check that row in your export. Add an earlier statement to compare periods.')
     if not ledger['dated']:
         result['facts'].append('Service dates are incomplete or use a different time basis. No whole-period comparison.')
 
