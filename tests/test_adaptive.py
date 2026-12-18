@@ -80,3 +80,17 @@ class SettlementTest(unittest.TestCase):
             b'Training,1,4.50', b'1,Training,1,4.50').replace(b'\nTraining,', b'\n2,Training,')
         self.assertTrue(read(distinct)['ready'])
         self.assertFalse(read(distinct.replace(b'2,Training', b'1,Training'))['ready'])
+
+    def test_amount_only_sections_cannot_consume_scope_as_spend(self):
+        raw = b'Invoice,A\nCurrency,USD\nName,Amount\nGears,10\nWorkspace,5\nSubtotal,15\nAmount due,15\n'
+        for label in (b'Workspace', b'Tenant', b'Account', b'Invoice ID', b'Currency',
+                      b'Credit', b'Refund', b'Discount', b'Cancelled'):
+            self.assertFalse(read(raw.replace(b'Workspace',label), workspace_scope='other')['ready'])
+
+    def test_no_multiplication_of_worksheet_noise(self):
+        from decimal import Decimal
+        from benchmark.workbook import workbook
+        rows = [['Invoice', 'A'], ['Currency','USD'], ['Name','Qty','Rate','Amount'],
+                ['Gear',1000000000000,Decimal('100.0000000000001'),100000000000000],
+                ['Subtotal',100000000000000],['Amount due',100000000000000]]
+        self.assertFalse(read(workbook({'Bill':rows}))['ready'])

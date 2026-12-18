@@ -105,6 +105,10 @@ def _scope(doc, workspace):
         require(not re.search('total|summar|disput|contest|payment|balanc|amountdue|payable', label) and
                 all(field(name) not in (*CONTROLS, 'dispute', 'billed') for name in (description, label)),
                 f'{loc}. Separate settlement and dispute records from itemized charges.')
+        require(not re.search(r'void|cancelled|canceled|superseded', label),
+                f'{loc}. Confirm which lines are still active.')
+        if 'period' in fields and 'period' in row:
+            require(fields['period'][0] == row['period'][0], 'Check the billing period on every line.')
         if 'line' in row:
             require(row['line'][0] not in seen, 'Check repeated line identifiers before combining charges.')
             seen.add(row['line'][0])
@@ -168,6 +172,14 @@ def _check(doc, fields, values):
                     f'{loc}. These lines look identical. Request distinct line IDs for separate purchases.')
             unkeyed.add(fingerprint)
         adjusted.extend(row[k] for k in ('rate', 'amount') if k in row and _worksheet_tail(row[k][0]))
+        label = re.sub('[^a-z]', '', unicodedata.normalize('NFKD', row['description'][0]).casefold())
+        if label in ('credit','refund','promotionalcredit','discount','rebate','return','creditnote'):
+            require(amount <= 0, f'{loc}. Ask the issuer for a signed credit or discount.')
+        if 'rate' in row and _worksheet_tail(row['rate'][0]):
+            # One final-place unit times quantity must stay below the
+            # ledger resolution. Compare integers without decimal rounding.
+            places = len(row['rate'][0].partition('.')[2])
+            require(abs(qty) < basis * 10**places, f'{loc}. Request an exact unit price.')
         if qty is None:
             if i < 100:
                 notes.append(f'{loc} · Printed line {show(amount)}')

@@ -204,7 +204,7 @@ def _sheet(doc, sheet, rows):
             continue
         # In amount-only tables the first control can align exactly with
         # an item. End the table before evaluating that key/value pair.
-        if active and len(data) == 2 and _control(first) in _MONEY:
+        if active and len(data) == 2 and _control(first):
             active = None
         if (active and indices == active[0] and (not active[2] or first == 'work')
                 and any(ch.isdigit() for ch in values[active[1].index('amount') + int(active[2])])):
