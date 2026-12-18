@@ -324,13 +324,16 @@ def review(doc, choices, item, workspace):
         # A display-only finding, never a feed into agent metrics or analysis.
         request = 'Ask the issuer for the ' + ' and '.join(missing) + '.'
         if workspace is None and not disputes:
-            item['checked_lines'] = f'{_show(subtotal,code)} in new charges add up.{limit} The balance is unverified.'
+            item['checked_lines'] = f'We checked {_show(subtotal,code)} in new charges.{limit} We can’t confirm the balance.'
         elif disputes:
             request += ' A dispute also needs review before payment.'
         if workspace is not None:
             item['notes'] = []
         raise Invalid(request)
     detail = f'{_show(subtotal,code)} in new charges. The lines and balance add up.' + limit
+    if receipts:
+        detail = (f'{_show(subtotal,code)} in new charges. '
+                  f'{len(receipts)} receipts match the payment total. We counted it once.')
     if prior is None:
         detail = f'The printed amount due matches new charges.{limit} No account history was checked.'
     if any('Worksheet precision:' in note for note in notes):

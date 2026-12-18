@@ -41,6 +41,16 @@ function ask(item, name, primary) {
   </section>`;
 }
 
+// Locations stay alongside their calculations, including in print.
+function evidenceLines(item) {
+  if (item.role !== "Invoice") return lines(item.notes);
+  return (item.notes || []).map(note => {
+    const match = /^(Sheet \d+ · row \d+ · column [A-Z]+|Record [^·]+) · (.+)$/.exec(note);
+    return match ? `<li><span class="sourceLocation">${esc(match[1])}</span> ${esc(match[2])}</li>`
+      : `<li>${esc(note)}</li>`;
+  }).join("");
+}
+
 function proof(v, sources, log) {
   // Track the local source, not its position. A removed file can never
   // donate a choice to its replacement. Retain no previous File handles.
@@ -52,7 +62,7 @@ function proof(v, sources, log) {
   }
   return `<details id="readFiles"><summary>How we read this</summary>
     ${v.items.map((item, i) => `<h2>${label(sources[i].file, i)} · ${esc(item.role)}</h2>
-      <ul>${lines(item.notes)}</ul>`).join("")}
+      <ul>${evidenceLines(item)}</ul>`).join("")}
     ${current.length ? `<h2>Corrections</h2><ol>${lines(current)}</ol>` : ""}
     ${past.length ? `<details><summary>Earlier files · excluded</summary><ol>${lines(past)}</ol></details>` : ""}
     ${v.facts.length || v.operation?.facts?.length ?
