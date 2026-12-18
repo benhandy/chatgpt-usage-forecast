@@ -317,7 +317,7 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
             candidates.append((idx,sheet,match))
             if notes:
                 prepared[idx] = notes
-        elif len(sheets) > 1 and (entry := statements.vertical(idx, sheet)):
+        elif len(sheets) > 1 and (entry := statements.vertical(idx, sheet) or statements.horizontal(idx, sheet)):
             if 'invoiceid' in entry[2][1]:
                 identities.add('invoiceid')
             candidates.append(entry)

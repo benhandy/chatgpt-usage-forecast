@@ -60,6 +60,36 @@ def vertical(index, sheet):
     return index, rows, (0, fields, 'invoice', None, {1: ('amount', '')})
 
 
+def horizontal(index, sheet):
+    """Pivot a closed, single invoice summary. Keep actual amount coordinates."""
+    if len(sheet) != 2 or len(sheet[0][1]) != len(sheet[1][1]):
+        return None
+    (header, labels), (row, values) = sheet
+    facts, controls = {}, []
+    for pos, (label, value) in enumerate(zip(labels, values)):
+        key = c.key(headings.metadata_name(label))
+        if key in _KEYS and key not in facts and value.strip():
+            facts[key] = value
+            continue
+        if key not in {'invoicetotal','currentcharges','newcharges','amountdue','amountpayable',
+                       'balancedue','openingbalance','previousbalance','priorbalance',
+                       'paymentreceived','paymentappliedtopriorbalance','paymentappliedtocurrentinvoice'}:
+            return None
+        controls.append((pos, label, value))
+    if not controls or not _INVOICE & facts.keys() or not facts.keys() & set(c.CURRENCY):
+        return None
+    fields = ['type', 'amount', *facts]
+    lines = [(header, fields)] + [(row, [label, value, *facts.values()]) for _, label, value in controls]
+    cols = {c.kind(label, None): c.letter(i) for i, label, _ in controls}
+    pivot = _Pivot(lines)
+    pivot.locations = cols
+    return index, pivot, (0, fields, 'invoice', None, {1: ('amount', '')})
+
+
+class _Pivot(list):
+    pass
+
+
 def fact_name(field):
     if field in c.CURRENCY:
         return 'currency'
@@ -329,10 +359,16 @@ def linked(entries, *, partitioned=False, crosswalk=None, local=None):
     valid_dates = _PERIOD | _START
     if left.get('billingmonth') and left['billingmonth'] == right.get('billingmonth'):
         valid_dates = valid_dates | set(c.BILLING)
-    require(valid_dates.intersection(a) and a[c.first(a, c.DATE)] in valid_dates,
+    undated = (not set(a + b).intersection(c.DATE + c.END) and left == right and
+               len(_INVOICE & left.keys()) == 1 and not {'period', 'billingmonth'} & left.keys()
+               and not partitioned and not local and not crosswalk)
+    require(undated or valid_dates.intersection(a) and a[c.first(a, c.DATE)] in valid_dates,
             'Supply a service date or service month for each line. A posting date cannot establish the month.')
     index, rows, match = summary
-    return detail, (index, _Summary(rows, right, left.get('period'), basis), match)
+    linked_rows = _Summary(rows, right, left.get('period'), basis)
+    linked_rows.undated = undated
+    linked_rows.locations = getattr(rows, 'locations', {})
+    return detail, (index, linked_rows, match)
 
 
 class _Summary(list):
@@ -398,13 +434,13 @@ def attach(ledger, entry, lines, notes, choices=None):
     # never a service window for deployment or outcome comparisons.
     billing = (sheet.facts.get('billingmonth') and ledger['grain'] and
                ledger['grain'][0] in c.BILLING and ledger['grain'][1] is None)
-    require(len(ledger['groups']) == 1 and (ledger['dated'] or billing)
+    require(len(ledger['groups']) == 1 and (sheet.undated or (ledger['dated'] or billing)
             and ledger['low'].month == ledger['high'].month
-            and ledger['low'].year == ledger['high'].year,
+            and ledger['low'].year == ledger['high'].year),
             'All charge lines need a service date in one month and a single currency. Check missing or conflicting dates.')
     code, g = next(iter(ledger['groups'].items()))
     require('account' not in g, 'Account entries appear on both sheets. Keep one summary.')
-    month = ledger['low'].isoformat()[:7]
+    month = None if sheet.undated else ledger['low'].isoformat()[:7]
     facts = sheet.facts
     require(sheet.detail_month in (None, month),
             'The stated service month on the detail sheet differs from the charge dates.')
@@ -418,8 +454,10 @@ def attach(ledger, entry, lines, notes, choices=None):
         require(len(ledger['invoices']) == 1 and all(d.get('invoiceid') for d in ledger['rows']),
                 'A workbook total needs one invoice ID across every charge.')
     basis = sheet.basis
-    when = ledger['low'].strftime('%B %Y')
-    if 'billingmonth' in facts:
+    when = '' if sheet.undated else ledger['low'].strftime('%B %Y')
+    if sheet.undated:
+        basis += ' Neither sheet supplies a period. This check covers only the identified bill.'
+    elif 'billingmonth' in facts:
         require(facts['billingmonth'] == month, 'The billing month differs from the detail dates.')
         basis += f' The statement billing month agrees with the detail for {when}.'
     elif 'period' in facts:
@@ -429,7 +467,8 @@ def attach(ledger, entry, lines, notes, choices=None):
     if cols[i][1]:
         basis += ' Converted from the printed minor units before checking.'
     location = f'header row {sheet[offset][0]}' if sheet[offset][0] is not None else 'labels in A'
-    notes.append(f'Sheet {index} · {location} · amount {c.letter(i)} · ' + basis)
+    columns = ', '.join(sheet.locations.values()) or c.letter(i)
+    notes.append(f'Sheet {index} · {location} · amount {columns} · ' + basis)
     notes.extend(f'Summary sheet {index} · {why}' for why in proof)
     start = len(g['checks'])
     if 'total' in controls:
@@ -441,9 +480,12 @@ def attach(ledger, entry, lines, notes, choices=None):
         balances = []
         c.settle(g, code, balances)
         notes.extend(f'Sheet {index} · {label}' for label in balances)
-    ledger['control_locations'] = {i: f'Sheet {index} · row {row}'
-                                   for i, (row, *_) in enumerate(g['checks'][start:], start)}
-    for row, k, n, diff in g['checks'][start:]:
-        notes.append(f'Sheet {index} · row {row} · {k} {c.fmt(n,code)} excluded · ' +
+    ledger['control_locations'] = {}
+    for order, (row, k, n, diff) in enumerate(g['checks'][start:], start):
+        loc = f'Sheet {index} · row {row}'
+        if k in sheet.locations:
+            loc += ' · column ' + sheet.locations[k]
+        ledger['control_locations'][order] = loc
+        notes.append(f'{loc} · {k} {c.fmt(n,code)} excluded · ' +
                      (f'difference {c.fmt(diff,code)}' if diff else 'exact match'))
     ledger['joined'] = True

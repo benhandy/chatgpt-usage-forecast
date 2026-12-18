@@ -21,3 +21,17 @@ class Controls(TestCase):
         self.assertEqual(result['total'],'5.55')
         self.assertFalse(review([raw[:-1]+b'6'])[0]['ready'])
         self.assertEqual(review([raw.replace(b'5.55',b'5.58')])[0]['residual'],'-0.03')
+
+    def test_horizontal_proof_has_actual_column(self):
+        lines = [['Invoice ID','Description','Currency','Amount'],['001','Service','EUR','7.25']]
+        checks = [['Invoice ID','Currency','Current charges','Amount due'],['001','EUR','7.25','7.26']]
+        result = review([workbook({'Lines':lines, 'Summary':checks})])[0]
+        self.assertEqual(result.get('residual'),'-0.01',result)
+        self.assertIn('column D',result['discrepancies'][0]['label'])
+        self.assertFalse(result['reconciled'])
+        checks[1][-1]='7.25'
+        result = review([workbook({'Summary':checks, 'Lines':lines})])[0]
+        self.assertTrue(result['reconciled'])
+        self.assertNotIn('from_date',result)
+        checks[1][0]='1'
+        self.assertFalse(review([workbook({'Summary':checks, 'Lines':lines})])[0]['ready'])
