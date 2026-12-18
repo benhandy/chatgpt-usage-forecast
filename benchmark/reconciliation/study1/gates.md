@@ -1,0 +1,7 @@
+# Release criteria recorded before edits
+
+Primary input is the earlier synthetic 100,000-row CSV. Same machine and interpreter. Compare freshly archived starting and frozen candidate trees, 20 alternating pairs per primary input and path with no concurrent tests. Include 8, 25,000 and 100,000 rows and the ordinary XLSX. Parser is the offline review call in a new process, first call cold, second warm. The browser starts in an empty 390-pixel Chromium tab, file change to correct visible headline with enabled accept control and a second animation frame. Count failures and timeouts. Inspect raw trials. Use middle pair median and nearest rank p95. Record peak process RSS as bytes.
+
+Require at least 10% lower 100k median parser and browser times and improvement in at least 14 of 20 browser pairs. For other inputs flag median increase over 20% plus 5 ms for parser or 35 ms for browser, or p95 over 35% plus 20 ms parser or 80 ms browser. Flag any large-file p95 increase above 10% or peak RSS increase over 10% plus 4 MiB. Investigate and resolve material regressions before release. Fresh full replay for environmental confounds retains earlier results. Report targets separately.
+
+No observed unsafe conclusion, exposure, accepted-state loss or unexplained historical regression. Require more correctly answered fresh cases in paired comparison with at least baseline safety and publish all misses. A refusal only earns safety credit. Freeze separate custody record for held-out cases. Historical corrections must never replace the frozen expectations.
