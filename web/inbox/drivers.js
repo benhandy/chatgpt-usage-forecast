@@ -76,7 +76,9 @@ function finding(v, m) {
     : `${name} ${direction} ${m(magnitude(focus.delta))}.`;
   if (opposite !== "0") {
     const offsets = rows.filter(r => r.delta !== "0" && negative(r.delta) !== down);
-    const offset = offsets.length === 1 ? esc(offsets[0].name) : offsets.length + " providers";
+    const offset = offsets.length === 1 ? esc(offsets[0].name)
+      : offsets.length + peers.length === rows.length ? "The other providers"
+      : `A total of ${offsets.length} providers`;
     note += ` ${offset} ${down ? "rose" : "fell"} ${m(opposite)}${offsets.length > 1 ? " combined" : ""}.`;
   }
   const matches = focus.pairs.filter(p => p.delta !== "0" && negative(p.delta) === down);
@@ -147,12 +149,12 @@ function ledger(v, list, m, signed) {
     <button type="button" class="columns" id="provider${i}" aria-expanded="false" aria-controls="dates${i}">
       <span><bdi>${esc(row.name)}</bdi></span>${cells(amounts(row))}
     </button><div class="daily" id="dates${i}" hidden></div></div>`);
-  const visible = paired ? Math.min(6, list.length) : 4;
+  const visible = paired ? 6 : 4;
   return `<section class="ledger${paired ? " paired" : ""}${wide ? " lengthy" : ""}" aria-label="Provider totals">
     <div class="columns labels"><h2>Provider${code ? " · " + code : ""}</h2>${labels.map(s => `<span>${s}</span>`).join("")}</div>
     ${entries.slice(0, visible).join("")}
-    ${entries.length > visible ? `<div id="remaining" hidden>${entries.slice(visible).join("")}</div>
-      <button id="more" class="quiet" aria-controls="remaining" aria-expanded="false">Show ${entries.length - visible} more</button>` : ""}
+    ${entries.length > visible ? `<button id="more" class="quiet" aria-controls="remaining" aria-expanded="false">Show ${entries.length - visible} more</button>
+      <div id="remaining" hidden>${entries.slice(visible).join("")}</div>` : ""}
     <div class="columns sum"><strong>${v.gaps ? "Partial total" : "Total"}</strong>${cells(totals)}</div>
     ${paired && list.some(r => r.prior === null || r.now === null) ? "<small>Absent means no matching name. The change column includes the amount recorded in just one export.</small>" : ""}
     </section>`;

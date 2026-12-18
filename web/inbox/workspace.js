@@ -309,6 +309,7 @@ export function createDesk({ init, hasBill, restore, release }) {
         foot: `<p class="privacy">Use aliases and remove names, prompts and keys. A local server checks your data on this computer. Sessions end on reload or after an hour. Saved reviews stay on disk.</p><div>${sample()}</div>`,
       });
     const file = $("file");
+    if (active()) $("choose").focus({ preventScroll: true });
     $("choose").onclick = () => file.click();
     $("manual").onclick = () => manual();
     file.onchange = async () => {
