@@ -203,8 +203,9 @@ def _service_link(change, usage, lines):
         ref = change['rowid']
         row, = (r for r in usage if r.get('rowid') == ref)
         line, = (r for r in lines if r.get('rowid') == ref and r.get('type') == 'service')
-        _same(change, row, SCOPE_COLUMNS)
-        _same(row, line, (*SCOPE_COLUMNS, 'currency'))
+        _scope(row, row, SERVICE_FIELDS)
+        _scope(change, row, DEPLOY_FIELDS)
+        _scope(line, row, INVOICE_FIELDS)
         check(row['currency'] in SUPPORTED and _status(change) in DEPLOYED)
         check(day(row['periodstart']) <= _timestamp(change).date().isoformat()
               < day(row['periodendexclusive']))
@@ -302,6 +303,38 @@ def _same(a, b, fields):
     check(all(a[k] == b[k] for k in fields))
 
 
+# Ordinary previews tolerate additional columns. A saved comparison has a
+# narrower vocabulary. Every context field and alias must agree with the one
+# service record, and additional dates or unknown semantics stop the join.
+CONTEXT_FIELDS = {*SCOPE_COLUMNS, *HEADER, 'team', 'owner'}
+ALIASES = {
+    'vendor':'provider', 'providerid':'provider', 'productid':'product',
+    'accountid':'account', 'billingaccountid':'account', 'projectid':'project',
+    'workspaceid':'workspace', 'workflowid':'workflow', 'modelid':'model',
+    'baselinemodel':'model', 'sourcemodel':'model', 'modelname':'model',
+    'currencycode':'currency', 'billingcurrency':'currency', 'ccy':'currency',
+    'ownerid':'owner', 'teamid':'team',
+}
+SERVICE_FIELDS = {'unit', 'servicecost', 'servicetotal', *(k.replace('_', '') for k in COUNTS)}
+INVOICE_FIELDS = {'lineid', 'amount', 'type'}
+DEPLOY_FIELDS = {'deploymentid', 'newmodel', *WHEN, *TARGET, 'status', 'active'}
+ROUTING_FIELDS = {'deploymentid', 'newmodel', *ELIGIBLE, *SWITCHED, 'returns', 'fallbacks',
+                  'returnedcalls', 'skipped', 'protectedtouched', 'termsconfirmed',
+                  'remainingcovered', 'extrafeemicros'}
+QUALITY_FIELDS = {'deploymentid', 'newmodel', 'tested', 'dataset', 'region', 'rubric',
+                  *ATTESTATIONS, 'caseid', *BASE, *CANDIDATE, 'critical',
+                  'baselinems', 'candidatems', 'fallbackms'}
+
+
+def _scope(row, service, fields):
+    _same(row, service, SCOPE_COLUMNS)
+    for key, value in row.items():
+        if key in fields:
+            continue
+        target = ALIASES.get(key, key)
+        check(target in CONTEXT_FIELDS and value == service[target])
+
+
 def _services(rows, original, reconciled):
     head = rows[0]
     evidence = dict(schema='spend-1', source=head['source'], workspace=head['workspace'],
@@ -318,6 +351,7 @@ def _services(rows, original, reconciled):
     by_id = {}
     for row in rows:
         _same(row, head, HEADER)
+        _scope(row, row, SERVICE_FIELDS)
         check(row.get('servicetotal') == head.get('servicetotal'))
         rid = row['rowid']
         check(rid not in by_id)
@@ -340,7 +374,8 @@ def _lines(rows, services):
     used = set()
     for row in rows:
         rid = row['rowid']
-        _same(row, services[rid], (*SCOPE_COLUMNS, 'currency'))
+        _scope(row, services[rid], INVOICE_FIELDS)
+        check(row['currency'] == services[rid]['currency'])
         key = code(row['lineid'])
         kind = row['type'].lower()
         check(kind in KINDS and key not in used)
@@ -349,7 +384,7 @@ def _lines(rows, services):
     return lines
 
 
-def _evaluation(rows, change, terms):
+def _evaluation(rows, change, terms, service):
     if not rows:
         return None
     head = rows[0]
@@ -360,6 +395,7 @@ def _evaluation(rows, change, terms):
     confirmed = True
     for row in rows:
         _same(row, change, CHANGE)
+        _scope(row, service, QUALITY_FIELDS)
         _same(row, head, ('tested', 'dataset', 'region', 'rubric'))
         # Scope and sampling declarations apply to every row. Never infer them
         # from a large sample or a successful result. Retain unqualified losses.
@@ -384,7 +420,8 @@ def _observed(tables, original, saved, service):
     terms = original['terms'][rid]
     check(item['action'] == 'route' and terms['independent'])
     check(service['rowid'] == rid and all(service.get(k) == old.get(k) for k in SCOPE))
-    _same(change, service, SCOPE_COLUMNS)
+    _scope(change, service, DEPLOY_FIELDS)
+    _scope(counts, service, ROUTING_FIELDS)
     _same(counts, change, CHANGE)
     check(_status(change) in DEPLOYED and change['newmodel'] == terms['evaluation']['candidate'])
     selection = saved.get('selection', {})
@@ -402,7 +439,7 @@ def _observed(tables, original, saved, service):
     check(returned <= switched and _count(counts['skipped']) == 0)
     touched = _count(counts['protectedtouched'])
     check(touched <= _count(service['protected']))
-    evaluation = _evaluation(tables.get('quality'), change, terms)
+    evaluation = _evaluation(tables.get('quality'), change, terms, service)
     obs = dict(row=rid, action='route', started=started, active=_flag(change['active']),
                baseline=change['model'], candidate=change['newmodel'],
                percent=100 * switched // eligible, eligible=eligible, switched=switched,

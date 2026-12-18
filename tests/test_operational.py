@@ -217,6 +217,27 @@ class ApprovalTest(TestCase):
             _, _, r = self.review({**tables, key:tables[key] * 2})
             self.assertTrue(not r or r['verdict'] == 'review')
 
+    def test_extra_scope_and_time_columns_cannot_override_the_service_record(self):
+        tables = self.tables()
+        goal = dict(goal='budget', budget=7500000000, slow=False)
+        for role, key, value in [
+                ('invoice', 'workspace', 'other'), ('invoice', 'servicedate', '2021-01-01'),
+                ('invoice', 'serviceend', '2021-01-01'), ('usage', 'projectid', 'other'),
+                ('deployment', 'modelid', 'other'), ('deployment', 'currency', 'EUR'),
+                ('routing', 'accountid', 'other'), ('routing', 'vendor', 'other'),
+                ('quality', 'workspace', 'other'), ('quality', 'workflowid', 'other'),
+                ('quality', 'billingcurrency', 'EUR'), ('quality', 'serviceperiodend', '2021-01-01')]:
+            with self.subTest(role=role, column=key):
+                altered = [dict(tables[role][0], **{key:value}), *tables[role][1:]]
+                _, _, r = self.review({**tables, role:altered}, goal=goal)
+                if r:
+                    self.assertIsNone(r['estimated'])
+                    self.assertIsNone(r['future'])
+        service = tables['usage'][0]
+        tables['deployment'][0].update(workspace=service['workspace'], projectid=service['project'])
+        tables['routing'][0].update(accountid=service['account'], currency=service['currency'])
+        self.assertEqual(self.review(tables, goal=goal)[2]['verdict'], 'expand')
+
     def test_no_rounding_fractional_measured_exposure(self):
         tables = self.tables()
         tables['routing'][0]['switched'] = '5441'
