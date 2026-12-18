@@ -69,3 +69,15 @@ class ImportGuards(unittest.TestCase):
         control[1][-1] = 'X'
         control[0][2] = 'Amount micros'
         self.assertFalse(check().get('reconciled'))
+
+    def test_period_must_agree_even_when_control_precedes_lines(self):
+        for name in ('Billing month','Billing period','Service period'):
+            for tag in ('Invoice','Invoice number','Invoice ID'):
+                data = (f'{tag},{name},Line number,Type,Amount,Currency\n'
+                        'A,2026-03,3,Total,10,USD\nA,2026-03,1,Service,3,USD\n'
+                        'A,2026-03,2,Service,7,USD').encode()
+                self.assertTrue(review([data])[0]['reconciled'])
+                self.assertFalse(review([data.replace(b'03,3,Total', b'04,3,Total')])[0]['ready'])
+                self.assertFalse(review([data.replace(b'03,2,Service', b'03,1,Service')])[0]['ready'])
+        overlap = data.replace(b'Line number',b'Line ID').replace(b'03,2,Service,7',b'03,1,Service,3')
+        self.assertFalse(review([overlap])[0]['ready'])

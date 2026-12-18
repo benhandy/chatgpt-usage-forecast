@@ -3,8 +3,8 @@ from . import charges as c
 from .charges import require
 
 
-_INVOICE = {'invoiceid', 'invoicenumber'}
-_PERIOD = {'month', 'period', 'servicemonth'}
+_INVOICE = set(c.INVOICE)
+_PERIOD = {'month', 'period', 'servicemonth', 'serviceperiod'}
 _START = {'servicedate', 'usagedate', 'serviceperiodstart', 'servicestart', 'billingperiodstart', 'periodstart'}
 _SCOPE = c.ENTITY_KEYS | {'account', 'accountid', 'accountname', 'billingaccount', 'billingaccountid',
           'entity', 'entityid', 'legalentity', 'legalentityid', 'workspace', 'workspaceid',
@@ -12,7 +12,7 @@ _SCOPE = c.ENTITY_KEYS | {'account', 'accountid', 'accountname', 'billingaccount
           'tenantid', 'revision', 'revisionid', 'version', 'invoicerevision', 'invoiceversion',
           'originalinvoiceid', 'originalinvoicenumber'}
 _DIMENSIONS = (set(c.DIMENSIONS) - _SCOPE) | {'recordsource','businessunit'}
-_KEYS = _INVOICE | _SCOPE | _PERIOD | set(c.CURRENCY)
+_KEYS = _INVOICE | _SCOPE | _PERIOD | set(c.BILLING) | set(c.CURRENCY)
 
 
 def section(entry):
@@ -61,6 +61,8 @@ def vertical(index, sheet):
 def _name(field):
     if field in c.CURRENCY:
         return 'currency'
+    if field in c.BILLING:
+        return 'billingmonth'
     if field in _PERIOD:
         return 'period'
     return field
@@ -71,7 +73,7 @@ def _put(facts, field, value, where):
     value = value.strip()
     if name == 'currency':
         value = value.upper()
-    if name == 'period':
+    if name in ('period','billingmonth'):
         require(len(value) == 7, f'{where} needs a service month in YYYY-MM format.')
         value = c.day(value, None, where)[0].isoformat()[:7]
     label = ('invoice identifier' if field in _INVOICE else 'service month' if name == 'period'
@@ -90,7 +92,7 @@ def _facts(entry, *, summary=False, standalone=False):
             f'Sheet {index} needs distinct headings and one currency column.')
     require(len(_INVOICE.intersection(fields)) <= 1 and 'statementid' not in fields,
             f'Sheet {index} has competing identifiers. Keep one invoice identifier.')
-    require(not set(fields) & {'chargeperiod','billingmonth','billingperiod','serviceperiod','invoicemonth'},
+    require(not set(fields) & {'chargeperiod'},
             f'Check the additional period on sheet {index}. Use a single service month.')
     if not summary:
         starts = _START.intersection(fields)
@@ -121,6 +123,8 @@ def _facts(entry, *, summary=False, standalone=False):
         require(line and line not in seen,
                 f'{where} has a missing or repeated line ID. Check for overlapping exports.')
         seen.add(line)
+    require(not ('period' in facts and 'billingmonth' in facts) or facts['period'] == facts['billingmonth'],
+            f'Sheet {index} has different service and billing months. Check the period.')
     return facts
 
 
@@ -251,7 +255,10 @@ def linked(entries, *, partitioned=False):
                 'The invoice identifier differs between sheets.' if field in _INVOICE else
                 'The service months differ between sheets.' if field == 'period' else
                 'The account, entity or revision differs between sheets. Separate the statements.')
-    require((_PERIOD | _START).intersection(a) and a[c.first(a, c.DATE)] in _PERIOD | _START,
+    valid_dates = _PERIOD | _START
+    if left.get('billingmonth') and left['billingmonth'] == right.get('billingmonth'):
+        valid_dates = valid_dates | set(c.BILLING)
+    require(valid_dates.intersection(a) and a[c.first(a, c.DATE)] in valid_dates,
             'Supply a service date or service month for each line. A posting date cannot establish the month.')
     index, rows, match = summary
     return detail, (index, _Summary(rows, right, left.get('period')), match)
@@ -314,7 +321,13 @@ def control(entry, lines, choices):
 
 def attach(ledger, entry, lines, notes, choices=None):
     index, sheet, (offset, fields, role, profile, cols) = entry
-    require(len(ledger['groups']) == 1 and ledger['dated'] and ledger['low'].month == ledger['high'].month
+    # _facts established an exact YYYY-MM on every charge and linked()
+    # already matched both billing periods. This proves a billing month,
+    # never a service window for deployment or outcome comparisons.
+    billing = (sheet.facts.get('billingmonth') and ledger['grain'] and
+               ledger['grain'][0] in c.BILLING and ledger['grain'][1] is None)
+    require(len(ledger['groups']) == 1 and (ledger['dated'] or billing)
+            and ledger['low'].month == ledger['high'].month
             and ledger['low'].year == ledger['high'].year,
             'All charge lines need a service date in one month and a single currency. Check missing or conflicting dates.')
     code, g = next(iter(ledger['groups'].items()))
@@ -334,10 +347,13 @@ def attach(ledger, entry, lines, notes, choices=None):
                 'A workbook total needs one invoice ID across every charge.')
         basis = 'Workbook control for the only invoice. The summary carries no independent invoice ID.'
     else:
-        key = 'invoice ID' if 'invoiceid' in fields else 'invoice number'
+        key = 'invoice ID' if 'invoiceid' in fields else 'invoice number' if 'invoicenumber' in fields else 'invoice reference'
         basis = f'Summary matched by {key} and currency to one invoice.'
     when = ledger['low'].strftime('%B %Y')
-    if 'period' in facts:
+    if 'billingmonth' in facts:
+        require(facts['billingmonth'] == month, 'The billing month differs from the detail dates.')
+        basis += f' Both tables specify {when} as the billing month.'
+    elif 'period' in facts:
         basis += f' The stated month matches the detail for {when}.'
     else:
         basis += f' The summary has no month. Every detail line places service in {when}.'

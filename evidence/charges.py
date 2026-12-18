@@ -15,16 +15,19 @@ COST = {
     'listcost', 'listamount', 'listprice', 'discountedcost', 'spend', 'value', 'chargeamount',
     'pretaxcost', 'costinbillingcurrency', 'reportedcost', 'unblendedcost',
 }
+BILLING = ('billingperiod','billingmonth','invoicemonth')
+MONTH = ('month','period','servicemonth','serviceperiod') + BILLING
+INVOICE = ('invoiceid','invoicenumber','invoice')
 DATE = ('servicedate', 'usagedate', 'serviceperiodstart', 'periodstart', 'startdate',
         'servicestart', 'billingperiodstart', 'start', 'day', 'date', 'timestamp',
-        'month', 'period', 'servicemonth', 'invoicedate', 'postingdate', 'posteddate')
+        *MONTH, 'invoicedate', 'postingdate', 'posteddate')
 END = ('periodendexclusive', 'serviceperiodendexclusive', 'endexclusive',
        'periodendinclusive', 'serviceperiodend', 'periodend', 'enddate', 'serviceend',
        'billingperiodend', 'end')
 CURRENCY = ('currency', 'currencycode', 'billingcurrency', 'billingcurrencycode', 'ccy', 'iso4217')
 KIND = ('linetype', 'type', 'kind', 'chargekind', 'linekind', 'chargetype', 'itemtype',
         'category', 'item', 'description', 'metric')
-ID = ('lineid', 'lineitemid', 'invoicelineid', 'chargeid', 'transactionid', 'recordid')
+ID = ('lineid', 'lineitemid', 'invoicelineid', 'chargeid', 'transactionid', 'recordid', 'linenumber', 'lineno', 'invoicelinenumber')
 ZERO = set('BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF'.split())
 THREE = set('BHD IQD JOD KWD LYD OMR TND'.split())
 TWO = set(('USD CAD EUR GBP AUD NZD INR CHF SEK NOK DKK HKD SGD CNY BRL MXN PLN CZK HUF '
@@ -221,7 +224,10 @@ def dates(lines, fields, index, end, choices):
     # A summary may be dated on the last day rather than a service
     # day, but an explicit service-month conflict invalidates the check.
     service = fields[index] not in ('invoicedate','postingdate','posteddate')
-    months = set(fields) & {'month','period','servicemonth'}
+    months = set(fields).intersection(MONTH)
+    for field in months & {*BILLING,'serviceperiod'}:
+        require(all(not d.get(field) or re.fullmatch(r'[0-9]{4}-(?:0[1-9]|1[012])', d[field])
+                    for _, d in lines), 'Use an explicit YYYY-MM month for the billing or service period.')
     control_months = set()
     if service and (months or fields[index] in ('servicedate','usagedate','date')):
         for row, data in lines:
@@ -266,6 +272,8 @@ def dates(lines, fields, index, end, choices):
             'Overlapping service periods need line IDs to distinguish charges.')
     convention = {'mdy': 'month first', 'dmy': 'day first'}.get(order, 'source calendar')
     label = 'Invoice' if fields[index] == 'invoicedate' else 'Posting' if fields[index].startswith('post') else 'Recorded'
+    if fields[index] in BILLING:
+        label = 'Billing'
     note = f'{label} dates {letter(index)} · {convention}'
     if end is not None:
         note += f' to {letter(end)} (' + ('exclusive' if 'exclusive' in fields[end] else 'inclusive') + ')'
@@ -601,6 +609,8 @@ def distinct(lines, fields, identifier):
         if line:
             ident = (scope, line)
             if ident in seen:
+                require(fields[identifier] not in ('linenumber','lineno','invoicelinenumber'),
+                        f'Row {row} repeats a line number. Check for overlaps and export distinct line IDs.')
                 require(same_record(seen[ident], d),
                         f'Conflicting line ID at row {row}. Keep just the current revision.')
                 repeats.append(row)
@@ -625,7 +635,7 @@ def control_scopes(lines, fields):
     available = set(DIMENSIONS).intersection(fields)
     # An account repeated on every row of one identified invoice is
     # context, not a partition. A project-labelled control stays local.
-    invoice = first(fields, ('invoiceid','invoicenumber'))
+    invoice = first(fields, INVOICE)
     if (available and invoice is not None and lines and
             any(d['type'] in SUMMARY for _,d in lines)):
         same = {fields[invoice]} | (available & {
@@ -679,7 +689,7 @@ def settle(group, code, notes):
 ENTITY_KEYS = {'entity','legalentity','entityid','legalentityid','entityname','legalentityname',
                'billingentity','billingentityid','billto','billtoid','payee','payeeid','tenant',
                'tenantid','customeraccountid','payeraccountid','payeraccount','customeraccount',
-               'version','revision','revisionid','revisionno','revisionnumber','invoicerevision',
+               'accountnumber','version','revision','revisionid','revisionno','revisionnumber','invoicerevision',
                'invoicerevisionnumber','invoiceversion'}
 
 
@@ -694,7 +704,9 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None, independent
         require(profile or len({d.get(field) for _,d in lines if d.get(field)}) <= 1,
                 'Separate entities and invoice revisions before totaling charges.')
     if not profile:
-        for field in set(fields) & {'month','period','servicemonth'}:
+        require(len(set(fields).intersection(ID)) <= 1,
+                'Use one line identifier to check for repeated charges.')
+        for field in set(fields).intersection(MONTH):
             if any(d['type'] in SUMMARY and d.get(field) for _, d in lines):
                 require(len({d.get(field) for _, d in lines if d.get(field)}) == 1,
                         'Separate the service months before checking totals.')
@@ -704,6 +716,9 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None, independent
                     require(len({d.get(field) for _,d in lines}) == 1,
                             'A payment or balance has a different scope. Check the account entries.')
     lines, repeats = distinct(lines, fields, identifier)
+    if repeats and not profile and set(fields).intersection(INVOICE):
+        require(not any(d['type'] in SUMMARY for _,d in lines),
+                'A repeated line ID may change the printed check. Verify the original invoice lines.')
     low, high, date_note, dated, grain = dates(lines, fields, ix, end, choice)
     evidence = []
     i, style, values = candidates(lines, fields, cols, fields[currency] if currency is not None else '', choice,
@@ -801,9 +816,9 @@ def summarize(lines, fields, cols, profile, choice, *, weights=None, independent
     scoped = {tuple(d.get(f) for f in DIMENSIONS) for d in rows if d['type'] in ('service','fixed')}
     if not any(any(s[:9]) for s in scoped):
         scoped.clear()
-    require(profile or not {'invoiceid','invoicenumber'} <= set(fields),
+    require(profile or len(set(INVOICE).intersection(fields)) <= 1,
             'Use one invoice identifier column to separate statements and revisions.')
-    invoices = {d.get('invoiceid') or d.get('invoicenumber') for _,d in lines} - {None, ''}
+    invoices = {d.get('invoiceid') or d.get('invoicenumber') or d.get('invoice') for _,d in lines} - {None, ''}
     require(profile or len(invoices)<=1, 'Use one invoice identifier per table. Separate revised statements.')
     return dict(rows=rows, count=count, groups=groups, invoices=invoices, grain=grain, low=low, high=high, dates=period(low, high), dated=dated,
                 scope=scoped, notes=notes, field=fields[i], column=i, basis=profile and profile['name'])

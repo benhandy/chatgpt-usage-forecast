@@ -320,7 +320,7 @@ def _separate(entries):
     common = None
     for entry in entries:
         _, sheet, (off, fields, role, profile, _) = entry
-        names = set(fields) & {'invoiceid','invoicenumber'}
+        names = set(fields).intersection(c.INVOICE)
         if role != 'invoice' or profile or len(names) != 1:
             return None
         name = names.pop()
@@ -403,9 +403,19 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
         return role, [d for row,d in lines]
     if role == 'invoice' and len(lines) > 2 and lines[0][1]['type']=='total':
         matches = [n for n,d in lines[1:] if c.same_record(d, lines[0][1])]
-        require(len(matches)==1, 'Check the opening amount against a single matching total below the lines.')
-        item['notes'].append(f'Row {lines[0][0]} repeats the control on row {matches[0]}. Checked once.')
-        lines = lines[1:]
+        if len(matches) == 1:
+            item['notes'].append(f'Row {lines[0][0]} repeats the control on row {matches[0]}. Checked once.')
+            lines = lines[1:]
+        else:
+            # A front-loaded invoice control is still a check, never a
+            # charge. Require a single invoice and a unique printed total.
+            invoice = c.first(fields, c.INVOICE)
+            require(invoice is not None and not any(d['type']=='total' for _,d in lines[1:])
+                    and lines[0][1].get(fields[invoice])
+                    and all(d.get(fields[invoice]) == lines[0][1][fields[invoice]] for _,d in lines),
+                    'Check the opening amount against a single matching total below the lines.')
+            item['notes'].append(f'Row {lines[0][0]} states the total before the detail for one invoice.')
+            lines.append(lines.pop(0))
         prepared[index] = True
     if role == 'reported' and not profile and 'linetype' in fields and c.first(fields,c.ID) is not None:
         # Usage columns can accompany a real line ledger. Require explicit
@@ -635,7 +645,7 @@ def _compare(result, bills):
                     d.get('workspace'), d.get('billingaccountid'),d.get('currency')) for d in lines}
         if (len(sources)==1 and next(iter(sources))[0] and len({b['field'] for b in bills})==1
                 and len({d['lineid'] for d in lines if d['lineid']})==len(lines)
-                and not any(set(d) & {'invoiceid','invoicenumber','revision'} for d in lines)):
+                and not any(set(d) & {*c.INVOICE,'revision'} for d in lines)):
             code = lines[0]['currency']
             amount = sum(b['groups'][code]['total'] for b in bills)
             result.update(title=fmt(amount,code), total=display(amount), currency=code, reconciled=False,
