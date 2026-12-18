@@ -35,3 +35,12 @@ class ImportGuards(unittest.TestCase):
             self.assertFalse(checked([detail[0]+[field], detail[1]+['A']],
                                      [total[0]+[field], total[1]+['B']]))
         self.assertFalse(checked(detail, [['Metric','Currency','Amount'],['Total','USD','3']]))
+
+    def test_layout_depends_on_joint_signs_and_valid_alternatives(self):
+        data = b'Line ID,Type,Amount,Cost,Currency\n1,Service,90,100,USD\n2,Service,-10,-20,USD'
+        layout = review([data], {'0':{'amount':'2'}})[0]['items'][0]['layout']
+        memory = {layout['key']:layout['value']}
+        for other in (data.replace(b'90,100',b'90,-100').replace(b'-10,-20',b'-10,20'),
+                      data.replace(b',100,',b',,'),data.replace(b',100,',b',bad,')):
+            self.assertFalse(review([other],memory=memory)[0]['ready'])
+        self.assertEqual(review([data],memory=memory)[0]['total'],'80')

@@ -9,7 +9,7 @@ from .ingest import display
 
 LABEL = {'invoice':'Bill', 'usage':'Usage', 'deployment':'Deployment', 'routing':'Routing',
          'quality':'Quality checks', 'reported':'Reported cost'}
-VERSION = 'layout-2'
+VERSION = 'layout-3'
 LAYOUT = {'amount','cost','billed','billedamount','billedcost','invoicedamount','listcost',
           'gross','net','netcost','netamount','grossamount','grosscost','listamount','actualcost',
           'charge','totalcost','listprice','discountedcost'}
@@ -172,7 +172,10 @@ def _layout(fields, cols, lines, selected, header, role):
             return text[0]
         return 'suffix' if text.endswith('-') else 'positive'
 
-    signs = sorted({(d['type'],fields[i],sign(d[fields[i]])) for _,d in lines for i in cols})
+    # A sign change in one column can offset a change in another row.
+    # Compare joint patterns, invariant to column order.
+    signs = sorted({(d['type'],tuple(sorted((fields[i],sign(d[fields[i]])) for i in cols)))
+                    for _,d in lines})
     token = repr([VERSION,selected,header,role,shape,sorted(codes),len(fields),signs])
     return sha256(token.encode()).hexdigest()
 
@@ -477,6 +480,14 @@ def _section(raw, choices, memory, item, candidates, prepared, sheets, standalon
     layout = None if offset or unit_fields or prepared or paired or partitions else _layout(fields, cols, lines, index, header, role)
     match = memory.get(layout) if layout and len(candidates) == len(sheets) else None
     reused = match in LAYOUT and match in fields and 'amount' not in choices
+    if reused:
+        # Verify even the unselected alternative remains a usable amount.
+        try:
+            currency = fields[c.first(fields,c.CURRENCY)]
+            for i, spec in cols.items():
+                c.candidates(lines, fields, {i:spec}, currency, {})
+        except (Invalid, Question):
+            reused = False
     if reused:
         choices = dict(choices, amount=str(fields.index(match)))
     independent = None
