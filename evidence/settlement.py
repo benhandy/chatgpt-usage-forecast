@@ -78,11 +78,8 @@ def _scope(doc, workspace):
         # all numeric columns happen to balance after a duplicate pair.
         description, loc = row['description']
         label = re.sub('[^a-z]', '', unicodedata.normalize('NFKD',description).casefold())
-        require(not re.search('total|summar|disput|contest|payment|balanc', label) and
-                field(description) not in (*CONTROLS, 'dispute') and
-                not re.search(r'disput|contest|subtotal|opening balance|amount due|payment received',
-                              description, re.I) and
-                label not in {'total','grandtotal','summary','invoicetotal','payment','balance','balanceforward'},
+        require(not re.search('total|summar|disput|contest|payment|balanc|amountdue|payable', label) and
+                all(field(name) not in (*CONTROLS, 'dispute', 'billed') for name in (description, label)),
                 f'{loc}. Separate settlement and dispute records from itemized charges.')
         if 'line' in row:
             require(row['line'][0] not in seen, 'Check repeated line identifiers before combining charges.')
