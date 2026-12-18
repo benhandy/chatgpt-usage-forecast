@@ -80,6 +80,8 @@ const fixture = JSON.parse(execFileSync("python3", ["-m", "evidence.follow", "ba
     await step(91);
     assert.match(await trial(), /68%/);
     assert.match(await trial(), /2\.56 under/);
+    await p.click(".trial .note summary");
+    assert.match(await p.innerText(".trial .note p"), /761.28 at 91% or .897.44 at 68%/);
     await p.click("[data-select]");
     await p.waitForSelector("#planApprove");
     assert.match(await p.innerText("dialog"), /91%[\s\S]*7,501\.28[\s\S]*7,280/);

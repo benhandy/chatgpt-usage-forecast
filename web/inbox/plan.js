@@ -238,7 +238,8 @@ export function decisionText(v, m) {
   if (!a || !v.selection) return "";
   const p = a.choice, s = v.selection;
   const match = s.action === p.action && s.percent === p.percent;
-  const goal = a.goal === "budget" ? "Meet the target with the fewest affected calls" : "Lower the first bill";
+  const goal = a.status === "partial" ? "This record alone cannot meet the target" :
+    a.goal === "budget" ? "Goal · Meet the target with the fewest affected calls" : "Goal · Lower the first bill";
   const selected = match ? "Recommended simulation" : "Manual preview";
   const alternative = match ? "" : p.percent ? ` The recommendation was ${action[p.action].toLowerCase()} at ${p.percent}%.` : " The recommendation was to keep the current setup.";
   const slow = a.slow ? " Allow for slower adoption." : "";
@@ -252,7 +253,9 @@ function preview(c, q, commit, focus) {
     "Review the planned changes",
     `<div class="kicker">Local simulation · ${c.v.selection ? "Single change" : strategyLabel(c)}</div>
  ${c.v.recommendation ? `<p>${decisionText(c.v,m)}</p>` : ""}
- <p>Estimated workspace bill as planned <strong>${m(p.bill)}</strong>.${rollout(c) ? " The 75% rollout is a risk test only." : ""}</p>
+ <p>Estimated workspace bill as planned <strong>${m(p.bill)}</strong>.${c.v.recommendation?.slow ?
+    ` At three quarters of the rollout, the estimate is ${m(rollout(c).bill)}. Only the planned percentage goes to review.` :
+    rollout(c) ? " The 75% rollout is a risk test only." : ""}</p>
  <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}.</p>
  <p>All ${n(p.protected)} protected calls in these workflows bypass changes. Approving saves a simulation here. No provider settings, real requests or charges will change.</p>
  ${p.items

@@ -77,7 +77,7 @@ function smaller(c, a) {
   if (p.action === "both" && p.percent && !(p.skipped && p.routed)) return at + ", only part of the combination applies.";
   if (a.status === "fit") {
     if (a.slow && p.percent && p.slowGap > 0)
-      return `${at} planned, reaching ${p.slowPercent}% would leave the bill ${balance(c, p.slowGap)}.`;
+      return `A ${p.percent}% plan would reach just ${p.slowPercent}% and leave you ${balance(c, p.slowGap)}.`;
     return `${at}, you’d still be ${balance(c, p.gap)}.`;
   }
   if (a.slow) return `${at}, the higher of the two bills would be ${c.m(Math.max(p.bill, p.slowBill))}.`;
@@ -103,12 +103,13 @@ function recommendation(c, r, a) {
     return a.slow ? `The first bill falls by at least ${c.m(best)} in both tests after setup. No eligible option here does better across both.` :
       `That’s ${c.m(best)} less on the first bill after setup, the largest reduction for this record.`;
   }
+  if (a.slow) return `Even at three quarters of the plan, ${p.slowPercent}% of eligible work moves and the first bill is ${balance(c, p.slowGap)} after setup. ${smaller(c, a)}`;
   return `That puts the first bill ${balance(c, p.gap)} after setup. ${smaller(c, a)}`;
 }
 
 function stress(c, p) {
   const result = p.slowGap == null ? effect(p.slowNet, c.m) : balance(c, p.slowGap);
-  return `At ¾ of the planned rollout (${p.slowPercent}% achieved), the bill would be ${c.m(p.slowBill)} · ${result}.`;
+  return `At ¾ of the rollout (rounded down to ${p.slowPercent}%), the bill would be ${c.m(p.slowBill)} · ${result}.`;
 }
 
 function restriction(c, r, p) {
@@ -145,7 +146,7 @@ function comparison(c, a, p) {
     return "This preview matches the recommendation.";
   if (!rec.percent) return `${volumes(p)}. ${p.net ? "The first bill would be " + effect(p.net, c.m) + " than today." : "The bill would stay the same."}` +
     (a.slow ? " At the slower pace, " + effect(p.slowNet, c.m) + "." : "");
-  return `You’d change ${quantity} ${compared}. ${a.slow ? "The higher of the two bills" : "The bill"} would be ${extra ? effect(extra, c.m) : "unchanged"}.`;
+  return `You’d change ${quantity} ${compared}. ${a.slow ? "Across both tests, the higher bill" : "The bill"} would be ${extra ? effect(extra, c.m) + " than the recommendation" : "unchanged"}.`;
 }
 
 function paired(r) {
@@ -176,7 +177,7 @@ function safeguards(r, p, m) {
   const limits = p.action === "clean" ? "" :
     ` Freeze both versions and the rubric. Retest offline on fresh independent, representative outcomes with at least 299 baseline passes. Require ≥95% passing, no new failures or critical misses, p95 ≤450 ms including retries, and ${n(r.assumptions.fallbackBps / 100)}% sent back to the original model.`;
   const duplicates = p.action === "route" ? "" : " Verify duplicate IDs and preserve every distinct outcome.";
-  return `${limits}${duplicates} Stop on any breach, scope change or cost above ${m(allIn(p))} for this work. Restore the original setup and review with the owner. Require independent validation before expanding.`;
+  return `${limits}${duplicates} Stop on any breach or scope change. For this work, stop above ${m(allIn(p))} at ${p.percent}% or ${m(BigInt(p.before) - BigInt(p.slowNet))} at ${p.slowPercent}%. Reprice other volumes before proceeding. Restore the original setup and review with the owner. Require independent validation before expanding.`;
 }
 
 function volumes(p) {
@@ -286,7 +287,7 @@ function answer(c, r, a, p, manual, constraint) {
     ${p.action === "clean" && r.projection && p.percent ? "<p>Keep the current model. Only duplicate removal passed the checks.</p>" : ""}
     <p>${esc(reason)}</p>
     <small class="trialPrinted">${esc(printed)}</small>
-    ${manual || p.percent ? `<small>${total}<br>Estimated bill ${manual || a.status === "save" ? billText(c, p) : m(p.bill)}</small>` :
+    ${manual || p.percent ? `<small>${total}<br>${a.slow ? "Bill as planned" : "Estimated bill"} ${manual || a.status === "save" || a.slow ? billText(c, p) : m(p.bill)}</small>` :
       p.gap > 0 ? `<small>Unchanged bill · ${billText(c, p)}</small>` : ""}`;
 }
 
