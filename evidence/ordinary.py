@@ -191,7 +191,10 @@ def _may_hold_money(sheet):
             if any(symbol in cell for symbol in '$€¥£¢') or c.key(cell) in c.CURRENCY:
                 return True
             amounts |= bool(re.search(r'(?i)\b(?:amount|charges?|balance|total|cost|price|credits?|refunds?|tax|vat|gst|payments?|prepaid|adjustments?|discounts?|rebates?)\b',cell))
-            numbers |= bool(re.search(r'\d',cell))
+            # Free-form references often contain digits, but are not amounts.
+            numbers |= bool(re.fullmatch(r'[+()\d.,\s-]+',cell.strip()))
+            if re.search(r'(?i)\b(?:credits?|refunds?|tax|payments?|prepaid|adjustments?|total|cost)\b.*\d', cell):
+                return True
     return amounts and numbers
 
 
