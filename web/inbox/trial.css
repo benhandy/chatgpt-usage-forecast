@@ -89,8 +89,8 @@
 }
 .trialExact input::-webkit-inner-spin-button,
 .trialExact input::-webkit-outer-spin-button { appearance: none; margin: 0 }
-#work .trialExact select { width: 26px; border: 0; color: transparent }
-.trialExact option { color: var(--ink); background: var(--paper) }
+#work .trialExact select { width: 26px; border: 0; color: transparent; text-indent: -8em }
+.trialExact option { text-indent: 0; color: var(--ink); background: var(--paper) }
 .trialExact::after {
   content: "";
   width: 6px;

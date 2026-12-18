@@ -118,6 +118,7 @@ export async function api(payload) {
   const sample = example && !payload.upload;
   const response = await fetch(sample ? "/example-data" : "/opportunities", {
     method: "POST",
+    keepalive: payload.op === "forget",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
