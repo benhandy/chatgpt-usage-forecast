@@ -24,3 +24,18 @@ class LinkedTest(unittest.TestCase):
             self.assertFalse(read(**bad)['ready'])
         for end in (['R1','2026-03-02','3'],['R2','2026-03-02','4'],['R2','invalid','3']):
             self.assertFalse(read(Payments=tabs['Payments'][:-1]+[end])['ready'])
+
+    def test_choose_by_source_location_without_returning_account_or_invoice(self):
+        a = (b'Invoice\nInvoice number,secretA\nAccount,clientA\nCurrency,USD\n'
+             b'Description,Qty,Rate,Amount\nUsage,1,4,4\nSubtotal,4\nAmount due,4\n')
+        b = a.replace(b'A\n',b'B\n').replace(b'4',b'6')
+        raw = a+b'\n'+b
+        q = review([raw])[0]['items'][0]['question']
+        self.assertNotIn('secret', str(q))
+        self.assertNotIn('client', str(q))
+        for option, due in zip(q['options'], ('4','6'), strict=True):
+            choices = {'0':{'invoice':option['value']}}
+            self.assertEqual(review([raw],choices)[0]['due'], due)
+            self.assertFalse(review([raw+b'\n'],choices)[0]['ready'])
+        for altered in (a,b.replace(b'due,6',b'due,5')):
+            self.assertNotIn('question',review([a+b'\n'+altered])[0]['items'][0])

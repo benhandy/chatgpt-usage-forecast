@@ -298,6 +298,11 @@ def _parse(raw, choices, memory, item, *, standalone=False, crosswalk=None, work
     doc = structured_bill.extract(raw)
     if doc is None:
         sheets = tables.read(raw)
+        if standalone and crosswalk is None and workspace_scope is None and regions.interest(sheets):
+            from .bundles import choose
+            selected = choose(sheets, raw, choices, item)
+            if selected:
+                return selected
         doc = regions.extract(sheets)
     if doc is not None:
         require(standalone, 'Review each itemized statement separately. No balances were combined.')
