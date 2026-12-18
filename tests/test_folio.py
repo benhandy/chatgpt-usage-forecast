@@ -96,9 +96,11 @@ Line ID,Service date,Description,Quantity,Unit price,Amount
         for extra in (
                 dict(references=[dict(label='Disputed item (included in subtotal)',value='Compute')]),
                 dict(items=[dict(row,record_type='summary'),row]),
+                dict(summary=dict(items=[row,dict(row,rate='-1.25',amount='-2.50')])),
                 dict(items=[dict(row,service_start='2026-01-01',service_end_inclusive='2026-01-31'),row]),
                 dict(items=[dict(row,currency='USD'), row])):
             self.assertFalse(ordinary.review([json.dumps(bill | extra).encode()])[0]['ready'])
+        self.assertFalse(ordinary.review([b'Page 000001 of 000002\n' + BILL])[0]['ready'])
         self.assertFalse(ordinary.review([b'Page 1 of 2\n' + BILL])[0]['ready'])
 
     def test_dispute_reference_by_id(self):

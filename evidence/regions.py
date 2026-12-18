@@ -13,8 +13,7 @@ _LABELS = {('record type', 'label', 'value'), ('header', 'value'),
            ('account movement', 'value'), ('invoice particulars', 'entry'),
            ('field', 'value'), ('label', 'value')}
 _TITLE = re.compile(r'(?:(?:[a-z]+ ){0,4}(?:invoice|billing)|master folio|'
-                    r'usage detail|consumption|job details|balance summary|months billed individually|invoice details|line items|account summary|payment summary|'
-                    r'(?:page )?[0-9]+ of [0-9]+)', re.I)
+                    r'usage detail|consumption|job details|balance summary|months billed individually|invoice details|line items|account summary|payment summary)', re.I)
 _UNSAFE = re.compile(r'draft|provisional|cancel|supersed|void|pro ?forma|estimate|'
                      r'budget|forecast|sample|example|previous|original|other|'
                      r'amend|revis|replace|credit|disput|cents|thousand|million|micro', re.I)
@@ -145,7 +144,11 @@ def _sheet(doc, sheet, rows):
             active = None
             continue
         if len(data) == 1 and (page := re.fullmatch(r'(?:page )?([0-9]{1,5}) of ([0-9]{1,5})', first)):
+            if pending:
+                raise Invalid(error)
             pages.append(tuple(map(int, page.groups())))
+            active = None
+            continue
         tagged = first == 'detail'
         roles = _header(values[int(tagged):])
         if not roles and not active and not tagged and offset < len(rows):

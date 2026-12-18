@@ -25,6 +25,14 @@ def extract(raw):
         if section in ('items','lines','charges','lineitems','item','line','labentry','usage',
                        'ledger','servicelines','equipmentandservices','treatmentcharges'):
             require(not any(isinstance(v, (dict,list)) for v in obj.values()), UNKNOWN)
+        # A summary is a set of controls. Never descend into repeated
+        # detail under it, including offsetting charge/credit pairs.
+        controls = {'summary','totals','account','settlement','accountsummary','header','invoicedetails'}
+        tags = {folio.key(v) for k,v in obj.items() if folio.key(k) in ('record','recordtype','type')
+                and isinstance(v,str)}
+        if section in controls or tags & (controls | {'invoice'}):
+            require(all(not isinstance(v, (dict,list)) or folio.key(k) == 'references' or
+                        folio.field(k) == 'dispute' for k,v in obj.items()), UNKNOWN)
         line = {}
         meta = []
         record = ''
@@ -35,6 +43,8 @@ def extract(raw):
                 tables._validate(value)
             doc.dispute_ids.append((obj['Disputed Line ID'], obj['Disputed Amount'], path + '.Disputed Amount'))
             return
+        if section == 'disputes':
+            raise tables.Invalid(UNKNOWN)
         for label, value in obj.items():
             tables._validate(label)
             require(len(label) <= 64, UNKNOWN)
