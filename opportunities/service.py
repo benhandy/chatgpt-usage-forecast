@@ -107,10 +107,10 @@ def handle(path, request, data, simulated):
     op=request['op']
     v=book(data, data['evidence']['end'] if simulated else utc().date().isoformat(),
            op=='actors',strict=not simulated)
-    return dispatch(path,request,dict(v,simulated=simulated))
+    return dispatch(path,request,dict(v,simulated=simulated), original=data)
 
 
-def dispatch(path,request,v):
+def dispatch(path,request,v, *, original=None):
     op=request['op']
     if not v['simulated']:
         check(v['recorded'] <= utc().strftime('%Y-%m-%dT%H:%M:%SZ'), 'Record is in the future.')
@@ -136,10 +136,13 @@ def dispatch(path,request,v):
         if op == 'archive':
             check(request.keys() == {'op','snapshot'})
             return {'saved':saved}
+        request = dict(request)
+        proposed = request.pop('next', None)
         check(saved and request.keys() == {'op','snapshot','digest','scenario'} |
               ({'raw'} if request.get('scenario') == 'upload' else set()))
         check(saved['digest'] == request['digest'])
-        return compare(v,saved['plan'],request['scenario'],request.get('raw'))
+        return compare(v, saved['plan'], request['scenario'], request.get('raw'),
+                       saved=saved, original=original, proposed=proposed)
     if op in ('plan','follow','choice','overview') or (isinstance(op,str) and op.startswith('bundle-')):
         from .decision import decision
         return decision(path,v,request)
@@ -238,7 +241,8 @@ def query(path, request, file=None, uploads=None):
         view = snapshot(uploads.read(token),utc().date().isoformat(),request.get('op')=='actors')
         if request['op'] in ('approve', 'bundle-approve', 'bundle-member-approve'):
             request['token'] = uploads.resolve_quote(token, request.get('token'))
-        result = dispatch(path,request,view)
+        original = decode(uploads.read(token)) if request['op'] == 'archived-follow' else None
+        result = dispatch(path,request,view, original=original)
         if request['op'] in ('preview', 'bundle-preview', 'bundle-member-preview'):
             result = uploads.bind_quote(token, result)
         uploads.used(token, request['op'])
@@ -253,5 +257,7 @@ def query(path, request, file=None, uploads=None):
         check(all(type(n) is int for n in (seed,company,month)))
         check(seed in (*SEEDS,*HELD_OUT) and 0<=company<6 and 1<=month<=12)
         return case(seed,company,month)
-    view=snapshot(read_bytes(file),utc().date().isoformat(),request.get('op')=='actors')
-    return dispatch(path,request,view)
+    raw = read_bytes(file)
+    view=snapshot(raw,utc().date().isoformat(),request.get('op')=='actors')
+    return dispatch(path,request,view,
+                    original=decode(raw) if request['op'] == 'archived-follow' else None)
