@@ -46,6 +46,10 @@ The [calculation](../opportunities/drivers.py) uses integer trillionths. For eac
 
 **Change earlier period** keeps the current comparison until a valid replacement is confirmed. **Remove comparison** drops the reference and leaves the bill and budget in place. The reference has no budget, approval or planning authority. A canceled replacement preserves the analysis. Activating another source, clearing the session, expiry or reload discards the comparison. No raw CSV is required for drill-down.
 
+## Trace the bill to work
+
+[Attach workflow evidence, compare actual periods and test a model change](workflow-review.md). Keep the original charges and budget while adding a reporting CSV or scenario. An uploaded model switch must pass the strict quality policy. The fictional walkthrough retains historical screening.
+
 ## Choose the evidence you have
 
 | What you have | What you can learn |
