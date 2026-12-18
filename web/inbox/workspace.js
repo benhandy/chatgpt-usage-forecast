@@ -134,7 +134,7 @@ async function analyze(data) {
 async function read(file) {
   if (!file.size) return { hint: "The file is empty. Choose a CSV or JSON file with records." };
   if (file.size > 16_000_000) return { hint: "Use a file of at most 16 MB." };
-  if (/\.json$/i.test(file.name)) return check(file);
+  if (/\.json$/i.test(file.name)) return check(file, true);
   if (!/\.csv$/i.test(file.name)) return { hint: "Choose a CSV or JSON file. Save spreadsheets as CSV first." };
   const bytes = await file.arrayBuffer();
   let raw;
@@ -289,7 +289,7 @@ export function createDesk({ init, hasBill, restore, release }) {
     ? '<a id="sample" target="_blank" rel="noopener" href="/demo">Try the fictional example ↗</a><small>Opens in a new tab. Your analysis stays here.</small>'
     : '<a id="sample" href="/demo">Try the fictional example →</a>';
 
-  function setup(message = "") {
+  function setup(message = "", invoice = null) {
     if (typeof message !== "string") message = "";
     draft = null;
     if (!expiry) startTimer();
@@ -325,9 +325,14 @@ export function createDesk({ init, hasBill, restore, release }) {
       try {
         const v = await read(f);
         if (!status.isConnected) return releaseToken(v.upload);
+        if (v.invoice) return setup("Invoice ready. Choose the original spending file to find the exact decision saved on this computer.", v.invoice);
+        if (invoice && !v.saved) {
+          releaseToken(v.upload);
+          return showError("No matching approval here. Choose the original file on the computer where the simulation was saved.");
+        }
         if (v.columns) return mapping(v);
         if (v.hint) return showError(v.hint);
-        review(v);
+        review(v, invoice);
       } catch {
         if (status.isConnected) showError(problem);
       } finally {
@@ -411,19 +416,26 @@ export function createDesk({ init, hasBill, restore, release }) {
     });
   }
 
-  function review(v) {
+  function review(v, invoice = null) {
     const replace = active() ? "<p>Opening replaces this tab’s previous analysis.</p>" : "";
     if (v.upload) {
-      page("Review your evidence", replace + preview(v) + hint + actions(back()), "Local JSON");
+      const saved = v.saved;
+      const receipt = saved ? `<p>Saved simulation v${saved.version} · ${saved.percent ? saved.percent + "% rollout" : saved.count + " selected"}</p>
+        <button id="openSaved" class="primary">${invoice ? "Compare with this invoice" : "Check next invoice"} →</button>` : "";
+      page("Review your evidence", replace + receipt + preview(v) + hint + actions(back()), "Local JSON");
       previewToken = v.upload;
-      const open = $("useFile");
-      open.onclick = async () => {
+      const analysis = $("useFile"), archive = $("openSaved");
+      if (archive) analysis.classList.remove("primary");
+      for (const open of [analysis, archive].filter(Boolean)) open.onclick = async () => {
+        if (analysis.disabled) return;
+        analysis.disabled = true;
+        if (archive) archive.disabled = true;
         open.disabled = true;
         open.textContent = "Opening analysis…";
         try {
           // The active source now owns the token. Cancelled opens must retire it.
           previewToken = null;
-          await init(v.upload, () => open.isConnected, v.deadline);
+          await init(v.upload, () => open.isConnected, v.deadline, open === archive ? {archive:true, invoice} : {});
         } catch {
           releaseToken(v.upload);
           if (open.isConnected) {

@@ -3,7 +3,7 @@ import { api, rows, currency, when, n } from "./common.js";
 
 // Preflight is the only request with public, field-safe rejection guidance.
 // Other HTTP failures, browser exceptions and filenames stay out of the page.
-export async function check(file) {
+export async function check(file, detectInvoice = false) {
   if (!file.size)
     return {
       hint: "The file is empty. Choose a complete spend-1 JSON document.",
@@ -18,6 +18,12 @@ export async function check(file) {
     return {
       hint: "The text encoding is invalid. Save the JSON file as UTF-8.",
     };
+  }
+  // A hint for navigation only. The server validates the file with its receipt.
+  if (detectInvoice) {
+    try {
+      if (["follow-1","follow-2"].includes(JSON.parse(raw)?.schema)) return {invoice:file};
+    } catch { /* Let the normal preflight provide the failure message. */ }
   }
   // The server's one-hour clock starts at preflight, never at confirmation.
   const deadline = Date.now() + 3600_000;

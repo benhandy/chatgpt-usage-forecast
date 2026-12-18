@@ -226,7 +226,21 @@ def query(path, request, file=None, uploads=None):
                 uploads.forget(token)
     if request.get('op') == 'preflight':
         check(uploads is not None and request.keys() == {'op','raw'})
-        return uploads.preflight(request['raw'])
+        pre = uploads.preflight(request['raw'])
+        # Discover only a matching historical selection. Never return a receipt
+        # or any other source's private fields from an upload preview.
+        if path and Path(path).is_file():
+            from shadow.archived import load
+            view = snapshot(uploads.read(pre['upload']), utc().date().isoformat(), False)
+            try:
+                saved = load(path, view)
+            except (ValueError, OSError):
+                saved = None
+            if saved:
+                pre['saved'] = dict(version=saved['version'],
+                                    percent=saved.get('selection', {}).get('percent'),
+                                    count=len(saved['plan']['items']))
+        return pre
     if 'upload' in request:
         check(uploads is not None)
         request = dict(request)

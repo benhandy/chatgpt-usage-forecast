@@ -307,6 +307,7 @@ function state(c, el, s, refresh) {
  ${selected && s.status === "active" ? '<button id="planPause">Pause simulation</button>' : ""}
  ${selected && s.canRollback ? '<button id="planRollback">Roll back simulation</button>' : ""}
  ${!current && !s.conflicts.length && p?.items.length ? `<button id="planPreview" class="primary">${c.v.selection ? "Review this change" : "Review full plan"} <span aria-hidden="true">→</span></button>` : ""}
+ ${receipt && s.selected ? '<a class="billLink" href="#archive">Check next invoice →</a>' : ""}
  ${receipt ? '<button id="exportPlan">Export receipt</button>' : ""}
  ${s.history.length ? '<button id="planLog" class="link">Plan history</button>' : ""}</div>`;
   const update = async (op, fields) => {
