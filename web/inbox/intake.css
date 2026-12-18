@@ -1,0 +1,80 @@
+/* Carry the workspace's two columns through review. The claim remains
+   separate from a pending question or a failed attachment. */
+.simple main:has(#fileDeck) { margin-top: clamp(38px, 10svh, 140px) }
+.spread:has(#fileDeck) { row-gap: clamp(34px, 8svh, 85px) }
+.spread:has(#fileDeck) h1 { margin: 14px 0 20px }
+.desk:has(#fileDeck) :is(h1,h2):focus-visible { outline: none }
+.desk .fileHeadline { display: block; font-size: .87em; max-width: 10ch; line-height: 1.03 }
+.desk .filePeriod { display: block; font-size: 16px; font-weight: 550; letter-spacing: -.025em; margin-top: 22px; line-height: 1.5 }
+#readFiles { margin: 0; padding: 0; max-width: 55ch }
+#readFiles summary { display: flex; gap: 10px; align-items: center; min-height: 46px; width: fit-content; font-size: 16px; font-weight: 550 }
+#readFiles summary::-webkit-details-marker { display: none }
+#readFiles summary::after { content: "+"; font-size: 20px; font-weight: 450 }
+#readFiles[open] summary::after { content: "−" }
+#readFiles summary:hover { text-decoration: underline; text-underline-offset: 4px }
+#readFiles :is(ul,ol) { font-size: 15px; font-variant-numeric: tabular-nums; list-style: none; margin: 0; padding: 0 }
+#readFiles li { border-top: 1px solid var(--line); padding: 7px 0 }
+#readFiles h3 { margin-top: 18px }
+#readFiles .resetLayouts { margin-top: 18px }
+#readFiles .quiet { font-size: 14px }
+
+#fileDeck .tools { flex-direction: row; align-items: center; margin: 16px 0 0 }
+#fileDeck .tools .primary { font-size: 15px; min-height: 48px }
+#fileDeck :is(.fileContext, .askFile) { padding-block: 18px; border-bottom: 1px solid var(--line) }
+#fileDeck :is(.fileContext, .askFile) h2 { font-size: clamp(23px,2.2vw,32px); letter-spacing: -.047em; line-height: 1.17; font-weight: 540; margin: 0; text-wrap: balance }
+#fileDeck .askFile { padding-bottom: 0 }
+#fileDeck .askFile > small { margin: 0 0 8px }
+#fileDeck .askFile .pick { font-size: 20px; letter-spacing: -.036em; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 0 }
+#fileDeck .askFile .pick small { font-size: 15px; font-variant-numeric: tabular-nums }
+#fileDeck .askFile .pick:hover { text-decoration: underline; text-underline-offset: 4px }
+#fileDeck .fileContext p { margin-bottom: 0 }
+#fileDeck .critical, #fileAlert:not(:empty), .fileError { border-left: 2px solid; padding-left: 14px; color: var(--ink) }
+#fileAlert:not(:empty) { margin: 16px 0 }
+#layoutStatus:not(:empty) { font-size: 14px; margin-top: 14px }
+.fileSources ol { list-style: none; margin: 0; padding: 0 }
+.fileSources li { padding-block: 12px; border-bottom: 1px solid var(--line) }
+.fileSources .fileRow, .fileRow > div:last-child, .fileChoice, .fileLayout, .fileAdd {
+  display: flex; justify-content: space-between; align-items: center; gap: 0 18px; flex-wrap: wrap;
+}
+.fileRow strong { font-size: 19px; font-weight: 550; letter-spacing: -.035em }
+.fileSources small { margin-top: 0 }
+.fileSources button { font-size: 14px; font-weight: 500 }
+.fileChoice { margin-top: 8px; border-top: 1px solid var(--line); font-weight: 535 }
+.fileLayout .quiet { text-decoration: underline; text-underline-offset: 4px }
+.fileLayout small:last-child { flex-basis: 100%; font-size: 13px }
+.fileAdd { justify-content: start; gap: 0 10px; margin-top: 6px }
+#addMore { font-size: 16px; font-weight: 560; text-align: left }
+.readingFiles {
+  position: fixed; inset: auto 0 0; background: var(--paper); border-top: 1px solid;
+  display: flex; align-items: center; justify-content: center; gap: 16px;
+  font-size: 16px; padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+}
+.readingFiles button { min-height: 44px }
+
+/* Reuse the approval comparison without the original application header. */
+.simple main:has(#fileDeck):has(.outcome) { width: min(100%, 1180px); margin-top: 24px }
+.desk:has(#fileDeck):has(.outcome) h1 { font-size: 16px; letter-spacing: -.025em; margin: 0 0 14px }
+.desk .outcome :is(details,h3) { margin-top: 0; padding: 0 }
+.desk .outcome input[type=checkbox] { min-height: 0; width: 18px; height: 18px; margin: 0 10px 0 0; accent-color: var(--ink) }
+.desk .outcome .facts { margin: 14px 0 }
+.desk .outcome .facts > div { padding-block: 4px }
+.fileEvidence { display: grid; grid-template-columns: minmax(0,1.22fr) minmax(0,1fr); gap: 12px 9%; margin: 16px 0 40px }
+.fileEvidence #fileDeck { border-top: 1px solid }
+@media(max-width:850px) {
+  .simple main:has(#fileDeck) { margin-top: 24px }
+  .spread:has(#fileDeck) { row-gap: 20px }
+  .spread:has(#fileDeck) h1 { margin-block: 10px 12px }
+  .desk .filePeriod { margin-top: 12px; font-size: 15px }
+  .desk .fileHeadline { max-width: none }
+  .fileEvidence { grid-template-columns: minmax(0,1fr) }
+  #fileDeck .askFile .pick { padding-block: 12px }
+  #fileDeck :is(.fileContext,.askFile) { padding-top: 12px }
+}
+@media(forced-colors: active) {
+  #fileDeck button { padding-inline: 6px }
+}
+@media print {
+  #fileDeck .resetLayouts, #readFiles .resetLayouts, #fileDeck .fileAdd, .readingFiles,
+  .desk:has(#fileDeck):has(.outcome) > :not(#billResult) { display: none !important }
+  .desk:has(#fileDeck) .fileRow { break-inside: avoid }
+}
