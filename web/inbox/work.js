@@ -235,7 +235,11 @@ export function work(c, root) {
         // Keep the current record even if the new objective changes the leader.
         const valid = () => button.isConnected && root.isConnected;
         try {
-          if (!(await c.changeGoal(pref, valid))) return;
+          if (!(await c.changeGoal(pref, valid))) {
+            // A superseding budget edit may itself be cancelled before applying.
+            if (valid()) render(id);
+            return;
+          }
           state.selected = picked.id;
           c.preview = null;
           render(id);

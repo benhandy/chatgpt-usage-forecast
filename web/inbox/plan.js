@@ -269,7 +269,7 @@ function preview(c, q, commit, focus) {
        : "");
    })
    .join("")}
- <p>Check for mistaken duplicate removal, missed outcomes and fallback latency before any rollout.</p>
+ <p>${p.skipped ? "Verify duplicate IDs before removal. " : ""}${p.routed ? "Retest outcomes and timing including calls sent back to the original model." : "Preserve each distinct successful outcome."}</p>
  <p class="muted">Quote expires ${date(q.expires)}. Rules expire ${date(q.ruleUntil)}. All changes succeed or fail together. Pause or roll back from the receipt.</p>
  <div class="inline"><button id="planApprove" class="primary">Approve simulation</button><button id="discard">Cancel</button></div>`,
   );
@@ -306,7 +306,7 @@ function state(c, el, s, refresh) {
  <div class="inline">${current && !s.selected ? '<button id="restorePlan">Return to approved plan</button>' : ""}
  ${selected && s.status === "active" ? '<button id="planPause">Pause simulation</button>' : ""}
  ${selected && s.canRollback ? '<button id="planRollback">Roll back simulation</button>' : ""}
- ${!current && !s.conflicts.length && p?.items.length ? `<button id="planPreview" class="primary">Review full plan <span aria-hidden="true">→</span></button>` : ""}
+ ${!current && !s.conflicts.length && p?.items.length ? `<button id="planPreview" class="primary">${c.v.selection ? "Review this change" : "Review full plan"} <span aria-hidden="true">→</span></button>` : ""}
  ${receipt ? '<button id="exportPlan">Export receipt</button>' : ""}
  ${s.history.length ? '<button id="planLog" class="link">Plan history</button>' : ""}</div>`;
   const update = async (op, fields) => {
@@ -455,6 +455,8 @@ function explanation(c, test) {
 }
 export function planNotice(c) {
   const { plan: p, settings: s, v, result: r } = c;
+  if (v.selection)
+    return p.headroom < 0 ? "This preview leaves " + c.m(-p.headroom) + " over the target." : "";
   if (r.status === "infeasible")
     return "No eligible plan reaches the target. Check the target, setup limit and protected workflows.";
   if (p.headroom < 0)
@@ -502,7 +504,7 @@ function story(c) {
     ${issue ? `<p class="warning">${issue}</p>` : ""}
     ${allowance ? `<p><button id="includedCost" class="link">${label(c.index.get(r.included.id))} · ${m(r.included.amount)} →</button>
       Both models fit the allowance. Switching would add ${m(r.included.fee)} in setup.</p>` : ""}
-    ${c.upload && !empty ? "<p>Contract simulation · Ranked by planned reduction after setup. No savings verified.</p>" : ""}
+    ${c.upload && !empty && !v.selection ? "<p>Contract simulation · Ranked by planned reduction after setup. No savings verified.</p>" : ""}
     <section class="estimate" aria-label="Estimated outcome">
       ${empty ? "" : `<div class="picked">${changeRows(c, test)}</div>`}
       ${empty && c.upload ? unchanged(c) : test ? line(p, test, target, m) : `<h2>${m(p.bill)} <span>estimated bill</span></h2>
@@ -619,8 +621,8 @@ export async function overview(c, root, refresh) {
     ${!ledger && limits.length ? `<p>${limits.join(" · ")}</p>` : ""}
     ${s.reserve > s.budget ? '<p class="warning">Reserve exceeds the budget. Reduce the reserve or increase the budget in Plan settings.</p>' : ""}
     </div>
-    ${ledger ? `<section id="work" aria-label="Workflow costs"></section><h2 class="planTitle" tabindex="-1">Budget plan</h2>
-      <p>A separate comparison at the supplied rollout limits. This plan ${p?.items.length ? "combines only the eligible actions listed here." : "doesn’t include any changes."}</p>` : ""}
+    ${ledger ? `<section id="work" aria-label="Workflow costs"></section><h2 class="planTitle" tabindex="-1">Budget plan at supplied limits</h2>
+      <p>This comparison stays separate from your rollout above. It ${p?.items.length ? "combines only the eligible actions listed here." : "doesn’t include any changes."}</p>` : ""}
     ${ledger && limits.length ? `<p>${limits.join(" · ")}</p>`:""}
     ${v.selection ? `<h2>Single change · ${v.selection.percent}%</h2><p>${decisionText(v,m)}</p><button id="backReview" class="link">Return to all workflows</button>` : ""}
     ${p ? story(c) : `<article class="panel"><h2>${r.status === "limited" ? "Search limit reached" : "More evidence needed"}</h2>${evidenceIssue(v, r.status)}<p><a href="#archive">Compare a past approval →</a></p><div id="bundle" tabindex="-1" aria-live="polite">Checking saved decisions…</div></article>`}

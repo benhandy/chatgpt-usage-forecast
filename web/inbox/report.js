@@ -128,7 +128,7 @@ function financeView(c) {
   return {
     ...c, v:view, index:new Map(rows.map(r => [r.id,r])), settings:settings(c.settings),
     plan:plan && {...plan, items:plan.items.map(clean)},
-    follow:follow && {...follow, rows:follow.rows.map(({owner, workflow, ...r}) => clean(r))},
+    follow:follow && {...follow, rows:follow.rows.map(({owner, workflow, ...r}) => ({...clean(r), workflow:key(r)}))},
     archive:c.archive && {...c.archive, selection:selection(c.archive.selection)},
     advice:new Map([...c.advice.values()].map(a => [key(a), clean(a)])),
   };
