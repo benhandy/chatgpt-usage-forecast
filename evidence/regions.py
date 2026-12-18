@@ -13,7 +13,7 @@ _LABELS = {('record type', 'label', 'value'), ('header', 'value'),
            ('account movement', 'value'), ('invoice particulars', 'entry'),
            ('field', 'value'), ('label', 'value')}
 _TITLE = re.compile(r'(?:(?:[a-z]+ ){0,4}(?:invoice|billing)|master folio|'
-                    r'usage detail|consumption|job details|balance summary|months billed individually|invoice details|line items|account summary|payment summary)', re.I)
+                    r'usage detail|consumption|job details|months billed individually|invoice details|line items)', re.I)
 _UNSAFE = re.compile(r'draft|provisional|cancel|supersed|void|pro ?forma|estimate|'
                      r'budget|forecast|sample|example|previous|original|other|'
                      r'amend|revis|replace|credit|disput|cents|thousand|million|micro', re.I)
@@ -231,6 +231,19 @@ def extract(sheets):
     if not interest(sheets):
         return None
     doc = Document()
+    if len(sheets) == 1 and sheets[0][1]:
+        index, rows = sheets[0]
+        headers = rows[0][1]
+        if _CONTROLS <= {field(v) for v in headers} and len(rows) > 1:
+            def register():
+                for rn, cells in rows[1:]:
+                    if len(cells) > len(headers):
+                        raise Invalid('Check the extra columns after the invoice headings.')
+                    yield [(label, cells[i] if i < len(cells) else '', _location(index,rn,i))
+                           for i,label in enumerate(headers)]
+            result = wide(register())
+            if result:
+                return result
     owned = set()
     for sheet, rows in sheets:
         if not rows:
@@ -242,3 +255,44 @@ def extract(sheets):
     if len({frozenset(line) for line in doc.lines}) > 1:
         raise Invalid('Check the line headings across all sections.')
     return doc
+
+
+def wide(rows):
+    """Recognize a flat register with settlement columns on exactly one line.
+
+    Each input row is a list of (heading, value, location). Empty settlement
+    cells on earlier rows are missing controls, never implied zero payments.
+    """
+    doc = Document()
+    schema = None
+    closed = False
+    for row in rows:
+        if not len(doc.lines) % 128:
+            checkpoint()
+        labels = [label for label, _, _ in row]
+        roles = [column(label) for label in labels]
+        if schema is None:
+            if not _CONTROLS | {'qty', 'rate', 'amount'} <= set(roles):
+                return None
+            schema = set(labels)
+        if (closed or set(labels) != schema or len(roles) != len(set(roles))
+                or not {'currency', 'description'} <= set(roles)
+                or not set(roles) <= _CONTROLS | _DETAIL | _SCOPE | {'issued', 'due_date'}):
+            raise Invalid('Use one invoice with unique columns and a single closing balance on the last line.')
+        line = {}
+        controls = 0
+        for role, (_, value, loc) in zip(roles, row):
+            if role in _CONTROLS and not value.strip():
+                continue
+            if not value.strip():
+                raise Invalid(f'{loc}. Include each item and its invoice details.')
+            if role in _DETAIL:
+                line[role] = value.strip(), loc
+            elif role != 'asset':
+                doc.fields.append((role, value.strip(), loc))
+                controls += role in _CONTROLS
+        if controls and controls != len(_CONTROLS):
+            raise Invalid('Keep all settlement figures together on the last item.')
+        closed = bool(controls)
+        doc.lines.append(line)
+    return doc if doc.lines else None

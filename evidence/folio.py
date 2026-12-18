@@ -22,17 +22,17 @@ def _aliases(**groups):
 
 
 _FIELDS = _aliases(
-    issuer='issuedby supplier vendor provider issuer seller from',
+    issuer='company issuedby supplier vendor provider issuer seller from',
     customer='billto billedto customer client buyer',
     invoice='batchinvoice taxinvoice taxinvoiceno quarterlyinvoice invoice invoicenumber invoiceno currentinvoice currentinvoicenumber',
     internal='invoiceid internalinvoiceid',
     account='account billingaccountnumber accountid accountnumber billingaccountid accountno billingaccount',
     revision='revision',
-    reference='poreference previousinvoicenumber jobnumber purchaseordernumber deliveryreference customerpo projectcode ordernumber po purchaseorder originalinvoice',
+    reference='engagement trackingid workorder poreference previousinvoicenumber jobnumber purchaseordernumber deliveryreference customerpo projectcode ordernumber po purchaseorder originalinvoice',
     issued='issuedate invoicedate issuedon dateissued',
     due_date='paymentduedate duedate payby',
     currency='amountsin billcurrency ratesin pricingcurrency ' + ' '.join(CURRENCY),
-    workspace='workspace workspaceid',
+    workspace='tenant workspace workspaceid',
     start='serviceperiodstart servicestart',
     end='serviceperiodendinclusive serviceendinclusive',
     prior='openingbalance priorbalance balancebroughtforward previousbalance balanceforward beginningbalance',
@@ -51,7 +51,7 @@ _COLUMNS = _aliases(
     asset='node part',
     basis='per ratebasis pricebasis',
     line='line pos jobid ticketentry ' + ' '.join(ID),
-    description='details caption supply meter gpusku index license entitlement vault subscription workstream operation plantorservice movement installationitem functionitem scope productionservice workperformed deliverable equipmentorservice productorservice labactivity exhibitservice postingnarrative servicecategory workpackage provision fabricationdetail item description service product sku resource model task activity article workload productname servicedescription itemdescription',
+    description='usagetype details caption supply meter gpusku index license entitlement vault subscription workstream operation plantorservice movement installationitem functionitem scope productionservice workperformed deliverable equipmentorservice productorservice labactivity exhibitservice postingnarrative servicecategory workpackage provision fabricationdetail item description service product sku resource model task activity article workload productname servicedescription itemdescription',
 )
 
 

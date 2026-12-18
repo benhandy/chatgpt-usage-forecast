@@ -17,6 +17,24 @@ def extract(raw):
             isinstance(v, (dict, list)) or folio.field(k) in ('payable','dispute')
             for k, v in obj.items()) for _, obj in records):
         return None
+    if records and isinstance(records[0][1], dict) and 'payable' in {
+            folio.field(label) for label in records[0][1]}:
+        from .regions import wide
+
+        def register():
+            for number, obj in records:
+                require(isinstance(obj, dict), UNKNOWN)
+                row = []
+                for label, value in obj.items():
+                    require(isinstance(value, str) and len(label) <= 64, UNKNOWN)
+                    tables._validate(label)
+                    tables._validate(value)
+                    row.append((label,value,f'Record {number-1}.{label}'))
+                yield row
+        if all(isinstance(v, str) for v in records[0][1].values()):
+            doc = wide(register())
+            if doc:
+                return doc
     doc = folio.Document()
 
     def visit(obj, path, section=''):

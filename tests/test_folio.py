@@ -109,3 +109,16 @@ Line ID,Service date,Description,Quantity,Unit price,Amount
         raw += b'Disputed Line ID,Disputed Amount,Status\n02,-1.20,"Disputed, included in amount due"\n'
         self.assertTrue(ordinary.review([raw])[0]['contested'])
         self.assertFalse(ordinary.review([raw.replace(b'02,-1.20',b'2,-1.20')])[0]['ready'])
+
+    def test_control_columns_are_never_line_items(self):
+        bill = (b'Invoice number,Currency,Description,Quantity,Unit price,Amount,Subtotal,Opening balance,Payments,Amount due\n'
+                b'101,USD,Compute,2,2.00,4.00,,,,\n101,USD,Storage,3,1.00,3.00,7.00,2.00,1.00,8.00\n')
+        view = ordinary.review([bill])[0]
+        self.assertEqual((view['total'],view['due']), ('7','8'))
+        for bad in (bill.replace(b',,,,', b',7,2,1,8'), bill.replace(b'101,USD,Storage',b'102,USD,Storage')):
+            self.assertFalse(ordinary.review([bad])[0]['ready'])
+
+    def test_summary_cannot_restate_a_pair(self):
+        pair = b'Description,Qty,Rate,Amount\nUsage,1,5,5\nCredit,1,-5,-5\n'
+        raw = BILL.replace(b'Subtotal,', b'Account Summary\n' + pair + b'Subtotal,')
+        self.assertFalse(ordinary.review([raw])[0]['ready'])
