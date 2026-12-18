@@ -58,7 +58,7 @@ function simulation(c, context) {
         .slice(0, 4)
         .map((a) => [
           label(index.get(a.id)) +
-            `<br><small>${esc(index.get(a.id).owner || "Owner unknown")}</small>`,
+            (v.simulated ? `<br><small>${esc(index.get(a.id).owner || "Owner unknown")}</small>` : ""),
           action[a.action],
           m(a.fee),
           m(a.net),
@@ -100,12 +100,47 @@ function source(v, p, coverage) {
   </div>`;
 }
 
-export function finance(c) {
+// Keep the local record names in Workspace. The shareable brief ties amounts
+// together with aliases that have meaning only within this export.
+function financeView(c) {
+  const { v, plan, follow } = c;
+  if (v.simulated) return c;
+  const ids = new Map(v.rows.map((r, i) => [r.id, "Record " + (i + 1)]));
+  const key = r => ids.get(r.id);
+  const settings = s => ({ ...s, exclude: s.exclude.map(id => ids.get(id)) });
+  const selection = s => s && ({
+    id:key(s), action:s.action, percent:s.percent,
+    ...(s.basis ? {preference:s.basis.preference} : {}),
+  });
+  const clean = a => a && ({...a, id:key(a)});
+  const rows = v.rows.map(r => ({
+    id:key(r), workflow:key(r), start:r.start, end:r.end, amount:r.amount,
+    requests:r.requests, protected:r.protected, eligible:r.eligible,
+    duplicates:r.duplicates, outcomes:r.outcomes, reasons:r.reasons,
+  }));
+  const view = {
+    workspace:"Local analysis", source:"Local import", simulated:false,
+    policy:v.policy, start:v.start, end:v.end, recorded:v.recorded,
+    revision:v.revision, currency:v.currency, amount:v.amount, budget:v.budget,
+    fingerprint:v.fingerprint, coverage:v.coverage, totals:v.totals, rows,
+    selection:selection(v.selection), recommendation:clean(v.recommendation),
+  };
+  return {
+    ...c, v:view, index:new Map(rows.map(r => [r.id,r])), settings:settings(c.settings),
+    plan:plan && {...plan, items:plan.items.map(clean)},
+    follow:follow && {...follow, rows:follow.rows.map(({owner, workflow, ...r}) => clean(r))},
+    archive:c.archive && {...c.archive, selection:selection(c.archive.selection)},
+    advice:new Map([...c.advice.values()].map(a => [key(a), clean(a)])),
+  };
+}
+
+export function finance(ctx) {
+  const c = financeView(ctx);
   const { v, plan: p, m, settings: s, follow: f, strategy } = c;
   const { issues, coverage } = recordedEvidence(v);
   const chosen = new Map(p?.items.map((a) => [a.id, a]));
   const later = new Map(f?.rows.map((a) => [a.id, a]));
-  const context = p
+  const context = v.recommendation ? "Single change" : p
     ? (c.result.status === "infeasible" ? "No fit · " : "") + strategyLabel(c)
     : c.result.status === "limited"
       ? "Incomplete search"
@@ -133,6 +168,7 @@ export function finance(c) {
       <div class="briefBrand"><span class="brand"><img src="/mark.svg" width="25" height="24" alt="">yawn.spend</span>Finance brief</div>
       <div class="kicker">${when(v)} · Closed period · ${esc(v.currency)}</div>
       <h2>${workspacePosition(c, issues)}</h2>
+      ${!v.simulated ? "<p>Private labels omitted. Record numbers apply only to this brief.</p>" : ""}
       ${c.archive?.policy==="legacy-v1"?"<p>Historical screening allowed some new failures.</p>":""}
       ${issues.length ? `<p>${issues.join(" ")}</p>` : ""}
       <div class="summary${stats.some(([, amount]) => amount.length > 10) ? " wideAmounts" : ""}">${stats.map(([k, x]) => `<div><span>${k}</span><b>${x}</b></div>`).join("")}</div>
@@ -148,7 +184,11 @@ export function finance(c) {
       "finance.json",
       JSON.stringify(
         {
-          schema: "finance-2",
+          schema: v.simulated ? "finance-2" : "finance-3",
+          ...(!v.simulated && !c.archive ? {
+            standalone: v.recommendation ? [v.recommendation] : [...c.advice.values()],
+            searchLimited: c.limited,
+          } : {}),
           screeningPolicy: c.archive?.policy ?? v.policy,
           intervention: c.archive?.selection ?? v.selection,
           scale: 1e6,
@@ -203,8 +243,16 @@ export function finance(c) {
         "savings_status",
         "screening_policy",
         "single_rollout_percent",
+        "standalone_goal",
+        "standalone_require_slow",
+        "standalone_status",
+        "standalone_action",
+        "standalone_percent",
+        "standalone_bill_micros",
+        "standalone_slow_bill_micros",
       ],
       ...v.rows.map((r) => {
+        const rec = c.archive ? null : v.recommendation?.id === r.id ? v.recommendation : c.advice.get(r.id);
         const a = chosen.get(r.id),
           b = later.get(r.id);
         return [
@@ -249,6 +297,8 @@ export function finance(c) {
           "unverified",
           c.archive?.policy ?? v.policy,
           (c.archive?.selection ?? v.selection)?.percent,
+          rec?.goal, rec?.slow, rec?.status, rec?.choice.action, rec?.choice.percent,
+          rec?.choice.bill, rec?.choice.slowBill,
         ];
       }),
     ];
