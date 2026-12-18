@@ -96,3 +96,26 @@ python3 dashboard.py --demo
 The connected test uses a disposable local policy, CLI, stdio MCP and a
 one-use handoff. It makes no provider request. Synthetic successes cannot
 estimate accuracy for a customer or establish authorization to pay.
+
+## Structured records
+
+For supported JSON and JSON Lines, the reader can follow explicit parent
+references, reconstruct labeled column tables and verify out-of-order events.
+A catalog join needs an exact one-to-one match among prices, metered quantities
+and charges. A missing, duplicate or unmatched item stops the calculation.
+Numbered pages need one sequence, a header on the first page, a common
+invoice ID and a summary on the last page. A missing page with no surviving
+evidence of its existence cannot be detected.
+
+An included dispute needs a signed reference or an explicit, supported
+inclusion statement tied to one identifiable line. Conflicting flags stop
+the review. Arbitrary text, paid status and issuer intent cannot be verified
+by this reader. When in doubt, compare the original document with the checks.
+
+Run the additional offline tests with these commands.
+
+```sh
+for suite in bill_events item_links record_tables; do
+  python3 -B -m unittest discover -s tests -p "test_${suite}.py"
+done
+```
