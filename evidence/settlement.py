@@ -89,6 +89,8 @@ def _scope(doc, workspace):
             except ValueError:
                 raise Invalid('Check the statement dates. Use YYYY-MM-DD.') from None
     if 'start' in fields and 'end' in fields:
+        require(all('service_date' not in r or fields['start'][0] <= r['service_date'][0] <= fields['end'][0]
+                    for r in doc.lines), 'Check service dates against the statement period.')
         require('period' not in fields and not any('period' in row for row in doc.lines),
                 'Check overlapping service date fields.')
         require(fields['start'][0] <= fields['end'][0], 'Check service dates.')
@@ -158,11 +160,12 @@ def _read(doc, fields, style):
         require(line in by_id, f'{loc}. Check the disputed line reference.')
         disputes.add((by_id[line], _number(raw, style)))
     adjustments = {k:cash(fields[k][0]) for k in ADJUSTMENTS if k in fields}
-    return adjustments.get('billed',subtotal), prior, paid, due, rows, disputes, subtotal, adjustments
+    receipts = [_number(value, style) for value, _ in doc.receipts]
+    return adjustments.get('billed',subtotal), prior, paid, due, rows, disputes, subtotal, adjustments, receipts
 
 
 def _check(doc, fields, values):
-    subtotal, prior, paid, due, rows, disputes, printed_lines, adjustments = values
+    subtotal, prior, paid, due, rows, disputes, printed_lines, adjustments, receipts = values
     code = fields['currency'][0]
 
     def show(n):
@@ -219,6 +222,12 @@ def _check(doc, fields, values):
             'Ask the issuer for one annotation per disputed line.')
     require(matches.keys() == disputes, 'Match each dispute to one signed line amount and description.')
     require(paid is None or paid >= 0, 'Confirm whether this payment is a reversal.')
+    if receipts:
+        if min(receipts) < 0 or sum(receipts) != paid:
+            raise Mismatch('paid', 'The receipts differ from the payments on the statement. Check the payment records.')
+        notes.append(f'{len(receipts)} receipts match {show(paid)} paid. Counted once.')
+        for (raw, loc), value in zip(doc.receipts[:100], receipts):
+            notes.append(f'{loc} · Payment {show(value)}')
     if adjustments:
         require('billed' in adjustments and adjustments.get('promotion',0) <= 0,
                 'Include the invoice total and show promotional credits as negative amounts.')
@@ -298,7 +307,7 @@ def review(doc, choices, item, workspace):
     require(style in readings, FORMAT)
     values = readings[style]
     notes = _check(doc, fields, values)
-    subtotal, prior, paid, due, rows, disputes, printed_lines, adjustments = values
+    subtotal, prior, paid, due, rows, disputes, printed_lines, adjustments, receipts = values
     item.update(role='Invoice', notes=notes)
     if ambiguous:
         notes.insert(0, 'Decimal convention confirmed for this file only.')
@@ -338,5 +347,7 @@ def review(doc, choices, item, workspace):
     if 'issued' in fields:
         notes.append(f"{fields['issued'][1]} · Issued {fields['issued'][0]}")
     if 'start' in fields and 'end' in fields:
+        require(all('service_date' not in r or fields['start'][0] <= r['service_date'][0] <= fields['end'][0]
+                    for r in doc.lines), 'Check service dates against the statement period.')
         result.update(from_date=fields['start'][0], to_date=fields['end'][0])
     return result

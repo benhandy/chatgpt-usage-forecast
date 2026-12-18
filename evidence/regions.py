@@ -305,6 +305,33 @@ def _sheet(doc, sheet, rows):
     return (len(doc.lines) > lines, bool(roles & {'invoice', 'internal'}), bool(roles & _MONEY))
 
 
+def _receipts(doc, sheet, rows):
+    """Linked payment detail is evidence for one control, never another charge."""
+    if len(rows) < 3:
+        return False
+    header = tuple(key(v) for v in rows[1][1])
+    if header not in {('receiptid','posted','paymentamount'), ('paymentid','posteddate','amount')}:
+        return False
+    identity = rows[0][1]
+    if len(identity) != 2 or field(identity[0]) != 'invoice' or not identity[1].strip() or doc.receipts:
+        raise Invalid(_JOIN)
+    doc.fields.append(('invoice', identity[1].strip(), _location(sheet, rows[0][0], 1)))
+    seen = set()
+    for number, cells in rows[2:]:
+        checkpoint()
+        if len(cells) != 3 or not all(v.strip() for v in cells) or cells[0].strip() in seen:
+            raise Invalid('Supply one amount per unique payment ID.')
+        seen.add(cells[0].strip())
+        try:
+            valid = date.fromisoformat(cells[1]).isoformat() == cells[1]
+        except ValueError:
+            valid = False
+        if not valid:
+            raise Invalid('Use YYYY-MM-DD for payment dates.')
+        doc.receipts.append((cells[2].strip(), _location(sheet, number, 2)))
+    return True
+
+
 def extract(sheets):
     """Each component may occupy its own sheet, but cannot have two owners."""
     if not interest(sheets):
@@ -323,14 +350,27 @@ def extract(sheets):
             result = wide(register())
             if result:
                 return result
-    owned = set()
+    # A second item schedule must carry its own explicit parent key.
+    # Settlement checks exact identity equality before adding any money.
+    components = []
     for sheet, rows in sheets:
         if not rows:
             continue
-        parts = {i for i, present in enumerate(_sheet(doc, sheet, rows)) if present}
-        if not parts or parts & owned:
+        if _receipts(doc, sheet, rows):
+            components.append((False, True, False))
+            continue
+        parts = _sheet(doc, sheet, rows)
+        if not any(parts):
             raise Invalid(_JOIN)
-        owned.update(parts)
+        components.append(parts)
+    detail, owners, controls = map(sum, zip(*components))
+    if controls > 1:
+        raise Invalid(_JOIN)
+    if owners > 1 or detail > 1 or doc.receipts:
+        independent = sum(not lines and not closing for lines, _, closing in components)
+        if (owners != len(components) or independent > int(bool(doc.receipts))
+                or not controls or not detail):
+            raise Invalid(_JOIN)
     if len({frozenset(line) for line in doc.lines}) > 1:
         raise Invalid('Check the line headings across all sections.')
     return doc

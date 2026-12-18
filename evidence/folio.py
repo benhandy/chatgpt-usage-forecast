@@ -7,6 +7,7 @@ from .charges import COST, CURRENCY, ID
 
 @dataclass
 class Document:
+    receipts: list[tuple[str, str]] = factory(default_factory=list)
     dispute_ids: list[tuple[str, str, str]] = factory(default_factory=list)
     fields: list[tuple[str, str, str]] = factory(default_factory=list)
     lines: list[dict[str, tuple[str, str]]] = factory(default_factory=list)
