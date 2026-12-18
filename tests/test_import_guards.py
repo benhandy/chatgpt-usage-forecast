@@ -81,3 +81,12 @@ class ImportGuards(unittest.TestCase):
                 self.assertFalse(review([data.replace(b'03,2,Service', b'03,1,Service')])[0]['ready'])
         overlap = data.replace(b'Line number',b'Line ID').replace(b'03,2,Service,7',b'03,1,Service,3')
         self.assertFalse(review([overlap])[0]['ready'])
+
+    def test_public_example_rebuilds_and_reconciles(self):
+        from benchmark.reconciliation.example import example
+        from pathlib import Path
+        copy = Path(__file__).resolve().parents[1]/'examples/imports/departments.xlsx'
+        self.assertEqual(copy.read_bytes(), example())
+        result = review([example()])[0]
+        self.assertTrue(result['reconciled'])
+        self.assertEqual((result['total'],result['due']), ('200','215'))
