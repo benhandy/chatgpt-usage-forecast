@@ -43,6 +43,24 @@ class FactsTest(TestCase):
         self.assertNotIn('champion', json.dumps(public))
         self.assertIsNone(candidate)
 
+    def test_incomplete_critical_pair_is_unknown(self):
+        row = dict(self.checks[0], baselinepass='unknown')
+        public, candidate = assess(dict(quality=[row]))
+        self.assertIsNone(candidate)
+        self.assertIn('0 valid pairs', str(public))
+        self.assertIn('critical failure status unknown', public['summary'])
+        self.assertNotIn('0 new failures', str(public))
+        self.assertIn('1 incomplete check', str(public))
+
+    def test_partial_scope_is_distinct_from_conflict(self):
+        traffic = dict(self.traffic, project=self.deployment['project'])
+        for correction, note in [({}, 'shared scope'), ({'deploymentid':'other'}, 'IDs differ'),
+                                 ({'project':'other'}, 'Projects differ')]:
+            public, doc = assess(dict(deployment=[self.deployment], routing=[dict(traffic, **correction)]))
+            self.assertIsNone(doc)
+            self.assertIn('51%', public['summary'])
+            self.assertIn(note, public['detail'])
+
     def test_no_guessed_time_or_rounded_share(self):
         del self.deployment['targetpercent']
         public, _ = assess(dict(deployment=[dict(self.deployment, plannedshare='0.68',
@@ -181,6 +199,15 @@ class ApprovalTest(TestCase):
         for key in ('deployment', 'routing', 'usage'):
             _, _, r = self.review({**tables, key:tables[key] * 2})
             self.assertTrue(not r or r['verdict'] == 'review')
+
+    def test_no_rounding_fractional_measured_exposure(self):
+        tables = self.tables()
+        tables['routing'][0]['switched'] = '5441'
+        public, _, record = self.review(tables)
+        self.assertNotIn('%', public['summary'])
+        self.assertIn('5,441', public['summary'])
+        self.assertEqual(record['verdict'], 'review')
+        self.assertIsNone(record['estimated'])
 
     def test_incomplete_inputs_remain_uncertain(self):
         tables = self.tables()

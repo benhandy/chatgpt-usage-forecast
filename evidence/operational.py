@@ -139,21 +139,59 @@ def _routing(rows):
 
 
 def _quality(rows):
-    lost = gained = flagged = unclear = 0
+    lost = gained = flagged = incomplete = 0
+    unknown = False
     for row in rows:
+        try:
+            critical = _flag(row['critical'])
+        except KeyError:
+            critical = None
         try:
             before = _pass(_field(row, BASE))
             after = _pass(_field(row, CANDIDATE))
-            lost += before and not after
-            gained += not before and after
-            flagged += _flag(row['critical']) and before and not after
         except (ValueError, KeyError):
-            unclear += 1
-    detail = (f'{len(rows):,} paired records · {lost:,} new failure{"s" if lost != 1 else ""}'
-              f' · {gained:,} gain{"s" if gained != 1 else ""}.')
-    if unclear:
-        detail += f' {unclear:,} incomplete checks.'
-    return detail, bool(flagged)
+            incomplete += 1
+            unknown |= critical is True
+            continue
+        lost += before and not after
+        gained += not before and after
+        flagged += critical is True and before and not after
+        unknown |= critical is None and before and not after
+    valid = len(rows) - incomplete
+    detail = f'{valid:,} valid pair{"s" if valid != 1 else ""}'
+    if valid:
+        detail += (f' · {lost:,} new failure{"s" if lost != 1 else ""}'
+                   f' · {gained:,} gain{"s" if gained != 1 else ""}')
+    if incomplete:
+        detail += f' · {incomplete:,} incomplete check{"s" if incomplete != 1 else ""}'
+    return detail + '.', bool(flagged), unknown
+
+
+def _link_status(deployments, routes, tests):
+    """Report conflicts without treating partial overlap as identity."""
+    if len(deployments) != 1 or len(routes) > 1:
+        return 'Several records could apply. The reports are not linked.'
+    change = deployments[0]
+    missing = any(not change.get(k) for k in CHANGE)
+    for group in (routes, tests):
+        for row in group:
+            for k in CHANGE:
+                if not (change.get(k) and row.get(k)):
+                    missing = True
+                elif change[k] != row[k]:
+                    reason = {'deploymentid':'Deployment IDs', 'project':'Projects',
+                              'periodstart':'Service dates', 'periodendexclusive':'Service dates',
+                              'provider':'Providers', 'account':'Accounts'}.get(k, 'Scopes')
+                    return f'{reason} differ. The reports are not linked.'
+    if missing:
+        return 'The reports lack a complete shared scope and period. Read them separately.'
+    try:
+        started = _timestamp(change).date().isoformat()
+        check(day(change['periodstart']) <= started < day(change['periodendexclusive']))
+        check(_status(change) in DEPLOYED)
+    except (ValueError, OverflowError):
+        return 'Check the deployment status and effective time before linking the reports.'
+    return ''
 
 
 def _describe(tables):
@@ -182,11 +220,14 @@ def _describe(tables):
             except ValueError:
                 pass
     if tests:
-        detail, failure = _quality(tests)
+        detail, failure, unknown = _quality(tests)
         facts.append(detail)
         if failure:
             critical = True
             facts.insert(0, 'A previously passing critical case now fails.')
+        elif unknown:
+            critical = True
+            facts.insert(0, 'Incomplete checks leave the critical failure status unknown.')
     if critical:
         detail = 'Review the affected checks and confirm which deployment is active.'
         action = 'Check the affected rollout'
@@ -208,6 +249,10 @@ def _describe(tables):
     else:
         detail = 'Usage alone cannot establish a billed amount.'
         action = 'Add an invoice'
+    if deployments and (routes or tests):
+        conflict = _link_status(deployments, routes, tests)
+        if conflict:
+            detail = conflict + ' ' + detail
     return dict(summary=facts[0] if facts else '', detail=detail,
                 next=action, facts=facts[1:], critical=critical)
 
