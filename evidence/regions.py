@@ -235,7 +235,7 @@ def _sheet(doc, sheet, rows):
         if (active and indices == active[0] and (not active[2] or first == 'work')
                 and any(ch.isdigit() for ch in values[active[1].index('amount') + int(active[2])])):
             # Distinguish a new metadata block from a row of the same width.
-            if _control(first) in _MONEY | {'dispute'}:
+            if _control(first) in _CONTROLS | {'dispute','billed'}:
                 raise Invalid(error)
             _line(doc, ((role, value, _location(sheet, number, i))
                         for role, (i, value) in zip(active[1], data[int(active[2]):])))
