@@ -107,10 +107,13 @@ def _scope(doc, workspace):
         description, loc = row['description']
         label = re.sub('[^a-z]', '', unicodedata.normalize('NFKD',description).casefold())
         require(not re.search('total|summar|disput|contest|payment|balanc|amountdue|payable', label) and
-                all(field(name) not in (*CONTROLS, 'dispute', *ADJUSTMENTS, 'invoice', 'internal', 'workspace', 'account', 'currency', 'expected') for name in (description, label)),
+                all(field(name) not in (*CONTROLS, 'dispute', 'billed', 'invoice', 'internal', 'workspace', 'account', 'currency', 'expected') for name in (description, label)),
                 f'{loc}. Separate settlement and dispute records from itemized charges.')
-        require(not re.search(r'void|cancelled|canceled|superseded|paidin|amountpaid|waived|reversed', label),
+        require(not re.search(r'void|cancelled|canceled|superseded|paidin|amountpaid|waived|reversed|estimate|draft|proforma|provisional', label),
                 f'{loc}. Confirm which lines are still active.')
+        if 'qty' not in row:
+            require(field(description) not in ADJUSTMENTS and label not in ('receipt','previousinvoicenumber'),
+                    f'{loc}. Separate adjustments and references from item amounts.')
         if 'period' in fields and 'period' in row:
             require(fields['period'][0] == row['period'][0], 'Check the billing period on every line.')
         if 'line' in row:
@@ -192,7 +195,9 @@ def _check(doc, fields, values):
             unkeyed.add(fingerprint)
         adjusted.extend(row[k] for k in ('rate', 'amount') if k in row and _worksheet_tail(row[k][0]))
         label = re.sub('[^a-z]', '', unicodedata.normalize('NFKD', row['description'][0]).casefold())
-        if re.search('refund|discount|rebate|credit|^return$', label):
+        if label == 'creditreversal':
+            require(amount >= 0, f'{loc}. Check the sign of the credit reversal.')
+        elif re.search('refund|discount|rebate|credit|^return$', label):
             require(amount <= 0, f'{loc}. Ask the issuer for a signed credit or discount.')
         if 'rate' in row and _worksheet_tail(row['rate'][0]):
             # One final-place unit times quantity must stay below the

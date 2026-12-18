@@ -124,3 +124,9 @@ class SettlementTest(unittest.TestCase):
                b'{"subtotal":5,"amountDue":5}')
         self.assertEqual(read(raw)['due'], '5')
         self.assertFalse(read(raw.replace(b'"items":', b'"invoiceId":"two","items":'))['ready'])
+
+    def test_itemized_adjustments_and_status(self):
+        for text in (b'Credit reversal', b'Sales tax'):
+            self.assertTrue(read(BILL.replace(b'Training', text))['ready'])
+        for text in (b'Estimated cost', b'Pro forma charge', b'Service refund'):
+            self.assertFalse(read(BILL.replace(b'Training', text))['ready'])
