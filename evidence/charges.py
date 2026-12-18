@@ -13,7 +13,7 @@ COST = {
     'total', 'totalamount', 'totalcost', 'amountpaid', 'extendedcost', 'extendedamount',
     'net', 'netamount', 'netcost', 'gross', 'grossamount', 'grosscost', 'actualcost',
     'listcost', 'listamount', 'listprice', 'discountedcost', 'spend', 'value', 'chargeamount',
-    'pretaxcost', 'costinbillingcurrency', 'costinusd', 'amountdue', 'unblendedcost',
+    'pretaxcost', 'costinbillingcurrency', 'amountdue', 'unblendedcost',
 }
 DATE = ('servicedate', 'usagedate', 'serviceperiodstart', 'periodstart', 'startdate',
         'servicestart', 'billingperiodstart', 'start', 'day', 'date', 'timestamp',
@@ -58,6 +58,8 @@ def first(fields, names):
 def amounts(fields):
     found = {}
     for i, field in enumerate(fields):
+        if field.endswith(tuple('in'+code.lower() for code in SUPPORTED)) and field[:-5] in COST:
+            field = field[:-5]+field[-3:]
         part = re.fullmatch(r'([a-z]+?)(cents?|minorunits?|minor|[a-z]{3})?', field)
         if field in COST:
             found[i] = (field, '')
@@ -265,11 +267,18 @@ def candidates(lines, fields, cols, currency, choice):
                 example = ' · '.join(f'Row {r} {fmt(n,code)}' for r, n in included[:2])
                 item['detail'] = fmt(sum(n for _, n in included), code) + ' in rows · ' + example
             choices.append(item)
+        if len(options) == 2 and all('detail' in x for x in choices) and len({n[0] for opt in options for n in opt[2]}) == 1:
+            def sum_rows(values):
+                return sum(n for (_, d), (_, n) in zip(lines, values) if d['type'] not in SUMMARY)
+            difference = abs(sum_rows(options[0][-1]) - sum_rows(options[1][-1]))
+            comparison = 'The totals differ by ' + fmt(difference, options[0][-1][0][0]) + '.' if difference else 'The totals agree. Check the basis.'
+        else:
+            comparison = 'Compare the rows before choosing.'
         if ambiguous:
             raise Question('numbers', 'How are decimals written?', choices,
-                           'A separator can mean thousands or a decimal point. Check a source row.')
+                           'A separator can mean thousands or a decimal point. ' + comparison)
         raise Question('amount', 'Which amount appears on the invoice?', choices,
-                       'These columns could change the bill. Compare the rows before choosing.')
+                       comparison)
     return options[0]
 
 
@@ -330,7 +339,11 @@ def summarize(lines, fields, cols, profile, choice):
             notes.append(f'Row {row} · {k} {fmt(n,code)} excluded · ' +
                          (f'difference {fmt(diff,code)}' if diff else 'exact match'))
         notes.append(f'{code} · {fmt(g["total"],code)} in lines · no rounding')
-    scoped = set(tuple(d.get(f) for f in ('provider','vendor','account','accountid','project','workspace'))
-                 for d in rows if d['type'] == 'service')
+    dimensions = ('provider','vendor','account','accountid','billingaccountid','workspace','workspaceid',
+                  'project','projectid','workflow','workflowid','model','modelid','product','subscriptionid',
+                  'organizationid','region','team','department','costcenter')
+    scoped = {tuple(d.get(f) for f in dimensions) for d in rows if d['type'] in ('service','fixed')}
+    if not any(any(s[:9]) for s in scoped):
+        scoped.clear()
     return dict(rows=rows, groups=groups, low=low, high=high, dates=period(low, high), dated=dated,
                 scope=scoped, notes=notes, field=fields[i], column=i, basis=profile and profile['name'])

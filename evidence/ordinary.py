@@ -26,7 +26,7 @@ def _detect(sheet):
             cols = {profile['amount']: ('cost','')}
         elif cols and (len(fields) >= 2 and (set(fields).intersection(c.CURRENCY + c.DATE + c.KIND + c.ID)
                                              or any(v[1] for v in cols.values()))):
-            role = 'invoice' if role != 'usage' or set(fields).intersection(c.ID + c.KIND) else 'reported'
+            role = 'reported' if role == 'usage' and not set(fields) & {'invoiceid','invoicenumber','billedamount','billedcost'} else 'invoice'
         if role and len(fields) >= 2 and offset + 1 < len(sheet):
             return offset, fields, role, profile, cols
     return None
@@ -45,8 +45,14 @@ def _records(data, fields, role, profile):
         if role in ('invoice','reported'):
             raw = record[fields[k]] if k is not None else ''
             # A summary can also appear as a label in the first cell.
-            if not raw and c.key(cells[0]) in ('subtotal','total','grandtotal','invoicetotal'):
-                raw = cells[0]
+            if not profile:
+                checks = {c.kind(text, None) for text in cells if 'total' in text.lower() and
+                          c.key(text) in ('subtotal','total','grandtotal','invoicetotal','statementtotal',
+                                          'totalamount','totaldue','totalcharges','totalbilled','nettotal')}
+                if checks:
+                    require(len(checks)==1 and (not raw or c.kind(raw,None) in checks),
+                            f'Row {row} contains conflicting summary and line labels.')
+                    raw = next(iter(checks))
             record['type'] = c.kind(raw, profile)
         lines.append((row, record))
     return lines
@@ -153,6 +159,22 @@ def _compare(result, bills):
         parts.append(info)
     result.update(title='Separate bills.',detail='Check the dates and scope. Overlapping exports have not been added together.')
     result['facts'].extend(x['title'] + ' · ' + x['caption'] for x in parts)
+    # Distinct unbilled extracts can be summed only with disjoint service days,
+    # unique line keys, a shared source and no competing statement or amendments.
+    if all(b['dated'] and len(b['groups']) == 1 and not next(iter(b['groups'].values()))['checks']
+           for b in bills) and all(a['high'] < b['low'] for a,b in zip(bills,bills[1:])):
+        lines = [row for b in bills for row in b['rows']]
+        sources = {(d.get('provider') or d.get('vendor'), d.get('account'),d.get('accountid'),
+                    d.get('workspace'), d.get('billingaccountid'),d.get('currency')) for d in lines}
+        if (len(sources)==1 and next(iter(sources))[0] and len({b['field'] for b in bills})==1
+                and len({d['lineid'] for d in lines if d['lineid']})==len(lines)
+                and not any(set(d) & {'invoiceid','invoicenumber','revision'} for d in lines)):
+            code = lines[0]['currency']
+            amount = sum(b['groups'][code]['total'] for b in bills)
+            result.update(title=fmt(amount,code), total=display(amount), currency=code, reconciled=False,
+                          caption='in imported lines · '+c.period(bills[0]['low'],bills[-1]['high'])+' · '+code,
+                          detail='Separate service dates and line IDs. No statement total to check.')
+            return
     if len(bills) != 2 or not all(x.get('reconciled') for x in parts):
         return
     a,b = bills

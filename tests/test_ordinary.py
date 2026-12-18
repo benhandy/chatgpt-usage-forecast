@@ -52,3 +52,22 @@ class Ordinary(TestCase):
             r,_ = review([(Path('examples/imports')/(name+'.csv')).read_bytes()])
             self.assertEqual(r['total'],n)
             self.assertFalse(r['reconciled'])
+
+    def test_ambiguous_summary_and_currency(self):
+        for heading in ('Type,Description','Line ID,Name'):
+            r,_ = review([(heading+',Amount,Currency\nService,Usage,9.12,USD\n,Total,9.12,USD').encode()])
+            self.assertEqual(r['total'],'9.12')
+            self.assertTrue(r['reconciled'])
+        r,_ = review([b'Type,Cost in USD,Currency\nService,9.12,EUR'])
+        self.assertFalse(r['ready'])
+        r,_ = review([b'Type,Requests,Cost,Currency\nService,9,9.12,USD\nTotal,,9.12,USD'])
+        self.assertFalse(r['reconciled'])
+
+    def test_distinct_exports_and_scope(self):
+        h,a,b,*_ = BILL.splitlines(True)
+        self.assertEqual(review([h+a,h+b])[0]['total'],'7940')
+        self.assertNotIn('total',review([h+a,h+a.replace(b'L1',b'L7')])[0])
+        for field in (b'Account ID',b'Project ID',b'Model',b'Workflow'):
+            first = b'Type,Period,Provider,'+field+b',Amount,Currency\nService,2026-10,P,a,1,USD\nTotal,,,,1,USD'
+            second = first.replace(b'2026-10',b'2026-11').replace(b',a,',b',b,')
+            self.assertNotIn('total',review([first,second])[0])
