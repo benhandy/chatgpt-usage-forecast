@@ -85,7 +85,10 @@ const fixture = JSON.parse(execFileSync("python3", ["-m", "evidence.follow", "ba
     await p.click("[data-select]");
     await p.waitForSelector("#planApprove");
     assert.match(await p.innerText("dialog"), /91%[\s\S]*7,501\.28[\s\S]*7,280/);
+    const released = p.waitForResponse(r => r.request().method() === "POST" &&
+      r.request().postDataJSON().op === "discard-quote");
     await p.keyboard.press("Escape");
+    assert.ok((await released).ok());
     await p.click("#brief");
     const saved = p.waitForEvent("download");
     await p.click("#json");

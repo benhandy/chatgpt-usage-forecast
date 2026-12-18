@@ -230,6 +230,11 @@ def query(path, request, file=None, uploads=None):
         token = request.pop('upload')
         if request == {'op':'forget'}:
             return uploads.forget(token)
+        if request.get('op') == 'discard-quote':
+            check(request.keys() == {'op', 'token'} and isinstance(request['token'], str))
+            uploads.read(token)
+            uploads.quotes.get(token, {}).pop(request['token'], None)
+            return {'discarded': True}
         view = snapshot(uploads.read(token),utc().date().isoformat(),request.get('op')=='actors')
         if request['op'] in ('approve', 'bundle-approve', 'bundle-member-approve'):
             request['token'] = uploads.resolve_quote(token, request.get('token'))

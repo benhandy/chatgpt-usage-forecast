@@ -127,4 +127,8 @@ class RecommendationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             send('bundle-approve', token=handle, **open_file())
         own = send('bundle-preview', **other)
+        cancelled = send('bundle-preview', **other)
+        send('discard-quote', upload=other['upload'], token=cancelled['token'])
+        with self.assertRaises(ValueError):
+            send('bundle-approve', token=cancelled['token'], **other)
         send('bundle-approve', token=own['token'], **other)

@@ -1,4 +1,4 @@
-import { ref } from "./common.js";
+import { ref, watchQuote } from "./common.js";
 import { $, esc, modal, close, tab, save } from "/decisions/ui.js";
 import {
   api,
@@ -201,7 +201,8 @@ export async function detail(v, r, el, selected) {
       $("detail") !== el ||
       document.querySelector("dialog[open]")
     )
-      return;
+      return watchQuote(q, false);
+    watchQuote(q);
     modal(
       "Preview impact",
       `<div class="kicker">Standalone simulation · ${esc(r.owner)}</div>
@@ -216,7 +217,9 @@ export async function detail(v, r, el, selected) {
  <p>Approval expires ${date(q.expires)}. The simulated rule expires ${date(q.ruleUntil)}. Pause or roll back here. No live requests, charges or provider settings will change.</p>
  <div class="inline"><button class="primary" id="approve">Approve simulation</button><button id="cancel">Cancel</button></div>`,
     );
-    $("approve").onclick = () => update("approve", { token: q.token });
+    $("approve").onclick = e => {
+      if (e.currentTarget.closest("dialog[open]")) update("approve", { token: q.token });
+    };
     $("cancel").onclick = close;
   };
 }

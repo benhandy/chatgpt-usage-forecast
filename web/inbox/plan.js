@@ -2,6 +2,7 @@ import { bindLine, difference, line, rollout } from "./rollout.js";
 import { $, esc, modal, close, save, tab } from "/decisions/ui.js";
 import {
   currency,
+  watchQuote,
   api,
   action,
   rows,
@@ -192,6 +193,7 @@ function reviewItem(r, a, m) {
 async function reviewAction(button, run) {
   const controls = $("body").querySelectorAll("button");
   const current = () => button.isConnected && button.closest("dialog[open]");
+  if (!current()) return;
   for (const b of controls) b.disabled = true;
   try {
     await run(current);
@@ -225,7 +227,8 @@ function reviewMember(c, r, q, back) {
  <p>${alternative}</p>`,
   );
   $("close").focus({ preventScroll: true });
-  $("backToPlan").onclick = back;
+  const discard = watchQuote(q);
+  $("backToPlan").onclick = () => { discard(); back(); };
   $("memberApprove").onclick = (e) =>
     reviewAction(e.currentTarget, async (current) => {
       await c.request("bundle-member-approve", { id: r.id, token: q.token });
@@ -275,7 +278,7 @@ function preview(c, q, commit, focus) {
     if (id === focus) btn.focus();
     btn.onclick = () => reviewAction(btn, async (current) => {
       const quote = await c.request("bundle-member-preview", { id });
-      if (!current()) return;
+      if (!current()) return watchQuote(quote, false);
       const selected = p.items.find((a) => a.id === id);
       if (quote.item.action !== selected.action || quote.item.net !== selected.net)
         throw Error();
@@ -324,8 +327,9 @@ function state(c, el, s, refresh) {
       btn.disabled = true;
       try {
         const q = await c.request("bundle-preview");
-        if (el.isConnected && !document.querySelector("dialog[open]"))
-          preview(c, q, () => update("approve", { token: q.token }));
+        const visible = el.isConnected && !document.querySelector("dialog[open]");
+        watchQuote(q, visible);
+        if (visible) preview(c, q, () => update("approve", { token: q.token }));
       } finally {
         btn.disabled = false;
       }
