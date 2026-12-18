@@ -1,8 +1,9 @@
 """Recognize ordinary tables, conserve invoice lines and isolate supplementary evidence."""
 from collections import defaultdict
 from hashlib import sha256
+import re
 
-from . import charges as c, export_profiles, operational, statements, tables
+from . import charges as c, export_profiles, headings, operational, statements, tables
 from .charges import Invalid, Question, fmt, require
 from .ingest import display
 
@@ -109,7 +110,18 @@ def _layout(fields, cols, lines, selected, header, role):
 def _parse(raw, choices, memory, item):
     sheets = tables.read(raw)
     tables.checkpoint()
-    candidates = [(idx, sheet, m) for idx, sheet in sheets if (m := _detect(sheet))]
+    candidates = []
+    prepared = {}
+    for idx, original in sheets:
+        sheet, notes = headings.prepare(original)
+        if match := _detect(sheet):
+            candidates.append((idx,sheet,match))
+            if notes:
+                prepared[idx] = notes
+        elif len(sheets)>1 and any(any(x.strip().upper() in c.SUPPORTED or c.key(x) in c.CURRENCY
+                     or c.key(x) in c.COST or re.search(r'(?i)\b(?:usd|eur|gbp|amount|charge|balance|total|cost)\b|[$£€¥]', x)
+                     for x in cells) for _,cells in sheet):
+            raise Invalid(f'Sheet {idx} may contain additional money. Check its headers or separate it.')
     require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
     candidates, partitions = statements.partitions(candidates) if len(candidates)>1 else (candidates,[])
     paired = statements.linked(candidates)
@@ -128,6 +140,8 @@ def _parse(raw, choices, memory, item):
     header = sheet[offset][0]
     item.update(role=profile['name'] if profile else LABEL[role],
                 notes=[f'Sheet {index} of {len(sheets)} · header row {header} · {len(sheet)-offset-1:,} rows below'])
+    for idx,notes in prepared.items():
+        item['notes'].extend(f'Sheet {idx} · {note}' for note in notes)
     if partitions:
         item['notes'].append('Separate projects on sheets ' + ', '.join(map(str,partitions)) +
                              ' share one invoice and have distinct line IDs.')
@@ -161,6 +175,9 @@ def _parse(raw, choices, memory, item):
                                                 'adjustment','refund','setup')) for _,d in lines):
             role = 'invoice'
             item['role'] = LABEL[role]
+    if not profile:
+        require(not set(fields) & {'direction','debitcredit','drcr','costbasis','basis','pricebasis','pricingbasis'},
+                'Separate pricing bases and export a single signed charge column.')
     # An explicit monetary unit applies to the entire selected column.
     # Never assume that a blank unit inherits the one above it.
     unit_fields = set(fields) & {'amountunit','costunit','moneyunit','currencyunit','amountunits',
@@ -168,6 +185,9 @@ def _parse(raw, choices, memory, item):
     monetary = []
     for unit_field in sorted(unit_fields):
         units = {c.key(d[unit_field]) for _,d in lines}
+        if units & {'credits','credit','tokens','token','requests','request','seats','seat'}:
+            require('quantity' in fields or 'usagequantity' in fields,
+                    'These may be usage units. Separate quantities from monetary amounts.')
         if unit_field in ('unit','units') and all(
                 u.isdigit() or u in {'','request','requests','tokens','token','seat','seats','credits',
                                      'credit','calls','call','gb','hours','hour','each','count','units',
@@ -196,7 +216,7 @@ def _parse(raw, choices, memory, item):
                 require(not suffix or suffix.startswith(unit[:4]), 'Conflicting currency or units.')
                 cols[column] = (label,unit)
     for i in cols:
-        require(not any(ch in sheet[offset][1][i] for ch in '$€£¥%'),
+        require(not any(ch in sheet[offset][1][i] for ch in '$€£¥%¢'),
                 f'Column {c.letter(i)} needs a currency code and explicit monetary units.')
     if any(key in fields for key in ('linetype','type','kind','chargetype')):
         require(sum(key in fields for key in ('linetype','type','kind','chargetype')) == 1,
@@ -215,7 +235,7 @@ def _parse(raw, choices, memory, item):
             and all(d['type'] in ('service','fixed') for _,d in lines)):
         cols = {i:spec for i,spec in cols.items() if spec[0]=='netamount'}
         item['notes'].append('The net amount is the line cost. List price is a reference only.')
-    layout = None if unit_fields else _layout(fields, cols, lines, index, header, role)
+    layout = None if unit_fields or prepared or paired or partitions else _layout(fields, cols, lines, index, header, role)
     match = memory.get(layout) if layout and len(candidates) == len(sheets) else None
     reused = match in LAYOUT and match in fields and 'amount' not in choices
     if reused:
@@ -236,7 +256,7 @@ def _parse(raw, choices, memory, item):
         detail_ids = partitions or [index]
         item['notes'].append('Counted details on sheet ' + ', '.join(map(str,detail_ids)) +
                              f'. Sheet {idx} contributes checks only.')
-    if partitions:
+    if partitions or prepared:
         ledger['joined'] = True
     if layout and len(sheets) == 1:
         item['layout'] = dict(key=layout,value=ledger['field'],reused=reused)
@@ -260,7 +280,9 @@ def _balance(result, group, code, ledger, gap, settled):
             f'by {fmt(abs(gap),code)}. Check the statement before relying on it.'))
         return
     result['due'] = display(due)
-    if carry > 0 and 'previous balance' in account and 'payment' not in account:
+    if 'current payment' in account and 'previous balance' in account:
+        detail = f'{fmt(due,code)} due. The payment applies to this period. The prior balance is {fmt(account["previous balance"][1],code)}.'
+    elif carry > 0 and 'previous balance' in account and 'payment' not in account:
         detail = f'The {fmt(due,code)} due includes {fmt(carry,code)} left from an earlier bill.'
     else:
         detail = f'{fmt(due,code)} due after the balance and payment entries shown.'

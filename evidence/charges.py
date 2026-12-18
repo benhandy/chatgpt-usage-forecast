@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from .ingest import SCALE, display, money
-from .tables import Invalid, checkpoint
+from .tables import Invalid, Numeric, checkpoint
 
 COST = {
     'amount', 'cost', 'charge', 'charges', 'billed', 'billedamount', 'billedcost',
@@ -30,7 +30,7 @@ THREE = set('BHD IQD JOD KWD LYD OMR TND'.split())
 TWO = set(('USD CAD EUR GBP AUD NZD INR CHF SEK NOK DKK HKD SGD CNY BRL MXN PLN CZK HUF '
            'TWD THB AED ZAR MYR PHP IDR TRY ILS SAR PKR BDT ARS COP PEN RON UAH RUB EGP KES').split())
 SUPPORTED = TWO | ZERO | THREE
-SETTLEMENT = {'previous balance', 'prior payment', 'payment', 'amount due'}
+SETTLEMENT = {'previous balance', 'prior payment', 'current payment', 'payment', 'amount due'}
 SUMMARY = {'subtotal', 'total'} | SETTLEMENT
 
 
@@ -63,10 +63,10 @@ def amounts(fields):
         if field.endswith(suffixes) and field[:-5] in COST:
             field = field[:-5]+field[-3:]
         part = re.fullmatch(r'([a-z]+?)(cents?|minorunits?|minor|[a-z]{3})?', field)
-        numbered = re.fullmatch(r'(cost|amount|column|field)([a-z]|[1-6])', field)
+        numbered = re.fullmatch(r'(cost|amount|column|field)([a-z]|[1-6])(usd|usdcents)?', field)
         price = re.fullmatch(r'(?:(?:charge|amount|cost|billedamount|netamount)(?:in)?)?(usdorusdcents|usdorcents|usdollarsorcents|usdcents|uscents)', field)
         if numbered:
-            found[i] = (' '.join(numbered.groups()),'')
+            found[i] = (numbered[1]+' '+numbered[2], 'cents-usd' if numbered[3]=='usdcents' else (numbered[3] or ''))
         elif price:
             found[i] = ('amount','usd?' if 'or' in price[1] else 'cents-usd')
         elif field in COST:
@@ -97,6 +97,8 @@ def kind(s, cloud):
     if k in ('paymentonpreviousbalance','paymentonpriorbalance','priorpayment','paymentappliedtopreviousbalance',
              'paymentappliedtopriorbalance','paymentagainstpreviousbalance','priorbalancepayment'):
         return 'prior payment'
+    if k in ('paymentappliedtocurrentinvoice','paymentoncurrentinvoice','currentpayment'):
+        return 'current payment'
     if k in ('payment','payments','paymentreceived','paymentsreceived','paymentapplied',
              'paymentsapplied','amountpaid','paid'):
         return 'payment'
@@ -108,7 +110,11 @@ def kind(s, cloud):
         return 'total'
     if k.startswith('subtotal') or k.endswith('subtotal'):
         return 'subtotal'
-    require(not any(x in k for x in ('total','balance','payment','amountdue','amountpaid','carriedforward')), 'Separate unrecognized summaries from line items.')
+    require(not any(x in k for x in ('total','balance','payment','amountdue','amountpaid','carriedforward',
+                                      'unpaid','carryover','pastdue','broughtforward','alreadyincluded',
+                                      'netofcredit','aftercredits','afterdiscount','netofdiscount','creditsconsumed',
+                                      'prepaidcredit','amountsettled','outstanding','previousinvoice')),
+            'Separate balances, already included adjustments and summaries from current charges.')
     for category, names in (
         ('credit', ('credit', 'refund', 'rebate')), ('discount', ('discount',)),
         ('tax', ('tax', 'vat', 'gst', 'salestax')), ('adjustment', ('adjustment', 'correction')),
@@ -125,6 +131,7 @@ def number(text, style, unit, code, row):
     if text.endswith('-'):
         require(re.fullmatch(r'[0-9][0-9., \u00a0\u202f]*-', text), hint)
         text = '-' + text[:-1].strip()
+    typed = isinstance(text, Numeric)
     negative = text.startswith('(') and text.endswith(')')
     if negative:
         text = text[1:-1].strip()
@@ -137,7 +144,7 @@ def number(text, style, unit, code, row):
             require(code in allowed, f'Check the currency on row {row}.')
             text = text.removeprefix(sym).removesuffix(sym).strip()
             break
-    if style == 'comma':
+    if style == 'comma' and not typed:
         text = text.translate(str.maketrans(',.', '.,'))
     if ',' in text or any(ch.isspace() for ch in text):
         require(re.fullmatch(r'[0-9]{1,3}([, \u00a0\u202f])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]+)?', text), hint)
@@ -258,7 +265,7 @@ def read_numbers(lines, field, unit, currency, style, positive_credit):
             require(positive_credit in ('subtract', 'signed'), 'Confirm the direction of credits.')
             if positive_credit == 'subtract':
                 n = -n
-        require(data['type'] not in ('payment','prior payment') or n <= 0,
+        require(data['type'] not in ('payment','prior payment','current payment') or n <= 0,
                 f'Row {row} needs a signed payment. Show payments that reduce the balance as negative.')
         amounts.append((code, n))
     return amounts
@@ -390,10 +397,10 @@ def settle(group, code, notes):
     controls = group['account']
     require(group['parts'] and 'amount due' in controls,
             'Include the current charge lines and the amount due, or export charges separately.')
-    require(not ('prior payment' in controls and 'payment' in controls),
+    require(len({'prior payment','current payment','payment'} & controls.keys()) <= 1,
             'Separate payments by period before checking this balance.')
     previous = controls.get('previous balance', (None, 0))[1]
-    payment = controls.get('prior payment', controls.get('payment', (None, 0)))[1]
+    payment = sum(controls[k][1] for k in controls if k.endswith('payment'))
     if 'prior payment' in controls:
         require(previous >= -payment and 'previous balance' in controls,
                 'Check the opening balance and the payment against it.')
@@ -413,6 +420,9 @@ def summarize(lines, fields, cols, profile, choice):
     end = None if profile else first(fields, END)
     # Exclude replays before calculating *any* amount, including the alternatives
     # on a mapping question. Contradictory versions invalidate every alternative.
+    for field in set(fields) & {'entity','legalentity','entityid','version','revision'}:
+        require(profile or len({d.get(field) for _,d in lines if d.get(field)}) <= 1,
+                'Separate entities and invoice revisions before totaling charges.')
     lines, repeats = distinct(lines, fields, identifier)
     if len(cols)==1:
         field = next(iter(cols.values()))[0]

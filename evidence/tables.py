@@ -142,6 +142,13 @@ def _csv(text):
     return output
 
 
+class Numeric(str):
+    """Preserve an explicit machine decimal point in a typed cell."""
+
+    def strip(self, chars=None):
+        return Numeric(super().strip(chars))
+
+
 def _object(pairs):
     record = dict(pairs)
     _check(len(pairs) == len(record) <= MAX_COLUMNS, FLAT)
@@ -170,7 +177,7 @@ def _records(text):
             _check(stack[-1] <= MAX_ROWS, SIZE)
 
     def decode(raw):
-        return json.loads(raw, object_pairs_hook=_object, parse_float=str,
+        return json.loads(raw, object_pairs_hook=_object, parse_float=Numeric,
                           parse_int=str, parse_constant=lambda _: _check(False, FLAT))
 
     try:
@@ -347,6 +354,9 @@ def _cell(cell, shared, styles, mac):
         return 'true' if value == '1' else 'false'
     if kind == 'n' and value and styles[_index(cell.get('s', '0'), len(styles))]:
         return _date(value, mac)
+    if kind == 'n' and value:
+        _check(re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?', value))
+        return Numeric(value)
     return value
 
 
@@ -409,6 +419,10 @@ def _workbook(archive):
             mac = flag in ('true', '1')
         if node.tag == 'sheet':
             _check(parent == 'sheets')
+            name = node.get('name','').casefold()
+            _check(not re.search(r'(?<![a-z])(?:cents?|micros?|minor[ _-]*units?|thousands?|millions?|'
+                                 r'budget|forecast|projected|estimates?|list[ _-]*price)(?![a-z])|[¢%]', name),
+                   'A sheet title may change the scale or basis. Put explicit units and terms in the table.')
             key = node.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id')
             target = links[key]
             path = target[1:] if target.startswith('/') else 'xl/' + target
