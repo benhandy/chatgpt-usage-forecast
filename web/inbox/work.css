@@ -51,3 +51,9 @@
   #work .workLine { display:grid!important; break-inside:avoid; }
   .movements { max-height:none; }
 }
+.planningLine { margin: 6px 0 0 }
+.planningLine .link { font-size: 15px; min-height: 40px }
+#work .insight .link { font: inherit; font-weight: 615; padding: 0 }
+#work .insight .link:focus-visible { outline: 2px solid; outline-offset: 3px }
+#work .workLine { scroll-margin-top: 16px }
+@media print { .planningLine .link { display: inline !important } }

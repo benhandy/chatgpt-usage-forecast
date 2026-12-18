@@ -23,24 +23,21 @@ const split = (items, key, earlier) => {
 };
 const share = (amount, basis) => basis > 0 ?
   n(Number((BigInt(amount)*1000n+BigInt(basis)/2n)/BigInt(basis))/10)+"%" : "—";
-function alternative(r) {
-  const p = r.pick;
-  if (p) return p;
-  if (r.investigate && r.projection?.net>0) return r.projection;
-  return null;
-}
-
-function reason(r, m) {
-  if (r.pick) return r.pick.action === "clean" ? "Check duplicates" : "Review";
-  if (alternative(r)) return "Investigate";
+function reason(r, a) {
+  if (a && a.choice.percent) {
+    const verb = {clean:"Skip duplicates", route:"Switch", both:"Combine"}[a.choice.action];
+    return verb+" · "+a.choice.percent+"%";
+  }
+  if (a?.reason === "excluded") return "Protected";
   if (r.quality?.criticalCount) return "Critical miss";
-  if (r.projection?.net<0) return m(-r.projection.net)+" more";
   if (r.quality?.lost) return n(r.quality.lost)+(r.quality.lost===1?" new failure":" new failures");
-  if (r.projection?.net===0) return "No reduction";
-  return r.quality?.reasons.length ? "Check tests" : r.assumptions && !r.eligible ? "Keep" : "Needs evidence";
+  if (a?.reason === "quality") return "Check tests";
+  if (r.assumptions) return a ? "Keep" : "Inspect";
+  return "Needs evidence";
 }
 
-function summary(groups, best, m, complete, ties) {
+function summary(groups, best, c, complete) {
+  const {m} = c;
   const known = groups.filter(g => g.rows[0].workflow);
   const largest = known.filter(g=>g.amount === known[0].amount && g.amount>0);
   const growth = known.filter(g=>g.delta>0).sort((a,b)=>b.delta-a.delta);
@@ -52,12 +49,24 @@ function summary(groups, best, m, complete, ties) {
     m(largest[0].amount)+(largest.length>1?" each":"")+").");
   else sentences.push("These records don’t identify any paid workflow.");
   if (leading.length) sentences.push(`<b>${names(leading)}</b> rose most among matches (${signed(leading[0].delta,m)}${leading.length>1?" each":""}).`);
-  if (best) {
-    const idea = alternative(best);
-    const action = idea.action==="clean"?"Check duplicate calls in":"Investigate a model change for";
-    if (idea.action==="clean") sentences.push("Keep current models while you check the evidence.");
-    sentences.push(`${action} <button id="seeBest" class="link">${esc(best.workflow)} ↓</button>${ties>1 ? " (one of "+n(ties)+" tied estimates)" : " first"}.`);
-  } else sentences.push("Keep current models. No switch here clears both cost and quality checks.");
+  const a = best && c.advice.get(best.id);
+  if (c.limited) {
+    sentences.push("Open a record to price it. There are too many contracts to rank together.");
+  } else if (best) {
+    const jump = `<button id="seeBest" class="link">${esc(best.workflow)} ↓</button>`;
+    const item = a.choice;
+    const verb = {clean:"Check duplicate removal in", route:"Review a model switch in", both:"Review both changes in"}[item.action];
+    if (a.status === "keep") {
+      sentences.push(a.reason === "met" ? "Keep the current setup. The bill already fits your target." :
+        "Keep current models. No supported change here reduces the bill within your limits.");
+      sentences.push(`See why in ${jump}.`);
+    } else {
+      const impact = a.status === "fit" ? "fits the target" : a.status === "partial" ?
+        `leaves ${m(Math.max(item.gap, a.slow ? item.slowGap : item.gap))} over target` :
+        `could cut ${m(a.slow ? Math.min(item.net,item.slowNet) : item.net)}`;
+      sentences.push(`${verb} ${jump} · ${item.percent}% ${impact}${a.slow ? " allowing for slower adoption" : ""}.`);
+    }
+  } else sentences.push("Add workflow costs, pricing and evidence to compare changes.");
   return sentences.join(" ");
 }
 
@@ -117,12 +126,11 @@ export function work(c, root) {
     if (!root.isConnected) return;
     const rows = filtered(), amount = total(rows), earlier = c.earlier;
     const works = split(rows,workflow,earlier);
-    const excluded = new Set(c.settings.exclude);
-    const ranked = rows.filter(r=>alternative(r) && !excluded.has(r.id) &&
-      (c.settings.ceiling == null || alternative(r).fee <= c.settings.ceiling))
-      .sort((a,b)=>alternative(b).net-alternative(a).net || (!!b.pick-!!a.pick) || a.id.localeCompare(b.id));
-    const best = ranked[0];
-    const ties = ranked.filter(r => alternative(r).net===alternative(best).net).length;
+    // Decisions arrive in server rank order. A filter changes only the
+    // records in view, never the denominator of the whole-bill comparison.
+    const scoped = new Set(rows.map(r => r.id));
+    const ranked = [...c.advice.values()].filter(a => scoped.has(a.id));
+    const best = c.limited ? undefined : c.index.get(ranked[0]?.id);
     const groups = state.by==="workflow" ? works : split(rows,deployed,earlier);
     root.classList.toggle("partial",!!earlier?.unmatched);
     if (state.order==="delta" && earlier)
@@ -148,7 +156,7 @@ export function work(c, root) {
         <h2>Where the money went</h2>
         <label>Provider <select id="scopeWork"><option value="">All providers</option>${options.join("")}</select></label>
       </div>
-      <p class="insight" aria-live="polite">${summary(works,best,m,!unassigned,ties)}</p>
+      <p class="insight" aria-live="polite">${summary(works,best,c,!unassigned)}</p>
       <p class="coverage">${m(amount)} across ${scope} · ${m(unassigned)} without a workflow · ${m(unknown)} without a model</p>
       <div class="workTools">
         <div role="group" aria-label="Group charges by">
@@ -162,7 +170,7 @@ export function work(c, root) {
         const isOpen = index===i+offset;
         const first = g.rows[0];
         const sub = g.rows.length===1 ? (state.by==="workflow"? deployed(first):workflow(first)) : n(g.rows.length)+" records";
-        const action = g.rows.includes(best) ? reason(best,m) : g.rows.length===1 ? reason(first,m) : "Inspect";
+        const action = g.rows.length===1 ? reason(first,c.advice.get(first.id)) : "Inspect records";
         return `<button id="w${i}" class="workCols workLine" aria-expanded="${isOpen}">
           <span><b>${esc(g.name)}</b><small>${esc(sub)}</small></span>
           <b>${m(g.amount)}</b><span>${earlier?signed(g.delta,m):share(g.amount,amount)}</span>
@@ -177,7 +185,7 @@ export function work(c, root) {
         ${groups.length>offset+10?'<button id="nextWork" class="link">Next ten</button>':""}</div>
       <p class="coverage">Contract estimates hold other work fixed. No traffic changes. Quality checks use a stricter review for new failures. <a href="#usage">Explore all records →</a></p>`;
     const on = (id, fn) => { if ($(id)) $(id).onclick=fn; };
-    const reset = (id) => { state.page=0; state.selected=undefined; render(id); };
+    const reset = (id) => { c.preview=null; state.page=0; state.selected=undefined; render(id); };
     $("scopeWork").onchange = e=>{ state.provider=e.target.value; reset("scopeWork"); };
     if ($("workRank")) $("workRank").onchange=e=>{
       state.order=e.target.value; state.page=0; state.selected=null; render("workRank");
@@ -188,6 +196,7 @@ export function work(c, root) {
       state.page+=step; state.selected=null; render("w0");
     });
     on("seeBest",()=>{
+      c.preview=null;
       state.selected=best.id;
       render();
       const chosen=root.querySelector(".workLine[aria-expanded=true]");
@@ -217,7 +226,29 @@ export function work(c, root) {
         state.selected=groups[index].rows[e.target.value].id; render("partWork");
       };
       detail.onkeydown=e=>{ if(e.key==="Escape" && !e.defaultPrevented) close(); };
-      trial(c,picked,detail.querySelector(".trial"));
+      c.rethink = async (pref, button) => {
+        const id = button.id;
+        // Keep the current record even if the new objective changes the leader.
+        const valid = () => button.isConnected && root.isConnected;
+        try {
+          if (!(await c.changeGoal(pref, valid))) return;
+          state.selected = picked.id;
+          c.preview = null;
+          render(id);
+        } catch {
+          if (valid()) {
+            render(id);
+            const error = document.createElement("p");
+            error.setAttribute("role", "alert");
+            error.textContent = "Couldn’t update this estimate. Your previous goal still applies.";
+            root.querySelector(".workDetail").prepend(error);
+          }
+        }
+      };
+      const body = detail.querySelector(".trial");
+      Promise.resolve(trial(c,picked,body)).then(() => {
+        if (body.isConnected && focus && body.contains($(focus))) $(focus).focus({preventScroll:true});
+      });
     }
     if (focus) $(focus)?.focus({preventScroll:!/^w[0-9]/.test(focus)});
   }
