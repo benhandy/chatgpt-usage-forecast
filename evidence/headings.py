@@ -63,7 +63,7 @@ _PAGE = re.compile(r'page ([0-9]{1,5})(?: (?:of|/) ([0-9]{1,5}))?', re.I | re.AS
 _UNITS = re.compile(r'\b(?:(?:usd?)?cents?|minor units?|thousands?|millions?|micros?|milliunits?|'
                     r'estimates?|estimated|projected|projection|forecast|budget|provisional|pro forma|draft|void|'
                     r'list prices?|planned|cancelled|canceled|usage credits?|paid|payment|balance|subtotal|total|amount|gross|net|rate)\b', re.I)
-_NUMBER = re.compile(r'[+\-(]?[\d., \u00a0\u202f]+[-)]?')
+_NUMBER = re.compile(r'[+\-(]?[\d., \u00a0\u2009\u202f]+[-)]?')
 _BLOCKED = {'annulé', 'annulée', 'anulado', 'anulada', 'storniert', 'pendiente', 'en attente',
             'ausstehend', 'estimé', 'estimado', 'geschätzt', 'brouillon', 'borrador', 'entwurf'}
 _UNSUPPORTED = 'Check the headings and units above this table. Export one consistent billing section.'

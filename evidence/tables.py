@@ -80,7 +80,7 @@ def _validate(value):
     _check(len(value) <= MAX_LENGTH, 'Shorten long cells or remove unrelated text columns.')
     _check(not CONTROL.search(value), 'Remove hidden control characters and export as UTF-8.')
     if value.lstrip().startswith(('=', '@', '+', '-')):
-        signed = r'[+-](?:[A-Z]{3} ?)?[0-9., %$€£¥\u00a0\u202f]+(?:[A-Z]{3}|[Ee][+-]?[0-9]+)?'
+        signed = r'[+-](?:[A-Z]{3} ?)?[0-9., %$€£¥\u00a0\u2009\u202f]+(?:[A-Z]{3}|[Ee][+-]?[0-9]+)?'
         _check(value.strip() == '-' or re.fullmatch(signed, value.strip()), VALUES)
 
 
