@@ -250,7 +250,7 @@ function preview(c, q, commit, focus) {
   const { index, m, plan: p } = c;
   modal(
     "Review the planned changes",
-    `<div class="kicker">Local simulation · ${strategyLabel(c)}</div>
+    `<div class="kicker">Local simulation · ${c.v.selection ? "Single change" : strategyLabel(c)}</div>
  ${c.v.recommendation ? `<p>${decisionText(c.v,m)}</p>` : ""}
  <p>Estimated workspace bill as planned <strong>${m(p.bill)}</strong>.${rollout(c) ? " The 75% rollout is a risk test only." : ""}</p>
  <h3>${m(p.net)} net reduction · ${balance(p.headroom, m)}</h3><p>Includes ${m(p.fee)} setup. ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}.</p>
@@ -431,7 +431,7 @@ function explanation(c, test) {
  ${summary}
  ${slow < 0 || test && Object.values(test.reductions).some(x => BigInt(x) < 0n)
    ? "<p>A negative reduction means a higher bill.</p>" : ""}
- <p><strong>${strategyLabel(c)}</strong> · ${why(c, c.strategy)} ${v.amount > target ? m(v.amount - target) + " net reduction needed to reach the target." : ""}</p>
+ <p>${v.recommendation ? decisionText(v, m) : `<strong>${strategyLabel(c)}</strong> · ${why(c, c.strategy)}`} ${v.amount > target ? m(v.amount - target) + " net reduction needed to reach the target." : ""}</p>
  <h3>What could change the estimate?</h3>
  <p>Each test changes one assumption under the original contracts. None predicts the likelihood of an outcome.${test ? " For slower rollout, we take 75% of each workflow’s planned adoption and round down to a whole percentage point." : ""}</p>
  ${tab(
@@ -504,7 +504,7 @@ function story(c) {
       ${test && p.worstScenario !== "Slower adoption" ? `<p><strong>Largest tested risk</strong> · ${stresses[p.worstScenario]} · ${balance(p.worstHeadroom, m)}</p>` : ""}
       <div class="takeAction">
         <div id="bundle" tabindex="-1" aria-live="polite">Checking local rules…</div>
-        ${!c.upload || r.plans.largest.items.length ? '<button class="link" id="stress">Compare plans →</button>' : ""}
+        ${!v.selection && (!c.upload || r.plans.largest.items.length) ? '<button class="link" id="stress">Compare plans →</button>' : ""}
         ${!empty ? '<a href="#follow" class="billLink">Check the next bill →</a>' : ""}
       </div>
       <div class="auditLinks">
@@ -601,7 +601,7 @@ export async function overview(c, root, refresh) {
     s.reserve ? m(s.reserve) + " reserved" : "",
     s.ceiling != null ? "Setup capped at " + m(s.ceiling) : "",
     s.exclude.length ? n(s.exclude.length) + " protected workflows" : "",
-    c.strategy !== "fewest" || r.status === "infeasible" ? strategyLabel(c) : "",
+    !v.selection && (c.strategy !== "fewest" || r.status === "infeasible") ? strategyLabel(c) : "",
   ].filter(Boolean);
   root.className = "statement";
   root.innerHTML = `<div class="mast">

@@ -228,6 +228,10 @@ export function work(c, root) {
       detail.onkeydown=e=>{ if(e.key==="Escape" && !e.defaultPrevented) close(); };
       c.rethink = async (pref, button) => {
         const id = button.id;
+        // A pending change retires every old preview, including a click in flight.
+        detail.setAttribute("aria-busy", "true");
+        detail.querySelector(".trial").inert = true;
+        detail.querySelector("[data-select]").disabled = true;
         // Keep the current record even if the new objective changes the leader.
         const valid = () => button.isConnected && root.isConnected;
         try {

@@ -57,3 +57,5 @@
 #work .insight .link:focus-visible { outline: 2px solid; outline-offset: 3px }
 #work .workLine { scroll-margin-top: 16px }
 @media print { .planningLine .link { display: inline !important } }
+#work .workLine > span:last-child { display: flex; align-items: center; justify-content: flex-end; gap: 4px }
+#work .workLine i { margin: 0 }

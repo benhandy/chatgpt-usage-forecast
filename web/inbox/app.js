@@ -188,10 +188,10 @@ async function init(upload = null, present = () => true, deadline, options = {})
     if (edit) ctx.editBudget();
   };
   next.select = async (intent, valid) => {
-    const source = next.settings, preference = next.pref;
+    const source = next.settings, preference = next.pref, sequence = next.sequence;
     const {proof} = next.advice.get(intent.id);
     const selection = {...intent, basis:{constraints:source, preference, proof}};
-    await init(upload, () => valid() && next === ctx && source === next.settings && preference === next.pref, deadline, {
+    await init(upload, () => valid() && next === ctx && source === next.settings && preference === next.pref && sequence === next.sequence, deadline, {
       linked, selection, previous:next, settings:source, originalSettings:source, earlier:next.earlier, ledger:next.ledger,
     });
     if (ctx?.v.selection) {
