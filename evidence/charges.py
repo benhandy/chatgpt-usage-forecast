@@ -23,7 +23,7 @@ END = ('periodendexclusive', 'serviceperiodendexclusive', 'endexclusive',
        'billingperiodend', 'end')
 CURRENCY = ('currency', 'currencycode', 'billingcurrency', 'billingcurrencycode', 'ccy', 'iso4217')
 KIND = ('linetype', 'type', 'kind', 'chargekind', 'linekind', 'chargetype', 'itemtype',
-        'category', 'item', 'description')
+        'category', 'item', 'description', 'metric')
 ID = ('lineid', 'lineitemid', 'invoicelineid', 'chargeid', 'transactionid', 'recordid')
 ZERO = set('BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF'.split())
 THREE = set('BHD IQD JOD KWD LYD OMR TND'.split())

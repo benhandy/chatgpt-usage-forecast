@@ -108,3 +108,19 @@ class StatementTests(TestCase):
         table='Line ID,Line type,Tokens,Currency,Amount\nA,Charge,800,USD,33\n,Statement total,,USD,33'
         self.assertTrue(read(table)['reconciled'])
         self.assertFalse(read(table.replace('Charge','Usage'))['reconciled'])
+
+    def test_disjoint_project_partitions(self):
+        from unittest.mock import patch
+        fields=['Invoice ID','Project','Line ID','Service date','Amount','Currency']
+        a=[(1,fields),(2,['A','one','11','2026-08-01','10','USD'])]
+        b=[(1,fields),(2,['A','two','12','2026-08-01','20','USD'])]
+        check=[(1,['Metric','Currency','Amount']),(2,['Statement total','USD','30'])]
+        def imported(*sheets):
+            with patch('evidence.tables.read', return_value=list(enumerate(sheets,1))):
+                return read('book')
+        for cases in ((a,b,check),(b,check,a)):
+            self.assertEqual(imported(*cases)['total'],'30')
+            self.assertTrue(imported(*cases)['reconciled'])
+        self.assertFalse(imported(a,a,check)['ready'])
+        b[1][1][0]='B'
+        self.assertNotIn('total',imported(a,b,check))

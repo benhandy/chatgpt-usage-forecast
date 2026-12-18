@@ -32,6 +32,41 @@ def _single(entry, index):
     return values.pop()
 
 
+def partitions(entries):
+    """Stitch only disjoint partitions of one explicitly identified invoice."""
+    details = [e for e in entries if section(e)=='detail']
+    if len(details)<2 or len(details)!=sum(section(e)!='summary' for e in entries):
+        return entries, []
+    index,first,match = details[0]
+    off,keys = match[:2]
+    if not {'invoiceid','lineid','project'} <= set(keys):
+        return entries, []
+    if any(m[1] != keys for _,_,m in details):
+        return entries, []
+    groups, identifiers, ids, rows = set(),set(),set(),[]
+    dims = [k for k in ('invoiceid','entity','legalentity','entityid','account','accountid',
+                        'billingaccountid','workspace','revision','version') if k in keys]
+    for idx,sheet,m in details:
+        values = sheet[m[0]+1:]
+        here = set()
+        for number, cells in values:
+            item = dict(zip(keys,cells))
+            if not all(item.get(k,'').strip() for k in ('lineid','project',*dims)):
+                return entries, []
+            ids.add(tuple(item[k] for k in dims))
+            if len(ids)>1:
+                return entries, []
+            key = item['lineid']
+            require(key not in identifiers, 'A line ID repeats across sheets. Check for overlapping exports.')
+            identifiers.add(key)
+            here.add(item['project'])
+            rows.append((f'{number} on sheet {idx}',cells))
+        require(not here & groups, 'Some sheets cover the same project. Separate overlapping reports.')
+        groups.update(here)
+    joined = (index, first[:off+1]+rows, match)
+    return [joined]+[e for e in entries if section(e)=='summary'], [idx for idx,_,_ in details]
+
+
 def linked(entries):
     if len(entries) != 2 or {section(e) for e in entries} != {'summary','detail'}:
         return None
@@ -39,7 +74,16 @@ def linked(entries):
     a,b = detail[2][1],summary[2][1]
     ids = set(a) & set(b) & {'invoiceid','invoicenumber'}
     if not ids:
-        return None
+        if set(b) != {'metric','currency','amount'} or 'invoiceid' not in a:
+            return None
+        # A workbook-level control has no independent account key. It can
+        # check one document, never several bills or a separate attachment.
+        for k in ('invoiceid','accountid','account','entity','legalentity','revision','version'):
+            if k in a:
+                _,sheet,(off,fields,*_) = detail
+                values = {r[a.index(k)].strip() for _,r in sheet[off+1:] if len(r)>a.index(k)}
+                require(len(values-{''})==1, 'Separate invoices or revisions before checking a workbook total.')
+        return detail,summary
     # Narrow, explicit correspondence only. Do not stitch on amount, date,
     # filename, company name, project or row position.
     for options in (('invoiceid','invoicenumber'), ('period','month','servicemonth'), c.CURRENCY):
@@ -63,16 +107,20 @@ def attach(ledger, entry, lines, notes):
     require(len(fields)==len(set(fields)) and set(fields)<=allowed and
             len(set(fields)&set(c.KIND))==1 and len(cols)==1 and list(cols.values())==[('amount','')],
             'Use one signed amount column and one line type for the statement summary.')
-    require(len(ledger['groups'])==1 and ledger['dated'] and ledger['grain'][0] in ('period','month','servicemonth')
-            and ledger['grain'][2]=={'month'} and ledger['low'].month==ledger['high'].month
+    require(len(ledger['groups'])==1 and ledger['dated'] and ledger['low'].month==ledger['high'].month
             and ledger['low'].year==ledger['high'].year,
             'The sheets need one matching service month and currency.')
     code,g = next(iter(ledger['groups'].items()))
     require('account' not in g, 'Account entries appear on both sheets. Keep one summary.')
     cf = fields[c.first(fields,c.CURRENCY)]
     i,style,values = c.candidates(lines,fields,cols,cf,{})
-    notes.append(f'Sheet {index} · header row {sheet[offset][0]} · amount {c.letter(i)} · '
-                 'matched by invoice ID, month and currency. These rows check the bill.')
+    if 'metric' in fields:
+        require(len(ledger['invoices']) == 1 and all(d.get('invoiceid') for d in ledger['rows']),
+                'A workbook total needs one invoice ID across every charge.')
+        basis = 'Workbook control for the only invoice. The summary carries no independent invoice ID.'
+    else:
+        basis = 'Summary matched by invoice ID, month and currency.'
+    notes.append(f'Sheet {index} · header row {sheet[offset][0]} · amount {c.letter(i)} · ' + basis)
     controls = {}
     for (row,d),(currency,n) in zip(lines,values):
         k = d['type']

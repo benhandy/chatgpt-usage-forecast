@@ -111,6 +111,7 @@ def _parse(raw, choices, memory, item):
     tables.checkpoint()
     candidates = [(idx, sheet, m) for idx, sheet in sheets if (m := _detect(sheet))]
     require(candidates, 'Include a header and rows with amount and currency, usage counts, deployment, routing or paired checks.')
+    candidates, partitions = statements.partitions(candidates) if len(candidates)>1 else (candidates,[])
     paired = statements.linked(candidates)
     if paired:
         candidates = [paired[0]]
@@ -127,7 +128,10 @@ def _parse(raw, choices, memory, item):
     header = sheet[offset][0]
     item.update(role=profile['name'] if profile else LABEL[role],
                 notes=[f'Sheet {index} of {len(sheets)} · header row {header} · {len(sheet)-offset-1:,} rows below'])
-    if len(sheets) > 1 and not paired:
+    if partitions:
+        item['notes'].append('Separate projects on sheets ' + ', '.join(map(str,partitions)) +
+                             ' share one invoice and have distinct line IDs.')
+    if len(sheets) > 1 and not paired and not partitions:
         item['notes'].append('Only this sheet had a recognized table. Other sheets were excluded.'
                              if unique else 'You chose this sheet. Other sheets were excluded.')
     lines = _records(sheet[offset+1:], fields, role, profile)
@@ -229,7 +233,11 @@ def _parse(raw, choices, memory, item):
         idx, summary, (off, labels, _, _, _) = paired[1]
         control = _records(summary[off+1:], labels, 'invoice', None)
         statements.attach(ledger, paired[1], control, item['notes'])
-        item['notes'].append(f'Only sheets {index} and {idx} contributed.')
+        detail_ids = partitions or [index]
+        item['notes'].append('Counted details on sheet ' + ', '.join(map(str,detail_ids)) +
+                             f'. Sheet {idx} contributes checks only.')
+    if partitions:
+        ledger['joined'] = True
     if layout and len(sheets) == 1:
         item['layout'] = dict(key=layout,value=ledger['field'],reused=reused)
     if role == 'reported' and not profile and operational.role(fields) == 'usage':
