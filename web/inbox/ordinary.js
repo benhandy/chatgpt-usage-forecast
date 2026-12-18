@@ -26,16 +26,24 @@ export function forgetAll() {
   try { localStorage.removeItem(key); } catch { /* Storage unavailable. */ }
 }
 
-async function encode(file, signal) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const parts = [];
-  // Divisible by three so only the last chunk can contain base64 padding.
-  for (let offset=0; offset<bytes.length; offset+=24576) {
-    if (signal.aborted) throw new DOMException("", "AbortError");
-    parts.push(btoa(String.fromCharCode(...bytes.subarray(offset,offset+24576))));
-    if (offset && offset % (24576 * 32) === 0) await new Promise(r => setTimeout(r, 0));
-  }
-  return parts.join("");
+// Use the browser's asynchronous encoder. Only the base64 payload goes
+// to the local preview. The previous byte-by-byte JS path blocked input.
+function encode(file, signal) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    const cancel = () => reader.abort();
+    const aborted = () => reject(new DOMException("", "AbortError"));
+    if (signal.aborted) return aborted();
+    signal.addEventListener("abort", cancel, {once:true});
+    reader.onloadend = () => signal.removeEventListener("abort", cancel);
+    reader.onerror = () => reject(new Error("File read failed."));
+    reader.onabort = aborted;
+    reader.onload = () => {
+      const data = reader.result;
+      resolve(data.slice(data.lastIndexOf(",") + 1));
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export async function review(files, choices, next, signal, omitLayouts = []) {
