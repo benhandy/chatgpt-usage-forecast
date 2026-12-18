@@ -43,6 +43,11 @@ _FINANCIAL_VALUE = re.compile(
     r'|list[ _-]*price|provisional|draft|void(?:ed)?|cancelled|superseded|pro[ _-]*forma', re.I)
 
 
+_SUMMARY_HINT = re.compile('total|due|balance|payment|new charges|current charges')
+_LEADING = frozenset(c.ID + c.DATE + c.KIND + ('provider','vendor','label','name','linelabel','linedescription'))
+_FALLBACK = {'project','product','model','account','workspace'}
+
+
 def _records(data, fields, role, profile):
     nonempty = [f for f in fields if f]
     require(len(nonempty) == len(set(nonempty)), 'Use distinct column headers. Two names have the same meaning.')
@@ -56,8 +61,15 @@ def _records(data, fields, role, profile):
                             'internalnote','comment','comments','nota','notas','memo'})
     status = [f for f in fields if f.endswith('status')]
     inspect = [(i,f) for i,f in enumerate(fields) if f not in known and f]
+    # Determine the label columns once. Retain the conditional fallback for
+    # rows without any line identifier, date or type.
+    leading = [f for f in fields if f in _LEADING]
+    fallback = leading + [f for f in fields if f in _FALLBACK]
+    categories = {}
     lines = []
-    for row, cells in data:
+    for ordinal, (row, cells) in enumerate(data):
+        if ordinal % 1024 == 0:
+            tables.checkpoint()
         require(len(cells) <= len(fields) or not any(cells[len(fields):]),
                 f'Row {row} is wider than the header. Check quotes and separators.')
         record = {key: cells[i].strip() if i < len(cells) else '' for i,key in enumerate(fields) if key}
@@ -86,33 +98,36 @@ def _records(data, fields, role, profile):
                     if text[0].isalpha() and (len(text) >= 4 or text.lower() == 'tax'):
                         require(not _FINANCIAL_VALUE.fullmatch(text),
                                 f'Check column {c.letter(col)} on row {row}. Label the units and summaries explicitly.')
-                labels = ('label','name','description','item','linelabel','linedescription','category')
-                leading = set(c.ID + c.DATE + c.KIND + ('provider','vendor'))
-                if not raw and not any(record.get(name) for name in c.ID + c.DATE):
-                    leading.update(('project','product','model','account','workspace'))
+                scan = leading if raw or any(record.get(name) for name in c.ID + c.DATE) else fallback
                 checks = set()
-                for j, text in enumerate(cells[:len(fields)]):
-                    if fields[j] not in labels and fields[j] not in leading:
-                        continue
-                    if not any(hint in text.lower() for hint in ('total','due','balance','payment','new charges','current charges')):
-                        continue
-                    label = c.kind(text,None)
-                    if label in c.SUMMARY:
-                        checks.add(label)
+                for field in scan:
+                    text = record[field]
+                    if _SUMMARY_HINT.search(text.lower()):
+                        label = c.kind(text, None)
+                        if label in c.SUMMARY:
+                            checks.add(label)
                 if checks:
                     require(len(checks)==1 and (not raw or c.kind(raw,None) in checks),
                             f'Row {row} contains conflicting summary and line labels.')
             # A normalized role is not a second piece of source evidence.
-            category = next(iter(checks)) if not profile and checks else c.kind(raw, profile)
+            if not profile and checks:
+                category = next(iter(checks))
+            else:
+                category = categories.get(raw)
+                if category is None:
+                    category = c.kind(raw, profile)
+                    if len(categories) < 128 and len(raw) <= 64:
+                        categories[raw] = category
             if not profile:
                 blocked = {'void','voided','pending','cancelled','canceled','proforma','superseded',
                            'provisional','deleted','reversed','previouscharges','estimate','estimated','draft','planned','forecast','projected'}
-                require(c.key(raw) not in blocked and all(not record[f] or c.key(record[f]) in {
+                normalized = c.key(raw)
+                require(normalized not in blocked and all(not record[f] or c.key(record[f]) in {
                             'posted','final','finalized','issued','billed','invoiced','approved','paid',
                             'partiallypaid','unpaid','settled','complete','completed','confirmed'} for f in status),
                         f'Row {row} may be provisional or canceled. Export final charges only.')
                 if k is not None and fields[k] in ('type','linetype','chargetype','kind','chargekind','linekind'):
-                    require(category != 'service' or c.key(raw) in {
+                    require(category != 'service' or normalized in {
                             '','service','services','charge','charges','item','line','lineitem','servicecharge',
                             'usage','usagecharge','consumption','consumptioncharge','metered','meteredusage',
                             'overage','overagecharge','variable','compute','storage','support','purchase',
